@@ -198,7 +198,7 @@ struct WhatsNewView: View {
     static let seenKey = "whatsnew.seenBuild"
     /// The version these notes were written for. MK24.3: the sheet comes back when the notes change, not on
     /// every new version name (so a small update doesn't show the same notes twice).
-    static let notesVersion = "MK24.2"
+    static let notesVersion = "MK24.4"
     /// True when these notes haven't been shown yet.
     static var isDue: Bool {
         guard !Demo.isOn else { return false }
@@ -215,16 +215,14 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
-        Note(icon: "heart.text.square", title: "Sleep and weigh-ins from Apple Health",
-             text: "One Shortcut, Splitday Health, reads Apple Health for Splitday. An automation runs it 2 minutes after your wake-up alarm, and Get from Apple Health on the weigh-in saves today's weigh-in in one tap. Set it up in Settings → Data and devices → Daily, through Shortcuts (under Apple Health)."),
-        Note(icon: "airplane", title: "Travel days",
-             text: "Sergeant Cluck wishes you a safe trip instead of telling you to get better."),
-        Note(icon: "bell.badge", title: "Notifications you can rely on",
-             text: "Quotes come at the minute you set, quiet hours no longer switch off the weekly backup or monthly Health reminders, and More Training's timer alerts are never the ones dropped when iOS's 64 fill up."),
-        Note(icon: "lock.iphone", title: "Live workout",
-             text: "A double tap on the Lock Screen ✓ logs one set, not two. \"80 for 10\" heard as \"80 4 10\" logs 80 × 10."),
-        Note(icon: "fork.knife", title: "Food and body",
-             text: "Deleting a food from an earlier day takes it off that day's totals. \"200 grams of chicken\" and \"2 cups of rice\" are understood. A goal weight you go past counts as reached.")
+        Note(icon: "party.popper", title: "Going out?",
+             text: "Under any day's session (and in Plan week): skip it, which takes it off the week's goal, or move it to a free day this week, one set lighter. Saturday is the latest, so Monday stays fresh. On a rest day, \"Going out tomorrow?\" does tomorrow's session today."),
+        Note(icon: "figure.core.training", title: "Sundays",
+             text: "No basketball logged? Today suggests a light abs and easy cardio session instead of full rest. It doesn't count toward the week's sessions."),
+        Note(icon: "quote.opening", title: "Quotes all week",
+             text: "Quote notifications are planned a week ahead, so they keep coming even if you don't open Splitday for a few days. Plus a new one about consistency."),
+        Note(icon: "heart.text.square", title: "Sleep every morning",
+             text: "The Health through Shortcuts guide now runs the Shortcut when Sleep Focus turns off, so last night arrives every day, alarm or not, and has a sleep-only version.")
     ]
 
     var body: some View {

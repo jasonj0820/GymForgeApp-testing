@@ -46,16 +46,16 @@ struct HealthShortcutsView: View {
             } header: {
                 Text("1 · The Shortcut (once)")
             } footer: {
-                Text("Overlapping samples (iPhone and Watch) count once, and an afternoon nap doesn't replace last night. Body fat can come as 0.15 or 15. Leave out anything you don't track.")
+                Text("Only want sleep? Do steps 1–3, skip 4 and 5, and fill only Sleep starts and Sleep ends in step 6. Overlapping samples (iPhone and Watch) count once, and an afternoon nap doesn't replace last night. Body fat can come as 0.15 or 15.")
             }
 
             Section {
-                step(1, "Automation → + → Alarm. Pick Is Stopped and your wake-up alarm (or Any Alarm). Choose Run Immediately and turn off Notify When Run.")
-                step(2, "Add Wait: 120 seconds. Then Run Shortcut: \(HealthShortcut.name).")
+                step(1, "Automation → + → Focus → Sleep → When Turning Off. Choose Run Immediately and turn off Notify When Run.")
+                step(2, "Next → New Blank Automation. Add Wait: 120 seconds, then Run Shortcut: \(HealthShortcut.name).")
             } header: {
-                Text("2 · After the wake-up alarm")
+                Text("2 · Every morning")
             } footer: {
-                Text("Why 2 minutes and not 5: iOS ends a shortcut running in the background after about 3 minutes, so a 5-minute Wait never reaches the next step. 2 minutes gives the Watch time to hand last night over. Off the charger with the screen off, iOS can also stretch the wait; the Is Opened automation below catches whatever this one misses.")
+                Text("Sleep Focus turns off at your wake-up time every day, alarm or not. No sleep schedule? Use Alarm → Is Stopped with your alarm instead. Why 2 minutes and not 5: iOS ends a shortcut running in the background after about 3 minutes, so a 5-minute Wait never reaches the next step. The Is Opened automation below catches whatever this one misses.")
             }
 
             Section {

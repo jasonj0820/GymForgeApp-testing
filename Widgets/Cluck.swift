@@ -20,6 +20,9 @@ struct CluckSnapshot: Codable, Equatable {
     var excusedDays: [Date]? = nil
     /// MK24.2: which of those are travel days, so he talks about the trip instead of getting better.
     var travelDays: [Date]? = nil
+    /// MK24.4: "Going out?" days (skipped or moved), and which were skipped (each takes a session off the goal).
+    var goingOutDays: [Date]? = nil
+    var skippedDays: [Date]? = nil
     /// MK10: rest days planned the day before or earlier. He's chill on those (they don't lower the goal).
     var plannedRestDays: [Date]? = nil
     /// MK11: weeks in a row at the goal (before this one).
@@ -99,9 +102,14 @@ struct CluckState: Equatable {
     var onBreak: Bool = false
     /// MK24.2: today is a travel day.
     var travelling: Bool = false
+    /// MK24.4: you're going out today (session skipped or moved).
+    var goingOut: Bool = false
 
-    /// The mood's name, or "Safe travels" while he's standing down for a trip.
-    var title: String { travelling && mood == .chill ? "Safe travels" : mood.title }
+    /// The mood's name, or "Safe travels" / "Night off" while he's standing down for a trip or a night out.
+    var title: String {
+        guard mood == .chill else { return mood.title }
+        return travelling ? "Safe travels" : (goingOut ? "Night off" : mood.title)
+    }
 }
 
 enum CluckEngine {
@@ -120,8 +128,13 @@ enum CluckEngine {
         let excused = (snapshot.excusedDays ?? []).filter { $0 >= week.start && $0 < week.end }
         let excusedToday = excused.contains { cal.isDate($0, inSameDayAs: date) }
         let travelToday = (snapshot.travelDays ?? []).contains { cal.isDate($0, inSameDayAs: date) }
+        // MK24.4: so does a session skipped with "Going out?".
+        let skipped = (snapshot.skippedDays ?? []).filter { day in
+            day >= week.start && day < week.end && !excused.contains { cal.isDate($0, inSameDayAs: day) }
+        }
+        let goingOutToday = (snapshot.goingOutDays ?? []).contains { cal.isDate($0, inSameDayAs: date) }
         // Each sick / travel day takes one session off this week's goal.
-        let goal = max(snapshot.goal - excused.count, excused.isEmpty ? 1 : 0)
+        let goal = max(snapshot.goal - excused.count - skipped.count, (excused.isEmpty && skipped.isEmpty) ? 1 : 0)
         let inWeek = snapshot.workoutDates.filter { $0 >= week.start && $0 < week.end && $0 <= date }
         let done = inWeek.count
         let trainedToday = inWeek.contains { cal.isDate($0, inSameDayAs: date) }
@@ -177,8 +190,8 @@ enum CluckEngine {
             // Sick or travelling: he stands down — and he's on your side (MK11.1). MK24.2: a trip isn't an
             // illness, so travel days get him at ease with his own lines instead of "get better".
             mood = (remaining == 0 && done > 0) ? .celebrating : (travelToday ? .chill : .empathetic)
-        } else if plannedRestToday && !trainedToday {
-            // A rest day you planned: recovery is part of the plan.
+        } else if (plannedRestToday || goingOutToday) && !trainedToday {
+            // A rest day you planned (or a night out, MK24.4): recovery is part of the plan.
             mood = (remaining == 0 && done > 0) ? .celebrating : .chill
         } else if restDay && !trainedToday && remaining > 0 && !snoozedToday {
             // "Rest day"? Not on his watch.
@@ -219,7 +232,7 @@ enum CluckEngine {
                           streakWeeks: streak, gapDays: gapDays, lateNights: snapshot.lateNights ?? 0,
                           patternLine: snapshot.patternLine,
                           onBreak: snapshot.breakUntil.map { date < $0 } ?? false,
-                          travelling: travelToday)
+                          travelling: travelToday, goingOut: goingOutToday)
     }
 
     /// MK11: bedtimes (he turns sleepy) and 4am (back to normal) for the next 3 days, for widget timelines.
@@ -280,6 +293,10 @@ enum CluckEngine {
             return pick(["Travel day. Safe trip, recruit. It's off this week's goal, so nothing's owed today.",
                          "On the road? Walk everywhere, drink your water, sleep when you can. I'll guard the coop.",
                          "Travelling today. A hotel-room workout is a bonus, not a debt. See you when you land."], date)
+        case .chill where s.goingOut:
+            return pick(["Going out tonight? Approved. Eat some protein first and drink water between rounds, recruit.",
+                         "Night off from the gym, on the plan. Have fun. The next session still stands.",
+                         "No gym today and that's the plan. Enjoy it, and be in bed before the sun."], date)
         case .chill where s.plannedRest:
             return pick(["Planned rest day. Eat, sleep, grow. Back at it tomorrow.",
                          "Rest day on the plan — approved. Recovery is training too.",

@@ -46,7 +46,7 @@ struct WeekPlanView: View {
                     dayRow(day)
                 }
             } footer: {
-                Text("Planned workouts show up first on Today. Runs and basketball are optional extras (only weight training counts toward the goal). Sergeant Cluck is chill on rest days you plan ahead (the day before or earlier) and stands down on sick and travel days. A rest day declared on the day still gets you nagged.")
+                Text("Planned workouts show up first on Today. Runs and basketball are optional extras (only weight training counts toward the goal). Sergeant Cluck is chill on rest days you plan ahead (the day before or earlier) and stands down on sick and travel days. A rest day declared on the day still gets you nagged. Going out? Each day's menu can skip its session (off the week's goal) or move it to a free day, Saturday at the latest.")
             }
 
             Section {
@@ -129,16 +129,48 @@ struct WeekPlanView: View {
                 Button { store.setDay(day, to: .rest) } label: { Label("Rest day", systemImage: "moon.zzz") }
                 Button { store.setDay(day, to: .ill) } label: { Label("Sick", systemImage: "cross.case") }
                 Button { store.setDay(day, to: .travel) } label: { Label("Travel", systemImage: "airplane") }
+                goingOutSection(day)   // MK24.4
             } label: {
-                choiceLabel(choice)
+                choiceLabel(choice, day: day)
             }
         }
     }
 
-    private func choiceLabel(_ choice: PhoneAppStore.DayChoice) -> some View {
+    /// MK24.4: "Going out?" for a day from today on: skip its session or move it to a free day this week.
+    @ViewBuilder
+    private func goingOutSection(_ day: Date) -> some View {
+        if let move = store.goingOut(on: day) {
+            Section("Going out") {
+                Button { store.undoGoingOut(move) } label: { Label("Staying in: put the session back", systemImage: "arrow.uturn.backward") }
+            }
+        } else if let moved = store.movedIn(on: day) {
+            Section("Going out") {
+                Button { store.undoGoingOut(moved) } label: {
+                    Label("Undo: back to \(GoingOutText.weekday(moved.day))", systemImage: "arrow.uturn.backward")
+                }
+            }
+        } else if store.canGoOut(on: day) {
+            Section("Going out") {
+                Button { store.skipSession(on: day) } label: { Label("Skip the session", systemImage: "party.popper") }
+                ForEach(store.goingOutTargets(for: day), id: \.self) { target in
+                    Button { store.moveSession(from: day, to: target) } label: {
+                        Label("Move it to \(GoingOutText.weekday(target))", systemImage: "arrow.right")
+                    }
+                }
+            }
+        }
+    }
+
+    private func choiceLabel(_ choice: PhoneAppStore.DayChoice, day: Date) -> some View {
         let text: String
         let symbol: String
         let color: Color
+        if store.goingOut(on: day) != nil {
+            return Label("Going out", systemImage: "party.popper")
+                .font(.subheadline.bold())
+                .foregroundStyle(Color.indigo)
+                .lineLimit(1)
+        }
         switch choice {
         case .unplanned:
             text = "Plan"; symbol = "plus.circle"; color = .secondary

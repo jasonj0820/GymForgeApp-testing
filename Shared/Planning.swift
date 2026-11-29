@@ -755,13 +755,45 @@ public extension Array where Element == WorkoutLog {
     }
 }
 
+// MARK: - MK24.4: "Going out?"
+
+/// A day's session skipped for a night out, or moved to another day the same week (Saturday at the latest).
+public struct SessionMove: Codable, Equatable {
+    /// The day the session was on (start of day).
+    public var day: Date
+    /// The day it moved to; nil = skipped (taken off that week's goal).
+    public var movedTo: Date?
+    /// Fixed split: what it trains, so the new day knows what to do.
+    public var slot: FixedSplit.Slot?
+    /// The routine, so Plan week shows it and Undo can put it back.
+    public var routineID: UUID?
+
+    public init(day: Date, movedTo: Date? = nil, slot: FixedSplit.Slot? = nil, routineID: UUID? = nil) {
+        self.day = day
+        self.movedTo = movedTo
+        self.slot = slot
+        self.routineID = routineID
+    }
+
+    public var skipped: Bool { movedTo == nil }
+}
+
 // MARK: - MK20: fixed-day split
 
 /// Mon chest + side delts · Tue back + rear delts · Wed legs · Thu buffer (or legs if Wednesday was missed) ·
 /// Fri chest, light micro-session or basketball · Sat back · Sun rest. Missed Mon/Tue sessions are skipped,
 /// never shifted, so Friday and Saturday stay fresh.
 public enum FixedSplit {
-    public enum Slot: String, Codable, CaseIterable { case chest, back, legs }
+    public enum Slot: String, Codable, CaseIterable {
+        case chest, back, legs
+        public var title: String {
+            switch self {
+            case .chest: return "Chest + side delts"
+            case .back: return "Back + rear delts"
+            case .legs: return "Legs"
+            }
+        }
+    }
     /// Friday's basketball, asked on the day.
     public enum Court: String, Codable { case fullCourt, light, none }
 
@@ -774,6 +806,8 @@ public enum FixedSplit {
         public var compensate = false
         /// Legs moved to Thursday: Saturday back skips lower-back-heavy lifts.
         public var protectLowerBack = false
+        /// MK24.4: a session moved onto a rest day ("Going out?"): one set fewer on every exercise.
+        public var lighter = false
     }
 
     /// Fixed routine ID for Friday's micro chest session, so it counts as chest in the week.
@@ -800,9 +834,27 @@ public enum FixedSplit {
     }
 
     /// Today's plan from what you've trained this week (Monday-start week). `court` is Friday's answer.
-    public static func day(_ date: Date, done: [(date: Date, slot: Slot)], court: Court?, calendar: Calendar = .current) -> Day {
+    /// MK24.4: `moves` are "Going out?" changes: a session skipped or moved to another day.
+    public static func day(_ date: Date, done: [(date: Date, slot: Slot)], court: Court?, moves: [SessionMove] = [],
+                           calendar: Calendar = .current) -> Day {
         let today = calendar.startOfDay(for: date)
         let weekday = calendar.component(.weekday, from: date)
+        func name(_ day: Date) -> String { calendar.weekdaySymbols[calendar.component(.weekday, from: day) - 1] }
+        if let move = moves.last(where: { calendar.isDate($0.day, inSameDayAs: today) }) {
+            if let target = move.movedTo {
+                return Day(kind: .rest, title: "Going out: moved to \(name(target))",
+                           notes: ["Today's session is on \(name(target)) instead, one set lighter. Enjoy the night."])
+            }
+            return Day(kind: .rest, title: "Going out: no gym today",
+                       notes: ["Skipped for a night out and taken off this week's goal. The rest of the week stays as planned."])
+        }
+        if let incoming = moves.last(where: { $0.movedTo.map { calendar.isDate($0, inSameDayAs: today) } ?? false }),
+           let slot = incoming.slot {
+            var day = Day(kind: .train(slot), title: "\(slot.title) (from \(name(incoming.day)))",
+                          notes: ["Moved from \(name(incoming.day)) because you're going out. Lighter: one set fewer on every exercise."])
+            day.lighter = true
+            return day
+        }
         let monday = calendar.date(byAdding: .day, value: -((weekday + 5) % 7), to: today) ?? today
         let week = done.filter { $0.date >= monday && $0.date < today.addingTimeInterval(86_400) }
         func did(_ slot: Slot, before: Date = today) -> Bool { week.contains { $0.slot == slot && $0.date < before } }
@@ -846,6 +898,75 @@ public enum FixedSplit {
         default:
             return Day(kind: .rest, title: "Full rest", notes: ["Recover for Monday's heavy bench."])
         }
+    }
+
+    /// MK24.4: the days this week a session can move to: from today on, Saturday at the latest (nothing goes to
+    /// Sunday, so Monday's bench stays fresh), and free — no session of their own (Thursday once Wednesday's legs
+    /// are done or still to come), or their own session was skipped or moved away. Not a day that already holds a
+    /// moved session, or one you've already trained on.
+    public static func moveTargets(for day: Date, now: Date, done: [(date: Date, slot: Slot)], moves: [SessionMove],
+                                   calendar: Calendar = .current) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        let source = calendar.startOfDay(for: day)
+        let monday = calendar.date(byAdding: .day, value: -((calendar.component(.weekday, from: source) + 5) % 7), to: source) ?? source
+        guard let saturday = calendar.date(byAdding: .day, value: 5, to: monday) else { return [] }
+        var targets: [Date] = []
+        var cursor = max(today, monday)
+        while cursor <= saturday {
+            let candidate = cursor
+            cursor = calendar.date(byAdding: .day, value: 1, to: cursor) ?? saturday.addingTimeInterval(86_400)
+            guard !calendar.isDate(candidate, inSameDayAs: source),
+                  !moves.contains(where: { $0.movedTo.map { calendar.isDate($0, inSameDayAs: candidate) } ?? false }),
+                  !done.contains(where: { calendar.isDate($0.date, inSameDayAs: candidate) }) else { continue }
+            if moves.contains(where: { calendar.isDate($0.day, inSameDayAs: candidate) }) {
+                targets.append(candidate)   // its own session went elsewhere
+                continue
+            }
+            let weekday = calendar.component(.weekday, from: candidate)
+            guard plannedSlot(weekday: weekday) == nil else { continue }
+            if weekday == 5 {
+                // Thursday holds Wednesday's legs if they were missed (known once Wednesday is over).
+                let wednesday = calendar.date(byAdding: .day, value: -1, to: candidate) ?? candidate
+                let legsDone = done.contains { $0.slot == .legs && $0.date >= monday && $0.date < candidate }
+                if wednesday < today && !legsDone { continue }
+            }
+            targets.append(candidate)
+        }
+        return targets
+    }
+
+    /// MK24.4: a session moved onto a rest day: one set fewer on every exercise (4 → 3), never below 2.
+    public static func lighter(_ routine: WorkoutRoutine) -> WorkoutRoutine {
+        var copy = routine
+        for index in copy.exercises.indices where !copy.exercises[index].exercise.isCardio {
+            copy.exercises[index].exercise.defaultSets = max(2, copy.exercises[index].exercise.defaultSets - 1)
+            copy.exercises[index].exercise.notes = joined(copy.exercises[index].exercise.notes, "Lighter today: moved onto a rest day.")
+        }
+        return copy
+    }
+
+    /// MK24.4: Sunday with no basketball logged: abs and easy cardio, nothing that tires chest or back before Monday.
+    /// Doesn't count toward the week's sessions (like a run or a game).
+    public static let sundayLightID = UUID(uuidString: "5F117000-0000-4000-8000-000000000002")!
+    public static var sundayLight: WorkoutRoutine {
+        func id(_ n: Int) -> UUID { UUID(uuidString: String(format: "5F117000-0000-4000-8000-%012d", 100 + n)) ?? UUID() }
+        func core(_ n: Int, _ name: String, sets: Int, _ low: Int, _ high: Int, increment: Double) -> RoutineExercise {
+            RoutineExercise(id: id(10 + n),
+                            exercise: ExerciseDefinition(id: id(n), name: name, category: .core, repMin: low, repMax: high,
+                                                         defaultSets: sets, restSeconds: 60, weightIncrementKg: increment),
+                            order: n)
+        }
+        let walk = RoutineExercise(id: id(14),
+                                   exercise: ExerciseDefinition(id: id(4), name: "Incline Treadmill Walk", category: .cardio,
+                                                                repMin: 1, repMax: 1, defaultSets: 1, restSeconds: 0,
+                                                                weightIncrementKg: 0, targetMinutes: 20),
+                                   order: 4)
+        return WorkoutRoutine(id: sundayLightID, name: "Light abs + cardio", exercises: [
+            core(1, "Hanging Leg Raise", sets: 3, 10, 15, increment: 0),
+            core(2, "Cable Crunch", sets: 3, 10, 20, increment: 2.5),
+            core(3, "Plank (seconds)", sets: 2, 30, 60, increment: 0),
+            walk
+        ])
     }
 
     /// The other session was missed: +1 set on the first two lifts for this slot, last set of every lift to failure.

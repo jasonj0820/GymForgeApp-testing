@@ -240,7 +240,7 @@ enum ProteinNotifier {
         guard UserDefaults.standard.object(forKey: "protein.nags") as? Bool ?? true else { return }   // MK24: Settings → Notifications
         guard let target = store.proteinTargetG, target > 0 else { return }
         let cal = Calendar.current
-        for day in 0...1 {
+        for day in 0..<daysAhead {
             guard let date = cal.date(byAdding: .day, value: day, to: cal.startOfDay(for: now)) else { continue }
             let eaten = day == 0 ? store.nutritionToday(now).proteinG : 0
             for checkpoint in ProteinNag.behind(eaten: eaten, target: target) {
@@ -261,9 +261,12 @@ enum ProteinNotifier {
     }
 }
 
-/// MK16: quotes at 8:00, 13:00 and 18:00 for today and tomorrow (6 fixed IDs), silent.
+/// MK16: quotes at 8:00, 13:00 and 18:00, silent. MK24.4: planned a week ahead (they used to cover only today
+/// and tomorrow, to stay under iOS's 64, so they stopped after two days without opening the app).
 enum QuoteNotifier {
-    private static let ids = (0...1).flatMap { day in QuotePicker.slotHours.indices.map { "gymforge.quote.\(day).\($0)" } }
+    static let daysAhead = 7
+    /// Every ID a quote could have (up to 6 a day), so a change in quote times never leaves old ones behind.
+    private static let ids = (0..<daysAhead).flatMap { day in (0..<6).map { "gymforge.quote.\(day).\($0)" } }
 
     static func reschedule(now: Date = .now) {
         let center = UNUserNotificationCenter.current()

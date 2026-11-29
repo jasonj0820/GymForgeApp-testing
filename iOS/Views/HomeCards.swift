@@ -194,6 +194,7 @@ struct HomeHeroCard: View {
             }
             .font(.subheadline)
             courtChange
+            GoingOutRow()   // MK24.4
         }
     }
 
@@ -226,6 +227,7 @@ struct HomeHeroCard: View {
             eyebrow("Rest day", "moon.zzz.fill")
             Text(title).font(.title.bold())
             notes(lines)
+            GoingOutRestRow()   // MK24.4
             blockLine
             if let next { nextUp(next) }
         }
@@ -249,6 +251,7 @@ struct HomeHeroCard: View {
             }
             .buttonStyle(.bordered)
             .font(.subheadline)
+            GoingOutRow()   // MK24.4
         }
     }
 
@@ -654,5 +657,77 @@ struct ReadinessCard: View {
             }
         }
         .card()
+    }
+}
+
+
+// MARK: - MK24.4: "Going out?"
+
+/// Under today's session: skip it, or move it to a free day this week (Saturday at the latest, so Monday stays
+/// fresh), one set lighter. On a day that took a moved session: undo instead.
+struct GoingOutRow: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    var day: Date = .now
+    @State private var asking = false
+
+    var body: some View {
+        if let moved = store.movedIn(on: day) {
+            Button { store.undoGoingOut(moved) } label: {
+                Label("Moved here from \(GoingOutText.weekday(moved.day)) · Undo", systemImage: "arrow.uturn.backward")
+            }
+            .font(.caption)
+        } else if store.canGoOut(on: day) {
+            let targets = store.goingOutTargets(for: day)
+            Button { asking = true } label: {
+                Label("Going out?", systemImage: "party.popper")
+            }
+            .font(.caption)
+            .confirmationDialog(GoingOutText.question(day), isPresented: $asking, titleVisibility: .visible) {
+                Button("Skip \(GoingOutText.whose(day)) session") { store.skipSession(on: day) }
+                ForEach(targets, id: \.self) { target in
+                    Button("Move it to \(GoingOutText.label(target))") { store.moveSession(from: day, to: target) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(targets.isEmpty
+                     ? "There's no free day left this week to move it to (Saturday is the last), so it can only be skipped. Skipping takes it off this week's goal."
+                     : "Skipping takes it off this week's goal. Moving puts it on a free day this week, one set lighter. Saturday is the latest, so Monday stays fresh.")
+            }
+        }
+    }
+}
+
+/// On the rest card: undo a night out, or do tomorrow's session today because you're going out tomorrow.
+struct GoingOutRestRow: View {
+    @EnvironmentObject private var store: PhoneAppStore
+
+    var body: some View {
+        if let move = store.goingOut(on: .now) {
+            Button { store.undoGoingOut(move) } label: {
+                Label(move.skipped ? "Staying in? Put today's session back" : "Staying in? Undo the move", systemImage: "arrow.uturn.backward")
+            }
+            .font(.caption)
+        } else if let tomorrow = store.goingOutTomorrowOffer {
+            Button { store.moveSession(from: tomorrow, to: .now) } label: {
+                Label("Going out tomorrow? Do \(GoingOutText.weekday(tomorrow))'s session today, one set lighter", systemImage: "party.popper")
+            }
+            .font(.caption)
+        }
+    }
+}
+
+enum GoingOutText {
+    static func weekday(_ date: Date) -> String { date.formatted(.dateTime.weekday(.wide)) }
+    static func label(_ date: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "today" }
+        if cal.isDateInTomorrow(date) { return "tomorrow (\(weekday(date)))" }
+        return weekday(date)
+    }
+    static func question(_ date: Date) -> String {
+        Calendar.current.isDateInToday(date) ? "Going out today?" : "Going out on \(weekday(date))?"
+    }
+    static func whose(_ date: Date) -> String {
+        Calendar.current.isDateInToday(date) ? "today's" : "\(weekday(date))'s"
     }
 }

@@ -28,6 +28,31 @@ enum HomeToday {
 }
 
 extension PhoneAppStore {
+    /// MK24.4: basketball logged that day (a game or session recorded on the Watch or iPhone, or game stats,
+    /// shots or drills logged in Basketball).
+    func basketballLogged(on date: Date) -> Bool {
+        let cal = Calendar.current
+        return workoutLogs.contains { $0.routineID == CardioIDs.basketball && cal.isDate($0.startedAt, inSameDayAs: date) }
+            || extras.hoops.games.contains { cal.isDate($0.date, inSameDayAs: date) }
+            || extras.hoops.drillLogs.contains { cal.isDate($0.date, inSameDayAs: date) }
+            || extras.hoops.shots.contains { cal.isDate($0.date, inSameDayAs: date) }
+    }
+
+    /// MK24.4: Sunday on the fixed split. No basketball logged today: a light session (abs and easy cardio)
+    /// instead of full rest. Nothing that tires chest or back, so Monday stays fresh.
+    func sundaySuggestion(next: WorkoutRoutine?) -> HomeToday? {
+        let cal = Calendar.current
+        guard fixedSplitOn, cal.component(.weekday, from: .now) == 1, goingOut(on: .now) == nil else { return nil }
+        if let light = workoutLogs.last(where: { $0.routineID == FixedSplit.sundayLightID && cal.isDateInToday($0.startedAt) }) {
+            return .done([light], next: next)
+        }
+        guard !basketballLogged(on: .now) else { return nil }
+        let day = FixedSplit.Day(kind: .rest, title: "No basketball logged",
+                                 notes: ["No basketball today, so here's an easy one: abs and 20 minutes of easy cardio. Nothing that tires chest or back before Monday, and it doesn't count toward the week's sessions.",
+                                         "Playing later? Log the game and this goes away."])
+        return .train(FixedSplit.sundayLight, day)
+    }
+
     /// A run / basketball planned for today (Plan week) and not done yet.
     var plannedCardioToday: ActivityKind? {
         guard let id = extras.dayPlan(on: .now)?.routineID else { return nil }
@@ -57,12 +82,25 @@ extension PhoneAppStore {
             case .basketball:
                 return .basketball(split)
             case .rest:
-                if trained.isEmpty { return .rest(title: split.title, notes: split.notes, next: next) }
+                if trained.isEmpty {
+                    if let sunday = sundaySuggestion(next: next) { return sunday }   // MK24.4
+                    return .rest(title: split.title, notes: split.notes, next: next)
+                }
             case .train, .microChest:
                 break
             }
         }
-        if let routine = splitRoutineToday ?? plannedRoutineToday { return .train(routine, split) }
+        if let routine = splitRoutineToday { return .train(routine, split) }
+        if let routine = plannedRoutineToday {
+            // MK24.4: moved here with "Going out?" (rotating routines): one set lighter, like on the fixed split.
+            if !fixedSplitOn, let moved = movedIn(on: .now) {
+                let from = moved.day.formatted(.dateTime.weekday(.wide))
+                return .train(FixedSplit.lighter(routine),
+                              FixedSplit.Day(kind: .rest, title: "Moved from \(from)",
+                                             notes: ["Moved from \(from) because you're going out. Lighter: one set fewer on every exercise."]))
+            }
+            return .train(routine, split)
+        }
         if let cardio = plannedCardioToday { return cardio == .run ? .run : .basketball(nil) }
         if !trained.isEmpty { return .done(trained, next: next) }
         if isRestDay(.now) {

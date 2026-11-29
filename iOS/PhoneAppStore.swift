@@ -502,6 +502,8 @@ final class PhoneAppStore: ObservableObject {
                              excusedDays: extras.dayPlans.filter { $0.kind.isExcused && $0.day >= cutoff }.map(\.day),
                              plannedRestDays: extras.plannedRestDays.filter { $0 >= cutoff && extras.isRestDay($0) })
         snapshot.travelDays = extras.dayPlans.filter { $0.kind == .travel && $0.day >= cutoff }.map(\.day)   // MK24.2
+        snapshot.goingOutDays = extras.sessionMoves.filter { $0.day >= cutoff }.map(\.day)                 // MK24.4
+        snapshot.skippedDays = extras.sessionMoves.filter { $0.skipped && $0.day >= cutoff }.map(\.day)
         snapshot.streakWeeks = max(streak, 0)
         snapshot.worried = worried
         // MK11.1: Locked In mid-workout, Protective with a pain flag, Empathetic after a run-down session.

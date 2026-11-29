@@ -798,6 +798,51 @@ struct GymForgeChecks {
         check(split(12, []).kind == .train(.legs), "Wednesday missed → legs on Thursday")
         check(split(13, [(at(9), .chest)]).kind == .askCourt, "Friday asks about basketball first")
         check(split(13, [(at(9), .chest)], court: .fullCourt).kind == .basketball, "full court → no chest")
+
+        // MK24.4: "Going out?" — skip a day's session or move it (week of Mon 9 Nov).
+        func dayStart(_ day: Int) -> Date { brisbane.startOfDay(for: at(day)) }
+        func planned(_ day: Int, _ done: [(date: Date, slot: FixedSplit.Slot)], _ moves: [SessionMove]) -> FixedSplit.Day {
+            FixedSplit.day(at(day, 12, 0), done: done, court: nil, moves: moves, calendar: brisbane)
+        }
+        let outFriday = [SessionMove(day: dayStart(13), movedTo: dayStart(12), slot: .chest)]
+        let movedThu = planned(12, [(at(11), .legs)], outFriday)
+        check(movedThu.kind == .train(.chest) && movedThu.lighter && movedThu.title.contains("from Fri"),
+              "going out Friday → Thursday does Friday's chest, lighter")
+        let outFri = planned(13, [(at(12), .chest)], outFriday)
+        check(outFri.kind == .rest && outFri.title.contains("Thu"), "…and Friday is a night off (no basketball question)")
+        let skipTuesday = [SessionMove(day: dayStart(10), slot: .back)]
+        check(planned(10, [], skipTuesday).kind == .rest, "a skipped day is rest")
+        check(planned(14, [(at(9), .chest)], skipTuesday).compensate, "Tuesday skipped → Saturday's back gets the extra sets")
+        let mondayMorning = at(9, 8, 0)
+        check(FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: [], calendar: brisbane) == [dayStart(12)],
+              "Friday's session can go to Thursday, the only free day (never Sunday)")
+        check(FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: [], calendar: brisbane) == [dayStart(12)],
+              "Saturday's can go earlier, to Thursday")
+        check(FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: skipTuesday, calendar: brisbane) == [dayStart(10), dayStart(12)],
+              "a skipped day is free to take another session")
+        check(FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: outFriday, calendar: brisbane) == [dayStart(13)],
+              "Thursday already holds Friday's session; Friday is free")
+        check(FixedSplit.moveTargets(for: at(13), now: at(12, 8, 0), done: [(at(9), .chest), (at(10), .back)], moves: [], calendar: brisbane).isEmpty,
+              "Wednesday's legs missed → Thursday holds legs, nowhere for Friday's chest")
+        check(FixedSplit.moveTargets(for: at(14), now: at(12, 19, 0), done: [(at(11), .legs), (at(12, 17, 0), .chest)], moves: [], calendar: brisbane).isEmpty,
+              "already trained today → today can't take another session")
+        let lightChest = FixedSplit.lighter(SeedData.chestRoutine)
+        check(zip(lightChest.exercises, SeedData.chestRoutine.exercises).allSatisfy { light, full in
+            light.exercise.defaultSets == (full.exercise.isCardio ? full.exercise.defaultSets : max(2, full.exercise.defaultSets - 1))
+        }, "lighter: one set fewer on every lift, cardio untouched")
+        let sunday = FixedSplit.sundayLight
+        check(sunday.id == FixedSplit.sundayLightID && FixedSplit.slot(of: sunday) == nil
+              && sunday.exercises.allSatisfy { $0.exercise.category == .core || $0.exercise.isCardio },
+              "Sunday's light session: abs and cardio only, not a split slot")
+        let sundayLog = WorkoutLog(routineID: FixedSplit.sundayLightID, routineName: sunday.name, startedAt: at(15, 10, 0),
+                                   endedAt: at(15, 10, 30), exercises: [log(sunday.exercises[0].exercise, [(0, 12)])])
+        check(!sundayLog.countsAsTraining, "…and it doesn't count toward the week's sessions")
+        var nightOut = CluckSnapshot(goal: 5, workoutDates: [], snoozedDay: nil, coachStyle: "pushMe", enabled: true, updatedAt: at(13, 12, 0))
+        nightOut.goingOutDays = [dayStart(13)]
+        nightOut.skippedDays = [dayStart(13)]
+        let nightState = CluckEngine.evaluate(nightOut, at: at(13, 12, 0))
+        check(nightState.mood == .chill && nightState.goingOut && nightState.goal == 4 && nightState.title == "Night off",
+              "going out: Cluck at ease, one session off the goal")
         check(split(13, [(at(9), .chest)], court: .light).kind == .microChest, "light court → micro chest")
         let friday = split(13, [], court: FixedSplit.Court.none)
         check(friday.kind == .train(.chest) && friday.compensate, "no court and Monday missed → chest with an extra set")

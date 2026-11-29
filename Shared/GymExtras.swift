@@ -50,6 +50,8 @@ public struct GymExtras: Codable, Equatable {
     public var goalWeight: GoalWeight?
     /// MK24 (I): shot charts, drills, jumps and game stats.
     public var hoops: Hoops
+    /// MK24.4: "Going out?" — sessions skipped or moved to another day.
+    public var sessionMoves: [SessionMove]
 
     public init(restDays: [Date] = [], painFlags: [PainFlag] = [], nutrition: [NutritionDay] = [],
                 tape: [TapeEntry] = [], nutritionPhase: NutritionPhase? = nil, phases: [PhaseRecord] = [],
@@ -82,6 +84,7 @@ public struct GymExtras: Codable, Equatable {
         self.dayTags = []
         self.goalWeight = nil
         self.hoops = Hoops()
+        self.sessionMoves = []
     }
 
     enum CodingKeys: String, CodingKey {
@@ -89,6 +92,7 @@ public struct GymExtras: Codable, Equatable {
         case dayPlans, suggestions, priorityMuscles, declinedProposals, plannedRestDays, breaks, weighIns, manualSleep
         case checkIns, dayNotes, liftGoals, busyWeeks
         case foodLog, savedMeals, recipes, prepPlan, water, caffeine, dayTags, goalWeight, hoops
+        case sessionMoves
     }
 
     public init(from decoder: Decoder) throws {
@@ -121,6 +125,7 @@ public struct GymExtras: Codable, Equatable {
         dayTags = try c.decodeIfPresent([DayTag].self, forKey: .dayTags) ?? []
         goalWeight = try c.decodeIfPresent(GoalWeight.self, forKey: .goalWeight)
         hoops = try c.decodeIfPresent(Hoops.self, forKey: .hoops) ?? Hoops()
+        sessionMoves = try c.decodeIfPresent([SessionMove].self, forKey: .sessionMoves) ?? []
     }
 
     /// MK20.2: the weigh-in logged on the same day as `date`, if any.

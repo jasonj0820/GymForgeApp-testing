@@ -1,4 +1,12 @@
-# Splitday MK24.3 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK24.4 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK24.4 — Going out?, Sunday's light session, quotes all week
+- **"Going out?" on any day.** Under today's session (the Friday basketball question too), and in each day's menu in Plan week: **skip** the session (the day becomes rest and it comes off the week's goal, like a sick day) or **move** it to a free day this week. A moved session is one set lighter on every exercise (4 → 3). Free days: Thursday once Wednesday's legs are done (or still to come), or a day whose own session was skipped or moved. **Saturday is the latest**: nothing moves to Sunday, so Monday's bench stays fresh. If Wednesday's legs were missed, Thursday keeps the legs. On a rest day, **"Going out tomorrow?"** does tomorrow's session today; "Staying in?" undoes it. Sergeant Cluck stays at ease on a night out ("Night off") and doesn't count a skipped session against you.
+- **Sundays**: with no basketball logged that day (a game recorded on the Watch or iPhone, or game stats, shots or drills), Today suggests **Light abs + cardio** (hanging leg raises, cable crunches, plank, 20 min incline walk) instead of full rest. It doesn't count toward the week's sessions. Log a game and it goes away.
+- **Quotes all week**: quote notifications are planned 7 days ahead instead of today and tomorrow, so they keep coming without opening the app. iOS's own limit of 64 scheduled notifications still exists, but with most notification types off you're well under it. New quote: "When you're consistent, every day looks the same but every year looks different…"
+- **Sleep every morning**: the Shortcuts guide's automation now runs when **Sleep Focus turns off** (every day, alarm or not), with Alarm → Is Stopped as the fallback, and a sleep-only version of the Shortcut.
+- What's new shows these notes once.
+
 
 ## MK24.3 — More Training: every measurement counts, expansion as graphs
 - **No more "temporary gain" rule.** Measurements taken within 3 days of a session used to be saved but left out of the progress check. Every measurement now counts: the chart, the trend, the progress check and the goal pace all use all of them. The "won't count" warning when you add one is gone.

@@ -162,7 +162,8 @@ enum DataCheck {
         }
 
         // Plans pointing at a deleted routine.
-        let ids = Set(routines.map(\.id)).union([CardioIDs.run, CardioIDs.basketball, FixedSplit.microChestID])
+        let ids = Set(routines.map(\.id)).union([CardioIDs.run, CardioIDs.basketball, FixedSplit.microChestID,
+                                                 FixedSplit.sundayLightID, TravelWorkout.routine.id])   // MK24.4
         let orphans = plans.filter { $0.kind == .workout && $0.routineID.map { !ids.contains($0) } == true && $0.day >= Calendar.current.startOfDay(for: now) }
         if !orphans.isEmpty {
             issues.append(DataIssue(id: "orphans", kind: .orphan,

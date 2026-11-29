@@ -53,6 +53,8 @@ enum QuoteLibrary {
     static let all: [Quote] = {
         var list = classics
         list += q(.discipline, [
+            // MK24.4: Jason's pick.
+            "When you're consistent, every day looks the same but every year looks different. When you're inconsistent, every day looks different but every year looks the same.",
             "Motivation starts the day. Discipline finishes it.",
             "You don't need to feel like it. You need to start.",
             "Small promises kept to yourself are how self-trust is built.",
