@@ -837,10 +837,12 @@ struct GymForgeChecks {
         let sundayLog = WorkoutLog(routineID: FixedSplit.sundayLightID, routineName: sunday.name, startedAt: at(15, 10, 0),
                                    endedAt: at(15, 10, 30), exercises: [log(sunday.exercises[0].exercise, [(0, 12)])])
         check(!sundayLog.countsAsTraining, "…and it doesn't count toward the week's sessions")
-        var nightOut = CluckSnapshot(goal: 5, workoutDates: [], snoozedDay: nil, coachStyle: "pushMe", enabled: true, updatedAt: at(13, 12, 0))
-        nightOut.goingOutDays = [dayStart(13)]
-        nightOut.skippedDays = [dayStart(13)]
-        let nightState = CluckEngine.evaluate(nightOut, at: at(13, 12, 0))
+        // Cluck works in the phone's own calendar, so this one uses today (midday) rather than the Brisbane week.
+        let noonToday = Calendar.current.startOfDay(for: .now).addingTimeInterval(12 * 3600)
+        var nightOut = CluckSnapshot(goal: 5, workoutDates: [], snoozedDay: nil, coachStyle: "pushMe", enabled: true, updatedAt: noonToday)
+        nightOut.goingOutDays = [Calendar.current.startOfDay(for: noonToday)]
+        nightOut.skippedDays = [Calendar.current.startOfDay(for: noonToday)]
+        let nightState = CluckEngine.evaluate(nightOut, at: noonToday)
         check(nightState.mood == .chill && nightState.goingOut && nightState.goal == 4 && nightState.title == "Night off",
               "going out: Cluck at ease, one session off the goal")
         check(split(13, [(at(9), .chest)], court: .light).kind == .microChest, "light court → micro chest")
