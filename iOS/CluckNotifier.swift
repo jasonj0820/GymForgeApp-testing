@@ -240,7 +240,7 @@ enum ProteinNotifier {
         guard UserDefaults.standard.object(forKey: "protein.nags") as? Bool ?? true else { return }   // MK24: Settings → Notifications
         guard let target = store.proteinTargetG, target > 0 else { return }
         let cal = Calendar.current
-        for day in 0..<daysAhead {
+        for day in 0...1 {
             guard let date = cal.date(byAdding: .day, value: day, to: cal.startOfDay(for: now)) else { continue }
             let eaten = day == 0 ? store.nutritionToday(now).proteinG : 0
             for checkpoint in ProteinNag.behind(eaten: eaten, target: target) {
@@ -274,7 +274,7 @@ enum QuoteNotifier {
         WidgetCenter.shared.reloadTimelines(ofKind: QuoteSettings.widgetKind)
         guard QuoteSettings.notify else { return }
         let cal = Calendar.current
-        for day in 0...1 {
+        for day in 0..<daysAhead {
             guard let date = cal.date(byAdding: .day, value: day, to: cal.startOfDay(for: now)) else { continue }
             for (index, minutes) in QuotePicker.slotMinutes.enumerated() {
                 guard let fire = cal.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: date), fire > now else { continue }
