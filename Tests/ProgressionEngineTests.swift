@@ -818,18 +818,61 @@ struct GymForgeChecks {
               "Friday's session can go to Thursday, the only free day (never Sunday)")
         check(FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: [], calendar: brisbane) == [dayStart(12)],
               "Saturday's can go earlier, to Thursday")
-        check(FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: skipTuesday, calendar: brisbane) == [dayStart(10), dayStart(12)],
-              "a skipped day is free to take another session")
-        check(FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: outFriday, calendar: brisbane) == [dayStart(13)],
-              "Thursday already holds Friday's session; Friday is free")
+        check(FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: skipTuesday, calendar: brisbane) == [dayStart(12)],
+              "a night out (Tuesday skipped) doesn't take another day's session")
+        check(FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: outFriday, calendar: brisbane).isEmpty,
+              "Thursday already holds Friday's session and Friday's a night out: nowhere for Saturday's")
         check(FixedSplit.moveTargets(for: at(13), now: at(12, 8, 0), done: [(at(9), .chest), (at(10), .back)], moves: [], calendar: brisbane).isEmpty,
               "Wednesday's legs missed → Thursday holds legs, nowhere for Friday's chest")
         check(FixedSplit.moveTargets(for: at(14), now: at(12, 19, 0), done: [(at(11), .legs), (at(12, 17, 0), .chest)], moves: [], calendar: brisbane).isEmpty,
               "already trained today → today can't take another session")
+        // MK24.5: one set less for every muscle, off that muscle's last exercise.
         let lightChest = FixedSplit.lighter(SeedData.chestRoutine)
-        check(zip(lightChest.exercises, SeedData.chestRoutine.exercises).allSatisfy { light, full in
-            light.exercise.defaultSets == (full.exercise.isCardio ? full.exercise.defaultSets : max(2, full.exercise.defaultSets - 1))
-        }, "lighter: one set fewer on every lift, cardio untouched")
+        let chestSets = lightChest.exercises.map(\.exercise.defaultSets)
+        check(chestSets == [3, 3, 2, 2, 2],
+              "lighter: chest loses one set (off Cable Fly, the presses keep theirs), side delts one, triceps one — got \(chestSets)")
+        let changes = FixedSplit.lighterChanges(SeedData.chestRoutine).map { "\($0.muscle) \($0.before)→\($0.after)" }
+        check(changes == ["Chest 9→8", "Side delts 3→2", "Triceps 3→2"], "the plan shows it muscle by muscle — got \(changes)")
+        let fourSets = WorkoutRoutine(name: "Chest", exercises: [
+            RoutineExercise(exercise: ExerciseDefinition(name: "Bench Press", category: .chest, repMin: 6, repMax: 10, defaultSets: 4,
+                                                         restSeconds: 150, weightIncrementKg: 2.5,
+                                                         alternatives: [ExerciseDefinition(name: "Incline Bench Press", category: .chest, repMin: 8,
+                                                                                           repMax: 12, defaultSets: 4, restSeconds: 120, weightIncrementKg: 2.5)]),
+                            order: 0),
+            RoutineExercise(exercise: ExerciseDefinition(name: "Lateral Raise", category: .shoulders, repMin: 12, repMax: 20, defaultSets: 4,
+                                                         restSeconds: 60, weightIncrementKg: 1), order: 1),
+            RoutineExercise(exercise: ExerciseDefinition(name: "Incline Treadmill Walk", category: .cardio, repMin: 1, repMax: 1, defaultSets: 1,
+                                                         restSeconds: 0, weightIncrementKg: 0, targetMinutes: 10), order: 2)
+        ])
+        let lightFour = FixedSplit.lighter(fourSets)
+        check(lightFour.exercises.map(\.exercise.defaultSets) == [3, 3, 1] && lightFour.exercises[0].exercise.alternatives?.first?.defaultSets == 3,
+              "4 sets → 3 for a muscle with one exercise (its swap too); cardio untouched")
+        check(FixedSplit.mainMuscle(of: SeedData.chestRoutine.exercises[3].exercise) == .sideDelts
+              && FixedSplit.mainMuscle(of: fourSets.exercises[2].exercise) == nil, "lateral raises are side delts; cardio has no muscle")
+
+        // MK24.5: planning a night out ahead — what Splitday suggests.
+        func advice(_ day: Int, _ targets: [Date]) -> NightOutAdvice.Action {
+            FixedSplit.nightOutAdvice(for: dayStart(day), targets: targets, calendar: brisbane).action
+        }
+        check(advice(13, [dayStart(12)]) == .move(dayStart(12)), "going out Friday → move chest to Thursday")
+        check(advice(14, [dayStart(12)]) == .move(dayStart(12)), "going out Saturday → back to Thursday")
+        check(advice(11, [dayStart(12)]) == .move(dayStart(12)), "going out Wednesday → legs to Thursday (the make-up day)")
+        check(advice(9, [dayStart(12)]) == .skip && advice(10, [dayStart(12)]) == .skip,
+              "Monday's chest / Tuesday's back: skip, Friday / Saturday make up for it")
+        check(advice(13, []) == .skip, "nowhere free → skip")
+        check(advice(14, [dayStart(10), dayStart(13)]) == .move(dayStart(13)), "no Thursday free → the closest day before")
+        check(advice(14, FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: outFriday, calendar: brisbane)) == .skip,
+              "out Friday and Saturday: Saturday's back is skipped")
+        check(NightOutAdvice.closest(for: dayStart(10), targets: [dayStart(12), dayStart(13)], calendar: brisbane).action == .move(dayStart(12)),
+              "nothing free before → the first free day after")
+        let thursdayAhead = FixedSplit.day(at(12, 12, 0), done: [], court: nil, now: mondayMorning, calendar: brisbane)
+        check(thursdayAhead.kind == .rest, "looking ahead from Monday, Thursday is a buffer (Wednesday's legs are still to come)")
+        let skipWednesday = [SessionMove(day: dayStart(11), slot: .legs)]
+        check(planned(12, [(at(9), .chest), (at(10), .back)], skipWednesday).kind == .rest,
+              "Wednesday's legs skipped for a night out → no make-up on Thursday")
+        check(FixedSplit.moveTargets(for: at(13), now: at(12, 8, 0), done: [(at(9), .chest), (at(10), .back)], moves: skipWednesday,
+                                     calendar: brisbane) == [dayStart(12)],
+              "…so Thursday is free for Friday's chest")
         let sunday = FixedSplit.sundayLight
         check(sunday.id == FixedSplit.sundayLightID && FixedSplit.slot(of: sunday) == nil
               && sunday.exercises.allSatisfy { $0.exercise.category == .core || $0.exercise.isCardio },

@@ -140,7 +140,7 @@ extension PhoneAppStore {
         let done = splitDone
         for offset in 1...7 {
             guard let date = calendar.date(byAdding: .day, value: offset, to: .now) else { continue }
-            switch FixedSplit.day(date, done: done, court: nil, moves: extras.sessionMoves, calendar: calendar).kind {
+            switch FixedSplit.day(date, done: done, court: nil, moves: extras.sessionMoves, now: .now, calendar: calendar).kind {
             case .train(let slot):
                 if let routine = splitRoutine(slot) { return routine }
             case .askCourt, .microChest:
@@ -162,7 +162,7 @@ extension PhoneAppStore {
             guard !doneToday.contains(slot), var routine = splitRoutine(slot) else { return nil }
             if day.compensate { routine = FixedSplit.compensated(routine, slot: slot) }
             if day.protectLowerBack { routine = FixedSplit.protectingLowerBack(routine) }
-            if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4: moved onto a rest day
+            if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4/24.5: moved for a night out, one set less per muscle
             return routine
         case .microChest:
             guard !doneToday.contains(.chest), let chest = splitRoutine(.chest) else { return nil }
@@ -196,7 +196,7 @@ extension PhoneAppStore {
         guard !extras.isExcused(date) else { return nil }
         if fixedSplitOn {
             let court = cal.isDateInToday(date) ? courtToday : nil
-            switch FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, calendar: cal).kind {
+            switch FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, calendar: cal).kind {
             case .train(let slot): return (slot, splitRoutine(slot)?.id)
             case .askCourt, .microChest: return (.chest, splitRoutine(.chest)?.id)
             case .basketball, .rest: return nil
@@ -228,7 +228,7 @@ extension PhoneAppStore {
         return (0...5).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }.filter { day in
             guard day >= start, !cal.isDate(day, inSameDayAs: source), movedIn(on: day) == nil, !extras.isExcused(day),
                   !workoutLogs.contains(where: { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: day) }) else { return false }
-            if goingOut(on: day) != nil { return true }
+            if goingOut(on: day) != nil { return false }   // MK24.5: another night out
             switch dayChoice(on: day) {
             case .unplanned, .rest: return true
             default: return false
@@ -269,6 +269,65 @@ extension PhoneAppStore {
         if let target = move.movedTo { setDay(target, to: goingOut(on: target) != nil ? .rest : .unplanned) }
         objectWillChange.send()
         saveExtras()
+    }
+
+    // MARK: MK24.5 — plan a night out ahead
+
+    /// The session you'd miss on a night out, and what Splitday suggests doing with it.
+    struct NightOutPlan {
+        var night: Date
+        /// "Chest + side delts", or the routine's name.
+        var title: String
+        /// Free days it can move to (that week, Saturday at the latest).
+        var targets: [Date]
+        var advice: NightOutAdvice
+        /// The moved session, muscle by muscle: one set less for every muscle.
+        var changes: [FixedSplit.SetChange]
+    }
+
+    func nightOutPlan(for date: Date) -> NightOutPlan? {
+        guard canGoOut(on: date), let session = plannedSession(on: date) else { return nil }
+        let targets = goingOutTargets(for: date)
+        let advice = fixedSplitOn ? FixedSplit.nightOutAdvice(for: date, targets: targets)
+                                  : NightOutAdvice.closest(for: date, targets: targets)
+        let routine = session.slot.flatMap { splitRoutine($0) } ?? session.routineID.flatMap { id in routines.first { $0.id == id } }
+        return NightOutPlan(night: Calendar.current.startOfDay(for: date),
+                            title: session.slot?.title ?? routine?.name ?? "Your session",
+                            targets: targets, advice: advice,
+                            changes: routine.map { FixedSplit.lighterChanges($0) } ?? [])
+    }
+
+    /// What's on a day, in a few words, for the night-out planner's list.
+    func nightOutLine(on date: Date) -> String {
+        let cal = Calendar.current
+        if let move = goingOut(on: date) {
+            return move.movedTo.map { "Going out · session moved to \($0.formatted(.dateTime.weekday(.wide)))" } ?? "Going out · session skipped"
+        }
+        if let moved = movedIn(on: date) { return "\(moved.day.formatted(.dateTime.weekday(.wide)))'s session, moved here" }
+        if let log = workoutLogs.last(where: { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: date) }) {
+            return "Done: \(log.routineName)"
+        }
+        switch dayChoice(on: date) {
+        case .ill: return "Sick day"
+        case .travel: return "Travel day"
+        case .run: return "Run · no gym session"
+        case .basketball: return "Basketball · no gym session"
+        default: break
+        }
+        if let session = plannedSession(on: date) {
+            return session.slot?.title ?? session.routineID.flatMap { id in routines.first { $0.id == id }?.name } ?? "Gym session"
+        }
+        if fixedSplitOn {
+            let court = cal.isDateInToday(date) ? courtToday : nil
+            return FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, calendar: cal).title + " · nothing to move"
+        }
+        return dayChoice(on: date) == .rest ? "Rest day · nothing to move" : "Nothing planned"
+    }
+
+    /// Nights out already planned from today on (the days whose session was skipped or moved).
+    var upcomingNightsOut: [SessionMove] {
+        let today = Calendar.current.startOfDay(for: .now)
+        return extras.sessionMoves.filter { $0.day >= today }.sorted { $0.day < $1.day }
     }
 
     /// The day becomes a planned rest day, even when it's today: Sergeant Cluck stays at ease.

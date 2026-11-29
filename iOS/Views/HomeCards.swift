@@ -389,6 +389,7 @@ struct HomeWeekCard: View {
             .buttonStyle(.bordered)
             .font(.subheadline)
             .lineLimit(1)
+            NightOutLink()   // MK24.5
         }
         .card()
     }
@@ -663,12 +664,13 @@ struct ReadinessCard: View {
 
 // MARK: - MK24.4: "Going out?"
 
-/// Under today's session: skip it, or move it to a free day this week (Saturday at the latest, so Monday stays
-/// fresh), one set lighter. On a day that took a moved session: undo instead.
+/// Under today's session: going out tonight? Opens the night-out planner on today: skip the session, or move
+/// it to a free day this week (Saturday at the latest, so Monday stays fresh), one set less for every muscle.
+/// On a day that took a moved session: undo instead.
 struct GoingOutRow: View {
     @EnvironmentObject private var store: PhoneAppStore
     var day: Date = .now
-    @State private var asking = false
+    @State private var planning = false
 
     var body: some View {
         if let moved = store.movedIn(on: day) {
@@ -677,21 +679,12 @@ struct GoingOutRow: View {
             }
             .font(.caption)
         } else if store.canGoOut(on: day) {
-            let targets = store.goingOutTargets(for: day)
-            Button { asking = true } label: {
+            Button { planning = true } label: {
                 Label("Going out?", systemImage: "party.popper")
             }
             .font(.caption)
-            .confirmationDialog(GoingOutText.question(day), isPresented: $asking, titleVisibility: .visible) {
-                Button("Skip \(GoingOutText.whose(day)) session") { store.skipSession(on: day) }
-                ForEach(targets, id: \.self) { target in
-                    Button("Move it to \(GoingOutText.label(target))") { store.moveSession(from: day, to: target) }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(targets.isEmpty
-                     ? "There's no free day left this week to move it to (Saturday is the last), so it can only be skipped. Skipping takes it off this week's goal."
-                     : "Skipping takes it off this week's goal. Moving puts it on a free day this week, one set lighter. Saturday is the latest, so Monday stays fresh.")
+            .sheet(isPresented: $planning) {
+                NightOutPlanner(night: day).environmentObject(store)
             }
         }
     }
@@ -709,15 +702,240 @@ struct GoingOutRestRow: View {
             .font(.caption)
         } else if let tomorrow = store.goingOutTomorrowOffer {
             Button { store.moveSession(from: tomorrow, to: .now) } label: {
-                Label("Going out tomorrow? Do \(GoingOutText.weekday(tomorrow))'s session today, one set lighter", systemImage: "party.popper")
+                Label("Going out tomorrow? Do \(GoingOutText.weekday(tomorrow))'s session today, one set less per muscle", systemImage: "party.popper")
             }
             .font(.caption)
         }
     }
 }
 
+// MARK: - MK24.5: plan a night out ahead
+
+/// On the week card: nights out already planned, and the way in to plan one.
+struct NightOutLink: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @State private var planning = false
+
+    var body: some View {
+        let planned = store.upcomingNightsOut
+        Button { planning = true } label: {
+            if let first = planned.first {
+                Label(GoingOutText.summary(first) + (planned.count > 1 ? " · +\(planned.count - 1) more" : ""),
+                      systemImage: "party.popper.fill")
+            } else {
+                Label("Going out this week? Plan the night", systemImage: "party.popper")
+            }
+        }
+        .font(.subheadline)
+        .tint(planned.isEmpty ? Color.accentColor : Color.indigo)
+        .sheet(isPresented: $planning) {
+            NightOutPlanner().environmentObject(store)
+        }
+    }
+}
+
+/// Pick the night. Splitday shows the session you'd miss and suggests what to do with it: going out Friday
+/// moves chest to Thursday, one set less for every muscle; Monday's or Tuesday's is skipped (Friday / Saturday
+/// make up for it). Nights already planned can be undone here.
+struct NightOutPlanner: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var path: [Date]
+    /// Opened on one night (Today's "Going out?", Plan week): close once it's planned.
+    private let openedOnNight: Bool
+
+    init(night: Date? = nil) {
+        _path = State(initialValue: night.map { [Calendar.current.startOfDay(for: $0)] } ?? [])
+        openedOnNight = night != nil
+    }
+
+    /// Tonight and the next six nights.
+    private var nights: [Date] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: .now)
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: today) }
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                Section {
+                    ForEach(nights, id: \.self) { night in
+                        row(night)
+                    }
+                } header: {
+                    Text("Which night?")
+                } footer: {
+                    Text("The session you'd miss goes to a free day that week (Saturday at the latest, so Monday stays fresh) with one set less for every muscle, or it's skipped and comes off that week's goal. Sergeant Cluck stays at ease on the night.")
+                }
+            }
+            .navigationTitle("Going out")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: Date.self) { night in
+                NightOutDetail(night: night) {
+                    if openedOnNight { dismiss() } else { path.removeAll() }
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ night: Date) -> some View {
+        let line = store.nightOutLine(on: night)
+        if let move = store.goingOut(on: night) {
+            HStack {
+                text(night, line).foregroundStyle(.indigo)
+                Spacer()
+                Button("Undo") { store.undoGoingOut(move) }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+            }
+        } else if store.canGoOut(on: night) {
+            NavigationLink(value: night) { text(night, line) }
+        } else {
+            text(night, line).foregroundStyle(.secondary)
+        }
+    }
+
+    private func text(_ night: Date, _ line: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(GoingOutText.night(night)).font(.headline)
+            Text(line).font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// One night: what you'd miss, the suggestion (with the sets it takes off), and the other options.
+struct NightOutDetail: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    let night: Date
+    var onPlanned: () -> Void
+
+    var body: some View {
+        List {
+            if let plan = store.nightOutPlan(for: night) {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("You'd miss").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(plan.title).font(.title3.bold())
+                    }
+                }
+                Section("Suggested") {
+                    suggestion(plan)
+                }
+                let others = plan.targets.filter { plan.advice.action != .move($0) }
+                if !others.isEmpty || plan.advice.action != .skip {
+                    Section("Or") {
+                        ForEach(others, id: \.self) { target in
+                            Button { choose(.move(target)) } label: {
+                                Label("Move it to \(GoingOutText.label(target)), one set less per muscle", systemImage: "arrow.right")
+                            }
+                        }
+                        if plan.advice.action != .skip {
+                            Button { choose(.skip) } label: {
+                                Label("Skip it · off \(goalWords)", systemImage: "xmark.circle")
+                            }
+                        }
+                    }
+                }
+            } else if store.goingOut(on: night) != nil {
+                Section {
+                    Label("Planned: \(store.nightOutLine(on: night).replacingOccurrences(of: "Going out · ", with: "")). Have a good night.",
+                          systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+            } else {
+                Section {
+                    Text("Nothing to plan for this night anymore: its session is done, already moved, or it's a rest day.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("Going out \(GoingOutText.weekday(night))")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func suggestion(_ plan: PhoneAppStore.NightOutPlan) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch plan.advice.action {
+            case .move(let target):
+                Text("Move it to \(GoingOutText.label(target))").font(.headline)
+                Text(plan.advice.why).font(.subheadline).foregroundStyle(.secondary)
+                setChanges(plan.changes)
+                Button { choose(.move(target)) } label: {
+                    Label("Move to \(GoingOutText.label(target))", systemImage: "arrow.right.circle.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            case .skip:
+                Text("Skip it").font(.headline)
+                Text(plan.advice.why).font(.subheadline).foregroundStyle(.secondary)
+                Text("It comes off \(goalWords).").font(.subheadline)
+                Button { choose(.skip) } label: {
+                    Label("Skip \(GoingOutText.whose(night)) session", systemImage: "party.popper.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// "One set less for every muscle: Chest 9 → 8 · Side delts 3 → 2".
+    @ViewBuilder
+    private func setChanges(_ changes: [FixedSplit.SetChange]) -> some View {
+        let fewer = changes.filter { $0.after < $0.before }
+        if !fewer.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("One set less for every muscle").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(fewer, id: \.muscle) { change in
+                    HStack {
+                        Text(change.muscle)
+                        Spacer()
+                        Text("\(change.before) → \(change.after) sets").monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                }
+            }
+        }
+    }
+
+    /// "this week's goal (5 → 4 sessions)", or "that week's goal" for a night next week.
+    private var goalWords: String {
+        guard let week = Calendar.current.dateInterval(of: .weekOfYear, for: .now), week.contains(night) else { return "that week's goal" }
+        let goal = store.thisWeekGoal
+        return goal > 0 ? "this week's goal (\(goal) → \(goal - 1) sessions)" : "this week's goal"
+    }
+
+    private func choose(_ action: NightOutAdvice.Action) {
+        switch action {
+        case .move(let target): store.moveSession(from: night, to: target)
+        case .skip: store.skipSession(on: night)
+        }
+        Haptics.success()
+        onPlanned()
+    }
+}
+
 enum GoingOutText {
     static func weekday(_ date: Date) -> String { date.formatted(.dateTime.weekday(.wide)) }
+    /// MK24.5: "Friday · tonight", "Saturday · tomorrow", "Monday 7 Dec".
+    static func night(_ date: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "\(weekday(date)) · tonight" }
+        if cal.isDateInTomorrow(date) { return "\(weekday(date)) · tomorrow" }
+        return date.formatted(.dateTime.weekday(.wide).day().month())
+    }
+    /// MK24.5: "Going out Friday: chest moved to Thursday".
+    static func summary(_ move: SessionMove) -> String {
+        let what = move.slot.map { $0.title.components(separatedBy: " +").first?.lowercased() ?? "session" } ?? "session"
+        let when = Calendar.current.isDateInToday(move.day) ? "tonight" : weekday(move.day)
+        return move.movedTo.map { "Going out \(when): \(what) moved to \(label($0))" } ?? "Going out \(when): \(what) skipped"
+    }
     static func label(_ date: Date) -> String {
         let cal = Calendar.current
         if cal.isDateInToday(date) { return "today" }

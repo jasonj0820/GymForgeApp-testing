@@ -12,6 +12,13 @@ struct WeekPlanView: View {
     }
     @State private var confirmClear = false
     @State private var showAutoPlan = false
+    /// MK24.5: the night-out planner, on one night or (nil day) the list of nights.
+    @State private var nightOut: NightOutSheet? = nil
+
+    struct NightOutSheet: Identifiable {
+        var day: Date?
+        var id: String { day.map { "\($0.timeIntervalSince1970)" } ?? "list" }
+    }
 
     private var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
@@ -46,7 +53,16 @@ struct WeekPlanView: View {
                     dayRow(day)
                 }
             } footer: {
-                Text("Planned workouts show up first on Today. Runs and basketball are optional extras (only weight training counts toward the goal). Sergeant Cluck is chill on rest days you plan ahead (the day before or earlier) and stands down on sick and travel days. A rest day declared on the day still gets you nagged. Going out? Each day's menu can skip its session (off the week's goal) or move it to a free day, Saturday at the latest.")
+                Text("Planned workouts show up first on Today. Runs and basketball are optional extras (only weight training counts toward the goal). Sergeant Cluck is chill on rest days you plan ahead (the day before or earlier) and stands down on sick and travel days. A rest day declared on the day still gets you nagged.")
+            }
+
+            // MK24.5: plan a night out ahead.
+            Section {
+                Button { nightOut = NightOutSheet(day: nil) } label: {
+                    Label("Plan a night out", systemImage: "party.popper")
+                }
+            } footer: {
+                Text("Pick the night and Splitday suggests where the session you'd miss goes: going out Friday moves chest to Thursday, one set less for every muscle. Saturday is the latest, so Monday stays fresh; Monday's and Tuesday's are skipped, and Friday or Saturday makes up for them. Each day's menu has it too.")
             }
 
             Section {
@@ -87,6 +103,9 @@ struct WeekPlanView: View {
         .sheet(isPresented: $showAutoPlan) {
             NavigationStack { AutoPlanSheet(days: days) }
                 .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $nightOut) { sheet in
+            NightOutPlanner(night: sheet.day).environmentObject(store)
         }
         .confirmationDialog("Clear the plan for this week?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear", role: .destructive) {
@@ -136,7 +155,8 @@ struct WeekPlanView: View {
         }
     }
 
-    /// MK24.4: "Going out?" for a day from today on: skip its session or move it to a free day this week.
+    /// MK24.4: "Going out?" for a day from today on: skip its session or move it to a free day this week
+    /// (MK24.5: through the night-out planner, which suggests one).
     @ViewBuilder
     private func goingOutSection(_ day: Date) -> some View {
         if let move = store.goingOut(on: day) {
@@ -151,12 +171,8 @@ struct WeekPlanView: View {
             }
         } else if store.canGoOut(on: day) {
             Section("Going out") {
-                Button { store.skipSession(on: day) } label: { Label("Skip the session", systemImage: "party.popper") }
-                ForEach(store.goingOutTargets(for: day), id: \.self) { target in
-                    Button { store.moveSession(from: day, to: target) } label: {
-                        Label("Move it to \(GoingOutText.weekday(target))", systemImage: "arrow.right")
-                    }
-                }
+                // MK24.5: the planner shows what's suggested (and the sets it takes off) before anything changes.
+                Button { nightOut = NightOutSheet(day: day) } label: { Label("Going out this night…", systemImage: "party.popper") }
             }
         }
     }

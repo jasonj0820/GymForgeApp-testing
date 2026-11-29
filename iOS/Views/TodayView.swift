@@ -92,12 +92,13 @@ extension PhoneAppStore {
         }
         if let routine = splitRoutineToday { return .train(routine, split) }
         if let routine = plannedRoutineToday {
-            // MK24.4: moved here with "Going out?" (rotating routines): one set lighter, like on the fixed split.
+            // MK24.4: moved here with "Going out?" (rotating routines): lighter, like on the fixed split
+            // (MK24.5: one set less for every muscle).
             if !fixedSplitOn, let moved = movedIn(on: .now) {
                 let from = moved.day.formatted(.dateTime.weekday(.wide))
                 return .train(FixedSplit.lighter(routine),
                               FixedSplit.Day(kind: .rest, title: "Moved from \(from)",
-                                             notes: ["Moved from \(from) because you're going out. Lighter: one set fewer on every exercise."]))
+                                             notes: ["Moved from \(from) because you're going out. Lighter: one set less for every muscle."]))
             }
             return .train(routine, split)
         }
@@ -211,7 +212,13 @@ struct TodayView: View {
                 .environmentObject(MTVault.shared)
         }
         .sheet(isPresented: $showWeighIn) { WeighInSheet().environmentObject(store) }
-        .sheet(item: $quickAdd) { QuickAddSheet(kind: $0).environmentObject(store) }
+        .sheet(item: $quickAdd) { kind in
+            if kind == .nightOut {
+                NightOutPlanner().environmentObject(store)   // MK24.5
+            } else {
+                QuickAddSheet(kind: kind).environmentObject(store)
+            }
+        }
         .refreshable { await store.appBecameActive() }
         .onReceive(NotificationCenter.default.publisher(for: .openMoreTraining)) { _ in
             if !showMoreTraining { askMoreTraining = true }

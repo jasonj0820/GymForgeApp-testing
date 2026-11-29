@@ -4,6 +4,8 @@ import SwiftUI
 
 enum QuickAdd: String, Identifiable {
     case protein, calories, note
+    /// MK24.5: not an entry: opens the night-out planner.
+    case nightOut
     var id: String { rawValue }
 }
 
@@ -24,6 +26,8 @@ struct QuickAddMenu: View {
             Button { store.toggleBigNight() } label: {
                 Label(store.isBigNight(store.bigNightTonightDate) ? "Not a big night after all" : "Big night out tonight", systemImage: "party.popper")
             }
+            // MK24.5: going out later this week: where the session you'd miss goes.
+            Button { sheet = .nightOut } label: { Label("Plan a night out…", systemImage: "calendar.badge.clock") }
         } label: {
             Image(systemName: "plus.circle.fill")
         }

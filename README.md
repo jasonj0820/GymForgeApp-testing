@@ -1,4 +1,16 @@
-# Splitday MK24.4 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK24.5 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK24.5 — plan a night out ahead
+- **Plan a night out**: Today's **+** menu ("Plan a night out…"), the line under the week card ("Going out this week? Plan the night"), and Plan week (its own section, and "Going out this night…" in each day's menu). Pick the night (tonight and the next six); Splitday shows the session you'd miss and **suggests** what to do with it, with the other options under it:
+  - **Friday** (chest): move it to **Thursday**, the buffer day before the night out. **Saturday** (back) goes to Thursday too, and **Wednesday**'s legs go to Thursday, the legs make-up day.
+  - **Monday** (chest) and **Tuesday** (back): **skip**: Friday's chest or Saturday's back makes up for it with an extra set, like any missed Monday or Tuesday (moving Monday's chest to Thursday would put chest on back-to-back days). Moving is still offered.
+  - No free day left (Saturday is the latest, so Monday stays fresh): skip, which comes off that week's goal.
+  - Planned nights show on the week card ("Going out Friday: chest moved to Thursday") and can be undone in the planner. "Going out?" under today's session opens the same planner.
+  - A night out never takes another day's session (MK24.4 let a skipped day take one): out Friday and Saturday, Friday's chest goes to Thursday and Saturday's back is skipped.
+- **One set less for every muscle**: a moved session takes one set off each muscle it trains (chest, side delts, triceps…), from that muscle's **last** exercise with 2+ sets, so the main lifts keep their sets and their progression. The planner lists it muscle by muscle ("Chest 9 → 8 sets"). A swap to one of that exercise's alternatives is one set lighter too. (MK24.4 took a set off every exercise.)
+- **Thursday, planned ahead**: looking at the week before Wednesday is over, Thursday is the buffer day (Wednesday's legs are still to come) instead of reading as "Wednesday missed". Wednesday's legs skipped (or moved) for a night out: Thursday stays a rest day, and it's free to take another session.
+- Logic checks: the per-muscle lighter, the suggestion for each night, Thursday ahead of time and after a skipped Wednesday.
+
 
 ## MK24.4 — Going out?, Sunday's light session, quotes all week
 - **"Going out?" on any day.** Under today's session (the Friday basketball question too), and in each day's menu in Plan week: **skip** the session (the day becomes rest and it comes off the week's goal, like a sick day) or **move** it to a free day this week. A moved session is one set lighter on every exercise (4 → 3). Free days: Thursday once Wednesday's legs are done (or still to come), or a day whose own session was skipped or moved. **Saturday is the latest**: nothing moves to Sunday, so Monday's bench stays fresh. If Wednesday's legs were missed, Thursday keeps the legs. On a rest day, **"Going out tomorrow?"** does tomorrow's session today; "Staying in?" undoes it. Sergeant Cluck stays at ease on a night out ("Night off") and doesn't count a skipped session against you.

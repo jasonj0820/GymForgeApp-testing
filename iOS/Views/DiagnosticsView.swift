@@ -198,7 +198,7 @@ struct WhatsNewView: View {
     static let seenKey = "whatsnew.seenBuild"
     /// The version these notes were written for. MK24.3: the sheet comes back when the notes change, not on
     /// every new version name (so a small update doesn't show the same notes twice).
-    static let notesVersion = "MK24.4"
+    static let notesVersion = "MK24.5"
     /// True when these notes haven't been shown yet.
     static var isDue: Bool {
         guard !Demo.isOn else { return false }
@@ -215,14 +215,12 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
-        Note(icon: "party.popper", title: "Going out?",
-             text: "Under any day's session (and in Plan week): skip it, which takes it off the week's goal, or move it to a free day this week, one set lighter. Saturday is the latest, so Monday stays fresh. On a rest day, \"Going out tomorrow?\" does tomorrow's session today."),
-        Note(icon: "figure.core.training", title: "Sundays",
-             text: "No basketball logged? Today suggests a light abs and easy cardio session instead of full rest. It doesn't count toward the week's sessions."),
-        Note(icon: "quote.opening", title: "Quotes all week",
-             text: "Quote notifications are planned a week ahead, so they keep coming even if you don't open Splitday for a few days. Plus a new one about consistency."),
-        Note(icon: "heart.text.square", title: "Sleep every morning",
-             text: "The Health through Shortcuts guide now runs the Shortcut when Sleep Focus turns off, so last night arrives every day, alarm or not, and has a sleep-only version.")
+        Note(icon: "party.popper", title: "Plan a night out",
+             text: "Going out later in the week? Today's + menu, the week card or Plan week: pick the night and Splitday suggests where the session goes. Going out Friday moves chest to Thursday, one set less for every muscle, and shows exactly which sets come off. Monday's and Tuesday's are skipped instead: Friday or Saturday makes up for them."),
+        Note(icon: "minus.circle", title: "One set less per muscle",
+             text: "A moved session now takes one set off each muscle it trains (chest, side delts, triceps…), from that muscle's last exercise, so your main lifts keep their sets and keep progressing."),
+        Note(icon: "calendar", title: "Thursday, planned ahead",
+             text: "Looking at the week before Wednesday, Thursday shows as the buffer day (legs are still to come), and if Wednesday's legs are skipped for a night out, Thursday stays a rest day instead of a make-up.")
     ]
 
     var body: some View {
@@ -263,6 +261,14 @@ struct DemoRoot: View {
 
     static let tabs = ["today", "workouts", "routine", "progress", "body"]
 
+    /// Tonight if it's Friday, else the next Friday.
+    static var comingFriday: Date {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: .now)
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: today) }
+            .first { cal.component(.weekday, from: $0) == 6 } ?? today
+    }
+
     var body: some View {
         let atEnd = screen.hasSuffix("-end")
         let name = atEnd ? String(screen.dropLast(4)) : screen
@@ -272,6 +278,9 @@ struct DemoRoot: View {
                     .task {
                         if name == "workout", let routine = store.routines.first { await store.startWorkout(routine) }
                     }
+            } else if name == "nightout" || name == "nightouts" {
+                // MK24.5: the night-out planner has its own navigation: the coming Friday, or the list of nights.
+                NightOutPlanner(night: name == "nightout" ? Self.comingFriday : nil)
             } else {
                 NavigationStack { pushed(name) }
             }
