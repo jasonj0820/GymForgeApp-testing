@@ -494,7 +494,7 @@ struct PhoneActiveWorkoutView: View {
         let exercise = item.exercise
         let index = state.exerciseIndex
         let done = state.sets(for: item)
-        let previous = store.previousLog(for: exercise, before: state.startedAt)
+        let previous = store.previousLogToday(for: exercise)   // MK24.6: same grip as today
         let plan = store.setPlan(for: item)
 
         Section {
@@ -509,6 +509,7 @@ struct PhoneActiveWorkoutView: View {
                     warmupRow(state: state, item: item)
                 }
                 strengthFields(item)
+                sameWeightRow(state, item)   // MK24.6
                 effortPicker
             }
 
@@ -783,6 +784,38 @@ struct PhoneActiveWorkoutView: View {
                 TextField("\(hint.reps)", text: $repsText)
                     .keyboardType(.numberPad)
                     .focused($focusedField, equals: .reps)
+            }
+        }
+    }
+
+    /// MK24.6: a different grip keeps its own weight. "Same weight" aims at the usual way's weight for today
+    /// (and back: "Own weight"). Shown once a variation is picked for this exercise.
+    @ViewBuilder
+    private func sameWeightRow(_ state: ActiveWorkoutState, _ item: RoutineExercise) -> some View {
+        let exercise = item.exercise
+        let usual = store.usualWeightKg(for: item)
+        if let grip = state.variations?[exercise.id], !exercise.isBodyweight, usual > 0 {
+            let on = state.sameWeight?.contains(exercise.id) == true
+            let own = state.previousLog(for: exercise, logs: store.workoutLogs)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(on ? "\(grip) · same weight as usual" : "\(grip) · its own weight")
+                        .font(.footnote.bold())
+                    Text(on ? "Aiming at your usual \(exercise.formatLoad(usual))."
+                            : (own.map { "Last time \(grip.lowercased()): \(exercise.formatLoad(exercise.isAssisted ? ($0.leastAssistanceKg ?? 0) : $0.bestWeightKg)). Usual: \(exercise.formatLoad(usual))." }
+                               ?? "First time \(grip.lowercased()): pick a weight, or use your usual \(exercise.formatLoad(usual))."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Button(on ? "Own weight" : "Same weight") {
+                    weightText = ""   // the grey number follows the choice
+                    store.setSameWeight(!on, for: item)
+                    Haptics.tap()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(on ? Color.secondary : Color.accentColor)
             }
         }
     }

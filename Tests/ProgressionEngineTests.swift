@@ -750,6 +750,38 @@ struct GymForgeChecks {
         let usualPlan = todayBench.setPlan(for: benchRoutine.exercises[0], logs: [usualTop, wideDay])
         check(usualPlan.targets.first?.weightKg == 102.5, "normal bench today aims off the last normal session, not the lighter wide-grip day")
 
+        // MK24.6: a different grip keeps its own weight; "Same weight" aims at the usual way's weight for today.
+        let benchItem = benchRoutine.exercises[0]
+        var wideToday = ActiveWorkoutState(routine: benchRoutine)
+        wideToday.setVariation("Wide grip", for: benchDef.id)
+        let wideTarget = wideToday.setPlan(for: benchItem, logs: [usualTop, wideDay]).targets.first?.weightKg ?? 0
+        check(wideTarget >= 80 && wideTarget < 90, "wide grip aims off its own 80 kg, not the usual 100 — got \(wideTarget)")
+        var neutralToday = ActiveWorkoutState(routine: benchRoutine)
+        neutralToday.setVariation("Neutral grip", for: benchDef.id)
+        let neutralPlan = neutralToday.setPlan(for: benchItem, logs: [usualTop, wideDay])
+        check(neutralPlan.targets.allSatisfy { $0.weightKg == 0 } && neutralPlan.reason.contains("own weight")
+              && neutralToday.previousLog(for: benchDef, logs: [usualTop, wideDay]) == nil,
+              "first time with a grip: no weight borrowed from another grip")
+        check(neutralToday.usualWeightKg(for: benchItem, logs: [usualTop, wideDay]) == 102.5, "Same weight would aim at the usual 102.5")
+        neutralToday.setSameWeight(true, for: benchDef.id)
+        let samePlan = neutralToday.setPlan(for: benchItem, logs: [usualTop, wideDay])
+        check(samePlan.targets.first?.weightKg == 102.5 && samePlan.reason.hasPrefix("Neutral grip today, at your usual weight"),
+              "Same weight on: neutral grip aims at the usual bench weight")
+        check(neutralToday.prefill(for: benchItem, logs: [usualTop, wideDay]).weightKg == 102.5, "…and that's what's pre-filled")
+        _ = neutralToday.completeSet(weightKg: 102.5, reps: 8, targetWeightKg: nil, targetReps: nil)
+        check(neutralToday.makeLog().exercises.first?.variation == "Neutral grip", "the set is saved under its own grip, so next time it has its own weight")
+        neutralToday.setVariation("Wide grip", for: benchDef.id)
+        check(neutralToday.sameWeight == nil, "switching to another grip starts from that grip's own weight again")
+        var usualToday = ActiveWorkoutState(routine: benchRoutine)
+        usualToday.setSameWeight(true, for: benchDef.id)
+        check(usualToday.setPlan(for: benchItem, logs: [usualTop, wideDay]).targets.first?.weightKg == 102.5,
+              "the usual way is unchanged with or without Same weight")
+        let oldWide = benchLog(now10.addingTimeInterval(-20 * day10), 80, "Wide grip")
+        let gripWatchCopy = AppSnapshot(routines: [benchRoutine], workoutLogs: [oldWide, benchLog(now10.addingTimeInterval(-10 * day10), 100),
+                                                                            benchLog(now10.addingTimeInterval(-3 * day10), 100)],
+                                    weeklyGoal: 3).trimmedForWatch()
+        check(gripWatchCopy.workoutLogs.contains { $0.id == oldWide.id }, "the Watch keeps each grip's last session too")
+
         // 10: "Ready to add weight" says why
         let easyLog = WorkoutLog(routineID: routine.id, routineName: "Test", startedAt: now10.addingTimeInterval(-2 * day10),
                                  endedAt: now10.addingTimeInterval(-2 * day10 + 3600), exercises: [easy])

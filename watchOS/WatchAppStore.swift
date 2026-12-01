@@ -293,7 +293,16 @@ final class WatchAppStore: ObservableObject {
     }
 
     func previousLog(for exercise: ExerciseDefinition) -> ExerciseLog? {
-        workoutLogs.previousLog(for: exercise, before: activeWorkout?.startedAt)
+        // MK24.6: done the same way as today (a different grip keeps its own weight).
+        if let state = activeWorkout { return state.previousLog(for: exercise, logs: workoutLogs) }
+        return workoutLogs.previousLog(for: exercise)
+    }
+
+    /// MK24.6: "Same weight": today's different grip aims at the usual way's weight (off: its own weight).
+    func setSameWeight(_ on: Bool, for item: RoutineExercise) {
+        guard var state = activeWorkout else { return }
+        state.setSameWeight(on, for: item.exercise.id)
+        update(state, reliable: true)
     }
 
     func prefill(for item: RoutineExercise) -> (weightKg: Double, reps: Int) {

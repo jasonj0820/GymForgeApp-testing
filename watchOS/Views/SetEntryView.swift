@@ -43,6 +43,7 @@ struct SetEntryView: View {
 
                 if let variation = state.variations?[item.exercise.id] {
                     Text(variation).font(.caption2.bold()).foregroundStyle(.orange)
+                    sameWeightButton   // MK24.6
                 }
 
                 if let original = state.swappedFrom(item) {
@@ -160,6 +161,21 @@ struct SetEntryView: View {
     }
 
     // MARK: Strength
+
+    /// MK24.6: a different grip keeps its own weight; one tap aims at the usual way's weight instead.
+    @ViewBuilder
+    private var sameWeightButton: some View {
+        let usual = state.usualWeightKg(for: item, logs: store.workoutLogs)
+        if usual > 0, !item.exercise.isBodyweight, !item.exercise.isCardio {
+            let on = state.sameWeight?.contains(item.exercise.id) == true
+            Button(on ? "Own weight" : "Same weight · \(item.exercise.formatLoad(usual))") {
+                store.setSameWeight(!on, for: item)
+                weightKg = store.prefill(for: item).weightKg   // the +/- value follows
+            }
+            .font(.caption2)
+            .buttonStyle(.bordered)
+        }
+    }
 
     @ViewBuilder
     private var numbersSection: some View {

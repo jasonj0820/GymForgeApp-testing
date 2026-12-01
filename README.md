@@ -1,4 +1,10 @@
-# Splitday MK24.5 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK24.6 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK24.6 — each grip keeps its own weight
+- **A different grip keeps its own weight**: with a variation picked for today (wide / narrow / neutral grip, stance, tempo, belt…), the plan, the grey numbers, the set arrows, Sergeant Cluck and the Watch all aim from the last session done **that way** only. MK17 already preferred it, but fell back to the usual grip's weight the first time; now the first time with a grip has no weight yet (pick one, the rest of the sets follow it).
+- **Same weight**: under the weight and reps boxes, once a variation is picked: "Wide grip · its own weight — Last time wide grip: 50 kg. Usual: 60 kg." with **Same weight**, which aims today's grip at the usual weight (and **Own weight** to switch back). On the Watch it's a small "Same weight · 60 kg" button under the grip. Changing the grip again goes back to that grip's own weight. The sets are saved under today's grip either way, so next time that grip has its own weight.
+- The Watch's copy of your history now keeps the last session of each grip, so it aims the same way as the iPhone.
+- Logic checks: own weight per grip, first time with a grip, Same weight on and off, switching grips, the Watch copy.
 
 ## MK24.5 — plan a night out ahead
 - **Plan a night out**: Today's **+** menu ("Plan a night out…"), the line under the week card ("Going out this week? Plan the night"), and Plan week (its own section, and "Going out this night…" in each day's menu). Pick the night (tonight and the next six); Splitday shows the session you'd miss and **suggests** what to do with it, with the other options under it:

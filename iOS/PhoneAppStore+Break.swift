@@ -33,6 +33,25 @@ extension PhoneAppStore {
         watchBridge.sendActiveState(state, reliable: true)
     }
 
+    /// MK24.6: "Same weight": today's different grip aims at the usual way's weight (off: its own weight).
+    func setSameWeight(_ on: Bool, for item: RoutineExercise) {
+        guard var state = activeWorkout else { return }
+        state.setSameWeight(on, for: item.exercise.id)
+        activeWorkout = state
+        watchBridge.sendActiveState(state, reliable: true)
+    }
+
+    /// MK24.6: the last session done the way today's plan aims from (today's grip, or the usual way).
+    func previousLogToday(for exercise: ExerciseDefinition) -> ExerciseLog? {
+        guard let state = activeWorkout else { return previousLog(for: exercise) }
+        return state.previousLog(for: exercise, logs: workoutLogs)
+    }
+
+    /// MK24.6: what "Same weight" would aim at: today's first-set weight the usual way (0 with no history).
+    func usualWeightKg(for item: RoutineExercise) -> Double {
+        activeWorkout?.usualWeightKg(for: item, logs: workoutLogs) ?? 0
+    }
+
     /// The variation noted the last time you did this exercise (any variation).
     func lastVariation(for exercise: ExerciseDefinition, before date: Date) -> String? {
         workoutLogs.filter { $0.startedAt < date }.sorted { $0.startedAt > $1.startedAt }

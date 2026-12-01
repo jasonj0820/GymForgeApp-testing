@@ -625,6 +625,7 @@ public struct AppSnapshot: Codable {
         for exercise in routines.flatMap(\.allExercises) where seenKeys.insert(exercise.historyKey).inserted {
             var lastNormal: UUID?
             var lastAny: UUID?
+            var lastEachWay: [String: UUID] = [:]   // MK24.6: each grip keeps its own weight, on the Watch too
             var heaviest: (id: UUID, kg: Double)?
             var strongest: (id: UUID, e1rm: Double)?
             var leastHelp: (id: UUID, kg: Double)?
@@ -632,6 +633,7 @@ public struct AppSnapshot: Codable {
                 guard let log = workout.exercises.first(where: { $0.matches(exercise) && !$0.sets.isEmpty }) else { continue }
                 if lastAny == nil { lastAny = workout.id }
                 if lastNormal == nil, !workout.skipsProgression { lastNormal = workout.id }
+                if lastEachWay[log.variationKey] == nil, !workout.skipsProgression { lastEachWay[log.variationKey] = workout.id }
                 if log.isAssisted {
                     // Same rule as the PR check: only full sets (reps in range) count.
                     if let kg = log.sets.filter({ $0.reps >= exercise.repMin }).map(\.weightKg).min(),
@@ -643,6 +645,7 @@ public struct AppSnapshot: Codable {
             }
             if let id = lastNormal ?? lastAny { latest.insert(id) }
             if let lastAny { latest.insert(lastAny) }
+            latest.formUnion(lastEachWay.values)
             for id in [heaviest?.id, strongest?.id, leastHelp?.id].compactMap({ $0 }) { bests.insert(id) }
         }
         // If it ever has to be capped, the most recent sessions win, then the best ones.
@@ -825,6 +828,9 @@ public struct ActiveWorkoutState: Codable, Hashable {
     public var sessionTags: [SessionTag]?
     /// MK11.3: exercise id → today's variation note.
     public var variations: [UUID: String]?
+    /// MK24.6: exercises done a different way today (grip…) but aimed at the usual way's weight ("Same weight").
+    /// A different grip otherwise keeps its own weight.
+    public var sameWeight: [UUID]?
 
     public init(
         workoutID: UUID = UUID(),
@@ -927,9 +933,23 @@ public extension ActiveWorkoutState {
     mutating func setVariation(_ text: String?, for exerciseID: UUID) {
         var all = variations ?? [:]
         let clean = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // MK24.6: a different way starts from its own weight again ("Same weight" is per grip).
+        if ExerciseLog.key(for: all[exerciseID] ?? "") != ExerciseLog.key(for: clean) { removeSameWeight(exerciseID) }
         all[exerciseID] = clean.isEmpty ? nil : clean
         variations = all.isEmpty ? nil : all
         revision += 1
+    }
+
+    /// MK24.6: "Same weight": today's different grip aims at the usual way's weight (off: its own weight).
+    mutating func setSameWeight(_ on: Bool, for exerciseID: UUID) {
+        removeSameWeight(exerciseID)
+        if on { sameWeight = (sameWeight ?? []) + [exerciseID] }
+        revision += 1
+    }
+
+    private mutating func removeSameWeight(_ exerciseID: UUID) {
+        let rest = (sameWeight ?? []).filter { $0 != exerciseID }
+        sameWeight = rest.isEmpty ? nil : rest
     }
 
     /// MK11.1: turns a session-context tag on or off.

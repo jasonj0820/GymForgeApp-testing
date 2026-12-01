@@ -19,7 +19,8 @@ struct CluckCoachCard: View {
     private var cue: CluckCue {
         let item = state.currentItem
         let plan = item.map { store.setPlan(for: $0) }
-        let recommendation = item.map { ProgressionEngine.recommendation(for: $0.exercise, previous: store.previousLog(for: $0.exercise, before: state.startedAt)) }
+        // MK24.6: from the last session done the same way (a different grip keeps its own weight).
+        let recommendation = item.map { ProgressionEngine.recommendation(for: $0.exercise, previous: store.previousLogToday(for: $0.exercise)) }
         let done = item.map { state.sets(for: $0).count } ?? 0
         let cues = item.map { FormCues.cues(for: $0.exercise) } ?? []
         let formCue = cues.isEmpty ? nil : cues[done % cues.count]

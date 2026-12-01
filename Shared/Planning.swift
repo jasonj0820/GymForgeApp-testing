@@ -286,17 +286,47 @@ public extension ProgressionEngine {
 }
 
 public extension ActiveWorkoutState {
+    /// MK24.6: the way today's plan aims from: today's variation (grip, stance…), or the usual way ("") when
+    /// "Same weight" is on for that exercise.
+    func plannedWay(for exercise: ExerciseDefinition) -> String {
+        sameWeight?.contains(exercise.id) == true ? "" : ExerciseLog.key(for: variations?[exercise.id] ?? "")
+    }
+
+    /// MK24.6: the last session done that way. A different grip keeps its own weight, so it never borrows another
+    /// grip's session (first time with it: no weight yet; "Same weight" is one tap). The usual way still falls back
+    /// to the last session of any variation.
+    func previousLog(for exercise: ExerciseDefinition, logs: [WorkoutLog]) -> ExerciseLog? {
+        let way = plannedWay(for: exercise)
+        return logs.previousLog(where: { $0.matches(exercise) && $0.variationKey == way }, before: startedAt)
+            ?? (way.isEmpty ? logs.previousLog(for: exercise, before: startedAt) : nil)
+    }
+
+    /// MK24.6: today's first-set weight the usual way (what "Same weight" would aim at), 0 with no history.
+    func usualWeightKg(for item: RoutineExercise, logs: [WorkoutLog]) -> Double {
+        var usual = self
+        usual.setSameWeight(true, for: item.exercise.id)
+        return usual.setPlan(for: item, logs: logs).targets.first?.weightKg ?? 0
+    }
+
     /// Today's per-set plan for an exercise, re-aimed after any set that went clearly better or worse.
     func setPlan(for item: RoutineExercise, logs: [WorkoutLog]) -> SetPlan {
         let exercise = item.exercise
-        // MK17: aim from the last session done the same way as today (wide grip vs wide grip), if there is one.
-        let todayWay = ExerciseLog.key(for: variations?[exercise.id] ?? "")
-        let previous = logs.previousLog(where: { $0.matches(exercise) && $0.variationKey == todayWay }, before: startedAt)
-            ?? logs.previousLog(for: exercise, before: startedAt)
+        // MK17: aim from the last session done the same way as today (wide grip vs wide grip).
+        // MK24.6: only that way: a different grip keeps its own weight, unless "Same weight" is on.
+        let way = plannedWay(for: exercise)
+        let previous = previousLog(for: exercise, logs: logs)
         let earlier = logs.history(for: exercise).filter { $0.date < startedAt }.map(\.log)
-        let sameWay = earlier.filter { $0.variationKey == todayWay }
-        let recent = sameWay.isEmpty ? earlier : sameWay
+        let sameWay = earlier.filter { $0.variationKey == way }
+        let recent = sameWay.isEmpty && way.isEmpty ? earlier : sameWay
         var plan = ProgressionEngine.setPlan(for: exercise, previous: previous, recent: Array(recent.suffix(4)))
+        if let grip = variations?[exercise.id], !exercise.isCardio {
+            if way.isEmpty {
+                plan.reason = "\(grip) today, at your usual weight. " + plan.reason
+            } else if previous == nil {
+                plan.reason = "First time \(grip.lowercased()): it keeps its own weight. Find one you can do "
+                    + "\(exercise.repMin)–\(exercise.repMax) times with good form, or tap Same weight for your usual."
+            }
+        }
         // MK10: effort target for every working set (isolation: the last set goes one rep closer).
         if let rir = targetRIR ?? (deload ? 4 : nil), !exercise.isCardio, !plan.targets.isEmpty {
             let isolation = ExerciseLibrary.profile(for: exercise.name)?.kind == .isolation
