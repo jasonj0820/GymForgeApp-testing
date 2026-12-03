@@ -31,6 +31,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Splitday uses the microphone when you call your home tablet.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Splitday uses the camera for progress photos, which are stored only inside the app.</string>
 	<key>NSFaceIDUsageDescription</key>

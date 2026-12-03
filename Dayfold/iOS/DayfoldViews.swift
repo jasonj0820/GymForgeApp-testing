@@ -45,6 +45,7 @@ struct DayfoldHomeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         HStack {
+                            IntercomButton().buttonStyle(.bordered).buttonBorderShape(.circle)
                             Label("DAYFOLD", systemImage: "circle.lefthalf.filled").font(.caption.weight(.bold)).tracking(3)
                             Spacer()
                             Text(context.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
