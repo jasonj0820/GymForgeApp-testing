@@ -64,6 +64,8 @@ struct RootTabView: View {
             NavigationStack {
                 TodayView()
                     .toolbar {
+                        // Intercom: call the Door Chime wall tablet.
+                        ToolbarItem(placement: .topBarLeading) { IntercomButton() }
                         // MK12: switch to the Dayfold half (also: long-press the app icon).
                         ToolbarItem(placement: .topBarLeading) {
                             Button { AppLink.open(URL(string: "gymforge://dayfold")!) } label: {

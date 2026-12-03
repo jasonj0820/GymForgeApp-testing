@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		8F63890483E3028358A21F43 /* Intercom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2405CC364E852C324245E8DD /* Intercom.swift */; };
+		F7769924A35CA62E4B04CFEB /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 0CB2BD90F57EDA151AD27574 /* WebRTC */; };
 		40589564B9690CF29198CA64 /* MTProgression.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F3534214A871BDFBCB9980D /* MTProgression.swift */; };
 		B246393D840AA1329986E490 /* MTLiveTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA6A3711F134F76519C021CD /* MTLiveTimer.swift */; };
 		A217612E3D9CC86837DDA76B /* MTTimerActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61ED1CF53D352EF3A4CB98C4 /* MTTimerActivity.swift */; };
@@ -250,6 +252,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		2405CC364E852C324245E8DD /* Intercom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intercom.swift; sourceTree = "<group>"; };
 		0F3534214A871BDFBCB9980D /* MTProgression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTProgression.swift; sourceTree = "<group>"; };
 		AA6A3711F134F76519C021CD /* MTLiveTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTLiveTimer.swift; sourceTree = "<group>"; };
 		61ED1CF53D352EF3A4CB98C4 /* MTTimerActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTTimerActivity.swift; sourceTree = "<group>"; };
@@ -505,6 +508,7 @@
 				6098F0541002E16083C0FC2F /* PhaseCoach.swift */,
 				B4B4FAA373BF5BA7B8FACE80 /* CluckActivityManager.swift */,
 				630825B5C49FD11D490D0576 /* RestSound.swift */,
+				2405CC364E852C324245E8DD /* Intercom.swift */,
 				C0583426D924644C8FB51D85 /* ding.wav */,
 				45EC8006F3C30738CA83308A /* train_chime.wav */,
 				9E2FD1C539A29E4905BD4384 /* PhoneAppStore+MK9.swift */,
@@ -683,6 +687,7 @@
 			buildConfigurationList = 8FD6FB09643A550CB5D9943B /* Build configuration list for PBXNativeTarget "GymForge" */;
 			buildPhases = (
 				4AA8E3A3606B353E81D83E39 /* Sources */,
+				376F944437AF0B50D9DC1D45 /* Frameworks */,
 				71B9DE64353FE79EE843914A /* Embed Watch Content */,
 				DC4CCD43C13131A0DEFBC5A0 /* Resources */,
 				F1B06D1C7A975F30F6C5E02D /* Embed Foundation Extensions */,
@@ -695,6 +700,7 @@
 			);
 			name = GymForge;
 			packageProductDependencies = (
+				0CB2BD90F57EDA151AD27574 /* WebRTC */,
 			);
 			productName = GymForge;
 			productReference = 306FBF30AA2166E840E76679 /* GymForge.app */;
@@ -776,6 +782,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		376F944437AF0B50D9DC1D45 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F7769924A35CA62E4B04CFEB /* WebRTC in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5D15FD0E25EF846830574339 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -808,6 +822,9 @@
 			);
 			mainGroup = 9A54D9ABA6F7C9B7339F70B7;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				52E87BA421D3A7C9C2189E1F /* XCRemoteSwiftPackageReference "WebRTC" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C82F9521F2BA449F33CEEB29 /* Products */;
 			projectDirPath = "";
@@ -874,6 +891,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8F63890483E3028358A21F43 /* Intercom.swift in Sources */,
 				40589564B9690CF29198CA64 /* MTProgression.swift in Sources */,
 				B246393D840AA1329986E490 /* MTLiveTimer.swift in Sources */,
 				92B5416D3A50D66409B48C57 /* MTTimerActivity.swift in Sources */,
@@ -1388,6 +1406,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		52E87BA421D3A7C9C2189E1F /* XCRemoteSwiftPackageReference "WebRTC" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stasel/WebRTC";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 158.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0CB2BD90F57EDA151AD27574 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 52E87BA421D3A7C9C2189E1F /* XCRemoteSwiftPackageReference "WebRTC" */;
+			productName = WebRTC;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 0537E007B1B72157A3FBE8F9 /* Project object */;
 }
