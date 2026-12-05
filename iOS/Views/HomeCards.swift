@@ -1156,9 +1156,11 @@ struct LockInSummaryView: View {
                 }
                 Section("Gym") {
                     ForEach(store.lockInWeeks(lockIn), id: \.start) { week in
-                        LabeledContent("Week of \(week.start.formatted(.dateTime.day().month()))\(week.partial ? " (part)" : "")") {
-                            Label("\(week.sessions)", systemImage: week.sessions >= LockIn.sessionsPerWeek ? "checkmark.circle.fill" : "xmark.circle")
-                                .foregroundStyle(week.sessions >= LockIn.sessionsPerWeek ? Color.green : week.partial ? Color.secondary : Color.red)
+                        let ongoing = week.start.addingTimeInterval(7 * 86_400) > .now   // not judged until it's over
+                        let made = week.sessions >= LockIn.sessionsPerWeek
+                        LabeledContent("Week of \(week.start.formatted(.dateTime.day().month()))\(ongoing ? " (so far)" : week.partial ? " (part)" : "")") {
+                            Label("\(week.sessions)", systemImage: made ? "checkmark.circle.fill" : ongoing ? "circle" : "xmark.circle")
+                                .foregroundStyle(made ? Color.green : week.partial || ongoing ? Color.secondary : Color.red)
                         }
                     }
                     line("Training days missed", days.filter { $0.gym == .miss }.count)
@@ -1208,7 +1210,7 @@ struct LockInSummaryView: View {
     /// "18 of 21 days at 160 g+" (only finished days count, plus today once it's hit or missed).
     private func hits(_ marks: [LockIn.Mark], unit: String) -> some View {
         let counted = marks.filter { $0 == .hit || $0 == .miss }
-        return Text("\(counted.filter { $0 == .hit }.count) of \(counted.count) \(unit)")
+        return Text(counted.isEmpty ? "No data yet" : "\(counted.filter { $0 == .hit }.count) of \(counted.count) \(unit)")
     }
 
     @ViewBuilder
