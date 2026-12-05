@@ -823,6 +823,9 @@ struct NightOutDetail: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("You'd miss").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         Text(plan.title).font(.title3.bold())
+                        if let note = store.lockInNightOutNote(for: night) {   // MK24.7
+                            Text(note).font(.caption).foregroundStyle(.orange)
+                        }
                     }
                 }
                 Section("Suggested") {
@@ -947,5 +950,287 @@ enum GoingOutText {
     }
     static func whose(_ date: Date) -> String {
         Calendar.current.isDateInToday(date) ? "today's" : "\(weekday(date))'s"
+    }
+}
+
+// MARK: - MK24.7: lock-in period
+
+/// On Today while a lock-in runs: day count, today's four targets, this week's sessions, and the push when behind.
+/// Once it's over: the way into the summary.
+struct LockInCard: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @State private var showSummary = false
+    @State private var confirmEnd = false
+
+    var body: some View {
+        if let lock = store.lockIn {
+            VStack(alignment: .leading, spacing: 10) {
+                if lock.isOver() {
+                    Label("Lock-in done: \(lock.totalDays()) days", systemImage: "lock.open.fill")
+                        .font(.headline)
+                    Text("Your summary is ready: every target, day by day.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Button { showSummary = true } label: {
+                        Label("See the summary", systemImage: "list.bullet.clipboard").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    running(lock)
+                }
+            }
+            .card()
+            .sheet(isPresented: $showSummary, onDismiss: { store.finishLockIn() }) {
+                if let current = store.lockIn { LockInSummaryView(lockIn: current).environmentObject(store) }
+            }
+            .confirmationDialog("End the lock-in now?", isPresented: $confirmEnd, titleVisibility: .visible) {
+                Button("End it and see the summary", role: .destructive) {
+                    if store.endLockInNow() { showSummary = true }
+                }
+            } message: {
+                Text("It ends after yesterday. Today isn't counted.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func running(_ lock: LockIn) -> some View {
+        let number = lock.dayNumber(.now)
+        let total = lock.totalDays()
+        let today = store.lockInDay(lock)
+        let food = store.nutritionToday()
+        let sleep = store.sleepNightsAll.last { Calendar.current.isDateInToday($0.date) }?.hoursAsleep
+        let week = store.lockInWeeks(lock).last
+        let missed = store.lockInRecords(lock).filter(\.day.missed).count
+        HStack {
+            Label("Locked in · day \(number) of \(total)", systemImage: "lock.fill")
+                .font(.headline)
+            Spacer()
+            Menu {
+                Button { showSummary = true } label: { Label("Summary so far", systemImage: "list.bullet.clipboard") }
+                Button(role: .destructive) { confirmEnd = true } label: { Label("End the lock-in", systemImage: "lock.open") }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.title3)
+            }
+            .accessibilityLabel("Lock-in options")
+        }
+        ProgressView(value: Double(number), total: Double(total)).tint(.orange)
+        HStack(spacing: 6) {
+            chip("Gym", today.gym, today.gym == .off ? "Rest" : today.gym == .hit ? "Done" : "To do")
+            chip("Protein", today.protein, "\(Int(food.proteinG))/\(Int(lock.proteinG)) g")
+            if let target = lock.calories {
+                chip("Calories", today.calories, "\(Int(food.calories ?? 0))/\(Int(target))")
+            }
+            chip("Sleep", today.sleep, sleep.map { "\($0.formatted(.number.precision(.fractionLength(1)))) h" } ?? "–")
+        }
+        if let week {
+            Text("This week: \(week.sessions) of \(LockIn.sessionsPerWeek)+ sessions · ends \(lock.end.formatted(.dateTime.weekday(.abbreviated).day().month()))")
+                .font(.subheadline)
+        }
+        // Behind: push harder on getting to the gym (the training itself doesn't change).
+        if let push = store.lockInPush(on: .now) {
+            Label(push, systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.red)
+        }
+        Text(missed == 0 ? "No missed days yet." : "\(missed) missed day\(missed == 1 ? "" : "s") so far. They stay marked.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    private func chip(_ title: String, _ mark: LockIn.Mark, _ value: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: LockInMarks.icon(mark)).foregroundStyle(LockInMarks.color(mark))
+            Text(title).font(.caption2.weight(.semibold))
+            Text(value).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .background(LockInMarks.color(mark).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+enum LockInMarks {
+    static func icon(_ mark: LockIn.Mark) -> String {
+        switch mark {
+        case .hit: return "checkmark.circle.fill"
+        case .miss: return "xmark.circle.fill"
+        case .pending: return "circle"
+        case .off: return "minus.circle"
+        case .noData: return "questionmark.circle"
+        }
+    }
+
+    static func color(_ mark: LockIn.Mark) -> Color {
+        switch mark {
+        case .hit: return .green
+        case .miss: return .red
+        case .pending: return .orange
+        case .off, .noData: return .secondary
+        }
+    }
+}
+
+/// Start one: any end date; targets for protein, calories and sleep are fixed from here.
+struct LockInStartSheet: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var end = Calendar.current.date(byAdding: .day, value: 27, to: .now) ?? .now
+    @State private var protein: Double = 160
+    @State private var trackCalories = true
+    @State private var calories: Double = 2500
+    @State private var sleep: Double = 8.5
+    @State private var loaded = false
+
+    private var tomorrow: Date { Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now)) ?? .now }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    DatePicker("Last day", selection: $end, in: tomorrow..., displayedComponents: .date)
+                    Text("\(LockIn(start: .now, end: end, proteinG: 0, calories: nil, sleepHours: 0).totalDays()) days, starting today.")
+                        .foregroundStyle(.secondary)
+                } footer: {
+                    Text("Pick any end date.")
+                }
+                Section("Every day") {
+                    Stepper("Protein: \(Int(protein)) g", value: $protein, in: 50...300, step: 5)
+                    Toggle("Track calories", isOn: $trackCalories)
+                    if trackCalories {
+                        Stepper("Calories: \(Int(calories)) kcal (±10%)", value: $calories, in: 1200...5000, step: 50)
+                    }
+                    Stepper("Sleep: \(sleep.formatted(.number.precision(.fractionLength(0...2)))) h", value: $sleep, in: 6...10, step: 0.25)
+                }
+                Section {
+                    LabeledContent("Gym", value: "\(LockIn.sessionsPerWeek)+ sessions")
+                    LabeledContent("Nights out", value: "\(LockIn.nightsOutPerWeek), planned")
+                } header: {
+                    Text("Every week")
+                } footer: {
+                    Text("Each day is marked. A miss stays a miss and nothing resets. Behind on sessions, Splitday and Sergeant Cluck push harder to get you to the gym (noon and 3pm nudges too); the training itself doesn't change. You get a summary at the end.")
+                }
+            }
+            .navigationTitle("Lock in")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Start") {
+                        store.startLockIn(end: end, proteinG: protein, calories: trackCalories ? calories : nil, sleepHours: sleep)
+                        Haptics.success()
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                if let target = store.proteinTargetG { protein = (target / 5).rounded() * 5 }
+                if let kcal = store.calorieCoach.target?.kcal { calories = Double(kcal) }
+                sleep = max(8, (store.sleepNeed * 4).rounded() / 4)
+            }
+        }
+    }
+}
+
+/// The summary (or "so far"): days hit, each target, weekly sessions, body weight and every missed day.
+struct LockInSummaryView: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @Environment(\.dismiss) private var dismiss
+    let lockIn: LockIn
+
+    var body: some View {
+        let records = store.lockInRecords(lockIn)
+        let days = records.map(\.day)
+        let closed = records.filter { !$0.input.isToday }
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Days", value: "\(days.count) of \(lockIn.totalDays())")
+                    LabeledContent("Every target hit", value: "\(days.filter(\.perfect).count) days")
+                    LabeledContent("Missed days", value: "\(days.filter(\.missed).count)")
+                } header: {
+                    Text("\(lockIn.start.formatted(.dateTime.day().month())) – \(lockIn.end.formatted(.dateTime.day().month().year()))")
+                }
+                Section("Gym") {
+                    ForEach(store.lockInWeeks(lockIn), id: \.start) { week in
+                        LabeledContent("Week of \(week.start.formatted(.dateTime.day().month()))\(week.partial ? " (part)" : "")") {
+                            Label("\(week.sessions)", systemImage: week.sessions >= LockIn.sessionsPerWeek ? "checkmark.circle.fill" : "xmark.circle")
+                                .foregroundStyle(week.sessions >= LockIn.sessionsPerWeek ? Color.green : week.partial ? Color.secondary : Color.red)
+                        }
+                    }
+                    line("Training days missed", days.filter { $0.gym == .miss }.count)
+                }
+                Section("Protein") {
+                    hits(days.map(\.protein), unit: "days at \(Int(lockIn.proteinG)) g+")
+                    average(closed.map(\.input.proteinG), format: { "\(Int($0)) g" })
+                }
+                if let target = lockIn.calories {
+                    Section("Calories") {
+                        hits(days.map(\.calories), unit: "days within 10% of \(Int(target))")
+                        average(closed.compactMap(\.input.calories), format: { "\(Int($0)) kcal" })
+                    }
+                }
+                Section("Sleep") {
+                    hits(days.map(\.sleep), unit: "nights at \(lockIn.sleepHours.formatted(.number.precision(.fractionLength(0...2)))) h+")
+                    average(records.compactMap(\.input.sleepHours), format: { "\($0.formatted(.number.precision(.fractionLength(1)))) h" })
+                    let noData = days.filter { $0.sleep == .noData }.count
+                    if noData > 0 { line("No sleep data", noData) }
+                }
+                if let change = weightChange {
+                    Section("Body weight") { Text(change) }
+                }
+                let missed = days.filter(\.missed)
+                if !missed.isEmpty {
+                    Section("Missed days") {
+                        ForEach(missed, id: \.date) { day in
+                            LabeledContent(day.date.formatted(.dateTime.weekday(.abbreviated).day().month())) {
+                                Text(missedText(day)).foregroundStyle(.red)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(lockIn.isOver() ? "Lock-in summary" : "Lock-in so far")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+
+    private func line(_ title: String, _ count: Int) -> some View {
+        LabeledContent(title, value: "\(count)")
+    }
+
+    /// "18 of 21 days at 160 g+" (only finished days count, plus today once it's hit or missed).
+    private func hits(_ marks: [LockIn.Mark], unit: String) -> some View {
+        let counted = marks.filter { $0 == .hit || $0 == .miss }
+        return Text("\(counted.filter { $0 == .hit }.count) of \(counted.count) \(unit)")
+    }
+
+    @ViewBuilder
+    private func average(_ values: [Double], format: (Double) -> String) -> some View {
+        if !values.isEmpty {
+            LabeledContent("Average", value: format(values.reduce(0, +) / Double(values.count)))
+        }
+    }
+
+    private func missedText(_ day: LockIn.Day) -> String {
+        [("Gym", day.gym), ("Protein", day.protein), ("Calories", day.calories), ("Sleep", day.sleep)]
+            .filter { $0.1 == .miss }.map { $0.0 }.joined(separator: " · ")
+    }
+
+    /// First weigh-in up to the first day vs the last one up to the last day.
+    private var weightChange: String? {
+        let points = store.healthKit.bodyWeight.sorted { $0.date < $1.date }
+        let endOfLast = min(lockIn.end, Calendar.current.startOfDay(for: .now)).addingTimeInterval(86_400)
+        guard let first = points.last(where: { $0.date < lockIn.start.addingTimeInterval(86_400) }) ?? points.first(where: { $0.date >= lockIn.start }),
+              let last = points.last(where: { $0.date < endOfLast }), last.date > first.date else { return nil }
+        let change = last.value - first.value
+        let sign = change >= 0 ? "+" : "−"
+        return "\(GFFormat.kg(first.value)) → \(GFFormat.kg(last.value)) kg (\(sign)\(GFFormat.kg(abs(change))))"
     }
 }

@@ -1,4 +1,13 @@
-# Splitday MK24.6 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK24.7 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK24.7 — lock-in period
+- **Start a lock-in** (Today's **+** menu): pick **any end date**, and the daily targets, fixed for the whole lock-in: protein (from your target, steps of 5 g), calories (from the calorie target, counts within ±10%, can be turned off) and sleep (from your sleep schedule, at least 8 h, steps of 15 min). Every week: **4+ gym sessions** and **one night out**, planned.
+- **Marked day by day**: gym (a planned training day without a session is a miss; rest days, sick or travel days and the week's night out don't count; a second night out that week is a miss; Friday basketball counts on the fixed split), protein, calories (nothing logged is a miss) and sleep (the night before; no data isn't a miss). Today stays open until it's over. Misses stay marked; nothing resets.
+- **Today card**: "Locked in · day 9 of 28", a progress bar, today's four targets (✓ / ✗ / open), this week's sessions and missed days so far. Menu: summary so far, end the lock-in (it ends after yesterday).
+- **Behind on sessions**: training doesn't get harder; getting to the gym gets pushed. Behind means at most one spare day left before Saturday for the sessions still needed to reach 4, or last week ended under 4 and nothing's done yet this week. Then the card shows it in red ("2 of 4 this week with 3 days left. No slack: get to the gym today.") and Sergeant Cluck adds nudges at **noon and 3pm** (today and the next two days, re-planned the moment you train), on top of his evening ones.
+- **Night-out planner**: during a lock-in it says whether this is the week's one night out or one over (a miss).
+- **Summary** when it ends (a card on Today; after you've seen it, it moves to history): days with every target hit, missed days, sessions each week (✓ at 4+), training days missed, protein / calorie / sleep hit rates and averages, body weight first → last weigh-in, and every missed day with what was missed.
+- Logic checks: day marks for each target, today open, nights out, no calorie target, day count, when the push starts and stops.
 
 ## MK24.6 — each grip keeps its own weight
 - **A different grip keeps its own weight**: with a variation picked for today (wide / narrow / neutral grip, stance, tempo, belt…), the plan, the grey numbers, the set arrows, Sergeant Cluck and the Watch all aim from the last session done **that way** only. MK17 already preferred it, but fell back to the usual grip's weight the first time; now the first time with a grip has no weight yet (pick one, the rest of the sets follow it).

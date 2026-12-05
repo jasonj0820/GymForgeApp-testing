@@ -52,6 +52,8 @@ public struct GymExtras: Codable, Equatable {
     public var hoops: Hoops
     /// MK24.4: "Going out?" — sessions skipped or moved to another day.
     public var sessionMoves: [SessionMove]
+    /// MK24.7: lock-in periods (the last one not reviewed yet is the current one).
+    public var lockIns: [LockIn]
 
     public init(restDays: [Date] = [], painFlags: [PainFlag] = [], nutrition: [NutritionDay] = [],
                 tape: [TapeEntry] = [], nutritionPhase: NutritionPhase? = nil, phases: [PhaseRecord] = [],
@@ -85,6 +87,7 @@ public struct GymExtras: Codable, Equatable {
         self.goalWeight = nil
         self.hoops = Hoops()
         self.sessionMoves = []
+        self.lockIns = []
     }
 
     enum CodingKeys: String, CodingKey {
@@ -92,7 +95,7 @@ public struct GymExtras: Codable, Equatable {
         case dayPlans, suggestions, priorityMuscles, declinedProposals, plannedRestDays, breaks, weighIns, manualSleep
         case checkIns, dayNotes, liftGoals, busyWeeks
         case foodLog, savedMeals, recipes, prepPlan, water, caffeine, dayTags, goalWeight, hoops
-        case sessionMoves
+        case sessionMoves, lockIns
     }
 
     public init(from decoder: Decoder) throws {
@@ -126,6 +129,7 @@ public struct GymExtras: Codable, Equatable {
         goalWeight = try c.decodeIfPresent(GoalWeight.self, forKey: .goalWeight)
         hoops = try c.decodeIfPresent(Hoops.self, forKey: .hoops) ?? Hoops()
         sessionMoves = try c.decodeIfPresent([SessionMove].self, forKey: .sessionMoves) ?? []
+        lockIns = try c.decodeIfPresent([LockIn].self, forKey: .lockIns) ?? []
     }
 
     /// MK20.2: the weigh-in logged on the same day as `date`, if any.
@@ -519,5 +523,147 @@ public struct BusyWeek: Codable, Equatable {
         self.weekStart = weekStart
         self.fewer = fewer
         self.reason = reason
+    }
+}
+
+
+// MARK: - MK24.7: lock-in period
+
+/// A stretch you commit to, to any end date: gym, protein, calories and sleep, marked day by day, with a
+/// summary at the end. Targets are fixed when it starts. Missed days are marked, never reset. Behind on
+/// sessions, Splitday pushes harder on getting you to the gym; the training itself doesn't change.
+public struct LockIn: Codable, Equatable, Identifiable {
+    public var id: UUID
+    /// First and last day (start of day).
+    public var start: Date
+    public var end: Date
+    public var proteinG: Double
+    /// nil: calories aren't tracked.
+    public var calories: Double?
+    public var sleepHours: Double
+    /// The summary was seen after it ended.
+    public var reviewed: Bool
+
+    public static let sessionsPerWeek = 4
+    public static let nightsOutPerWeek = 1
+    /// Calories count within ±10% of the target.
+    public static let calorieTolerance = 0.1
+
+    public init(id: UUID = UUID(), start: Date, end: Date, proteinG: Double, calories: Double?, sleepHours: Double,
+                reviewed: Bool = false) {
+        self.id = id
+        self.start = Calendar.current.startOfDay(for: start)
+        self.end = Calendar.current.startOfDay(for: end)
+        self.proteinG = proteinG
+        self.calories = calories
+        self.sleepHours = sleepHours
+        self.reviewed = reviewed
+    }
+
+    public func contains(_ date: Date, calendar: Calendar = .current) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        return day >= start && day <= end
+    }
+
+    public func isOver(now: Date = .now, calendar: Calendar = .current) -> Bool { calendar.startOfDay(for: now) > end }
+
+    public func totalDays(calendar: Calendar = .current) -> Int {
+        (calendar.dateComponents([.day], from: start, to: end).day ?? 0) + 1
+    }
+
+    /// Day 1 is the first day.
+    public func dayNumber(_ date: Date, calendar: Calendar = .current) -> Int {
+        (calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: date)).day ?? 0) + 1
+    }
+
+    /// What a day had, gathered by the app.
+    public struct DayInput {
+        public enum NightOut { case pass, over }
+        public var date: Date
+        public var isToday: Bool
+        public var trained: Bool
+        /// A session was planned (the fixed split's Mon/Tue/Wed/Fri/Sat, a planned routine, a moved session).
+        public var trainingDay: Bool
+        /// Sick or travel day.
+        public var excused: Bool
+        /// The week's night out (a pass) or one over the allowance (a miss).
+        public var nightOut: NightOut?
+        public var proteinG: Double
+        /// nil: nothing logged.
+        public var calories: Double?
+        /// nil: no sleep data for the night before.
+        public var sleepHours: Double?
+
+        public init(date: Date, isToday: Bool, trained: Bool, trainingDay: Bool, excused: Bool = false, nightOut: NightOut? = nil,
+                    proteinG: Double = 0, calories: Double? = nil, sleepHours: Double? = nil) {
+            self.date = date
+            self.isToday = isToday
+            self.trained = trained
+            self.trainingDay = trainingDay
+            self.excused = excused
+            self.nightOut = nightOut
+            self.proteinG = proteinG
+            self.calories = calories
+            self.sleepHours = sleepHours
+        }
+    }
+
+    /// `off`: doesn't count that day (rest day, the week's night out, sick). `pending`: today, still open.
+    public enum Mark: Equatable { case hit, miss, pending, off, noData }
+
+    public struct Day: Equatable {
+        public var date: Date
+        public var gym: Mark
+        public var protein: Mark
+        public var calories: Mark
+        public var sleep: Mark
+        public var marks: [Mark] { [gym, protein, calories, sleep] }
+        public var missed: Bool { marks.contains(.miss) }
+        /// Every target that counted was hit.
+        public var perfect: Bool { !marks.contains { $0 == .miss || $0 == .pending || $0 == .noData } }
+    }
+
+    public func mark(_ input: DayInput) -> Day {
+        let open: Mark = input.isToday ? .pending : .miss
+        let gym: Mark
+        if input.trained { gym = .hit }
+        else if input.excused || input.nightOut == .pass { gym = .off }
+        else if input.nightOut == .over { gym = .miss }
+        else { gym = input.trainingDay ? open : .off }
+        let protein: Mark = input.proteinG >= proteinG ? .hit : open
+        var kcal: Mark = .off
+        if let target = calories {
+            if let eaten = input.calories {
+                if eaten > target * (1 + Self.calorieTolerance) { kcal = .miss }
+                else if eaten >= target * (1 - Self.calorieTolerance) { kcal = .hit }
+                else { kcal = open }
+            } else {
+                kcal = open
+            }
+        }
+        let sleep: Mark = input.sleepHours.map { $0 >= sleepHours ? .hit : .miss } ?? (input.isToday ? .pending : .noData)
+        return Day(date: input.date, gym: gym, protein: protein, calories: kcal, sleep: sleep)
+    }
+
+    /// Push harder on getting to the gym (the training doesn't change) when this week is behind 4 sessions — at most
+    /// one spare day left (Saturday is the last) for the ones still needed — or last week ended under 4 and nothing's
+    /// done yet this week. `daysLeft`: days from today to Saturday that can still hold a session.
+    public static func behind(sessions: Int, daysLeft: Int, lastWeek: Int?) -> Bool {
+        let needed = sessionsPerWeek - sessions
+        guard needed > 0 else { return false }
+        if daysLeft <= needed + 1 { return true }
+        return sessions == 0 && (lastWeek ?? sessionsPerWeek) < sessionsPerWeek
+    }
+
+    /// What Splitday and Sergeant Cluck say when you're behind.
+    public static func pushLine(sessions: Int, daysLeft: Int, lastWeek: Int?) -> String {
+        let needed = sessionsPerWeek - sessions
+        if daysLeft < needed {
+            return "\(sessions) of \(sessionsPerWeek) this week and only \(daysLeft) day\(daysLeft == 1 ? "" : "s") left. 4 is gone, so every session counts now. Get in there today."
+        }
+        if sessions == 0, daysLeft > needed + 1 {
+            return "Last week finished on \(lastWeek ?? 0) of \(sessionsPerWeek). Not again: start this week with a session today."
+        }
+        return "\(sessions) of \(sessionsPerWeek) this week with \(daysLeft) day\(daysLeft == 1 ? "" : "s") left. No slack: get to the gym today."
     }
 }

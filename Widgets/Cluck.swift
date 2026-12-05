@@ -42,6 +42,14 @@ struct CluckSnapshot: Codable, Equatable {
     var toughDay: Bool? = nil
     /// MK11.3: "Give me a break" runs until this time — he stands down and backs you.
     var breakUntil: Date? = nil
+    /// MK24.7: lock-in days behind on sessions (today and the next two, assuming no training): extra nudges
+    /// to get to the gym at noon and 3pm, on top of the evening ones.
+    var lockInPush: [LockInPush]? = nil
+}
+
+struct LockInPush: Codable, Equatable {
+    var day: Date
+    var line: String
 }
 
 enum CluckMood: String, Codable {

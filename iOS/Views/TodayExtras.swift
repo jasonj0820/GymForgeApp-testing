@@ -6,6 +6,8 @@ enum QuickAdd: String, Identifiable {
     case protein, calories, note
     /// MK24.5: not an entry: opens the night-out planner.
     case nightOut
+    /// MK24.7: not an entry: starts a lock-in period.
+    case lockIn
     var id: String { rawValue }
 }
 
@@ -28,6 +30,10 @@ struct QuickAddMenu: View {
             }
             // MK24.5: going out later this week: where the session you'd miss goes.
             Button { sheet = .nightOut } label: { Label("Plan a night out…", systemImage: "calendar.badge.clock") }
+            // MK24.7
+            if store.lockIn == nil {
+                Button { sheet = .lockIn } label: { Label("Start a lock-in…", systemImage: "lock.fill") }
+            }
         } label: {
             Image(systemName: "plus.circle.fill")
         }

@@ -11,13 +11,16 @@ enum CluckNotifier {
     private static let daysAhead = 7
     private static let motivationDays = 4
     static let restNagHours = [10, 12, 14, 16]
+    /// MK24.7: behind on a lock-in: noon and 3pm, on top of the evening nags.
+    static let lockInHours = [12, 15]
     static let recapID = "gymforge.cluck.recap"
 
     private static var allIDs: [String] {
         let stages = (0..<daysAhead).flatMap { day in (0..<CluckEngine.stages.count).map { "gymforge.cluck.\(day).\($0)" } }
         let rest = (0..<daysAhead).flatMap { day in restNagHours.indices.map { "gymforge.cluck.r.\(day).\($0)" } }
         let motivation = (0..<motivationDays).flatMap { day in (0..<2).map { "gymforge.cluck.m.\(day).\($0)" } }
-        return stages + rest + motivation
+        let lockIn = (0..<3).flatMap { day in lockInHours.indices.map { "gymforge.lockin.\(day).\($0)" } }
+        return stages + rest + motivation + lockIn
     }
 
     static func registerCategory() {
@@ -76,6 +79,14 @@ enum CluckNotifier {
                 let state = CluckEngine.evaluate(snapshot, at: fire)
                 guard state.restDay, state.mood.nags else { continue }
                 add("gymforge.cluck.r.\(day).\(index)", CluckEngine.restDayNag(state, index: index, at: fire), at: fire, snooze: false)
+            }
+
+            // MK24.7: lock-in, behind on sessions: get to the gym (re-planned once you train, which clears it).
+            if day < 3, let push = snapshot.lockInPush?.first(where: { cal.isDate($0.day, inSameDayAs: date) }) {
+                for (index, hour) in lockInHours.enumerated() {
+                    guard let fire = cal.date(bySettingHour: hour, minute: 0, second: 0, of: date), fire > now else { continue }
+                    add("gymforge.lockin.\(day).\(index)", ("Lock-in · Sergeant Cluck", push.line), at: fire, snooze: false)
+                }
             }
 
             // MK19: the twice-daily motivation messages are gone (their IDs stay in allIDs so old ones get cancelled).

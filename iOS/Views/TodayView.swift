@@ -170,6 +170,7 @@ struct TodayView: View {
                 }
 
                 HomeHeroCard(today: today)
+                LockInCard()   // MK24.7
                 // MK24: no sleep or heart-rate data for today, and no check-in yet: ask in three taps.
                 if store.readiness == nil, Calendar.current.component(.hour, from: .now) < 15, !checkInDismissed {
                     ReadinessCheckInCard()
@@ -215,6 +216,8 @@ struct TodayView: View {
         .sheet(item: $quickAdd) { kind in
             if kind == .nightOut {
                 NightOutPlanner().environmentObject(store)   // MK24.5
+            } else if kind == .lockIn {
+                LockInStartSheet().environmentObject(store)  // MK24.7
             } else {
                 QuickAddSheet(kind: kind).environmentObject(store)
             }

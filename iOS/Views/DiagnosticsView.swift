@@ -198,7 +198,7 @@ struct WhatsNewView: View {
     static let seenKey = "whatsnew.seenBuild"
     /// The version these notes were written for. MK24.3: the sheet comes back when the notes change, not on
     /// every new version name (so a small update doesn't show the same notes twice).
-    static let notesVersion = "MK24.6"
+    static let notesVersion = "MK24.7"
     /// True when these notes haven't been shown yet.
     static var isDue: Bool {
         guard !Demo.isOn else { return false }
@@ -215,10 +215,12 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
-        Note(icon: "hand.raised.fingers.spread", title: "Each grip keeps its own weight",
-             text: "Pick a different grip (or stance, tempo…) and the plan aims from the last time you did it that way, never from the usual grip. First time with a grip: no weight yet, you pick one."),
-        Note(icon: "equal.circle", title: "Same weight",
-             text: "Under the weight box: Same weight uses your usual weight for today's grip, and Own weight switches back. It's on the Watch too. Whatever you lift is saved under that grip, so next time it has its own weight.")
+        Note(icon: "lock.fill", title: "Lock in",
+             text: "Today's + menu → Start a lock-in. Pick any end date and your protein, calories and sleep targets; the gym bar is 4+ sessions a week with one planned night out. Today shows the day count and today's four targets."),
+        Note(icon: "xmark.circle", title: "Every day marked",
+             text: "Each day is marked hit or missed for gym, protein, calories and sleep. Misses stay marked and nothing resets. At the end you get a summary: weeks, averages, body weight and every missed day."),
+        Note(icon: "exclamationmark.triangle", title: "Behind? Get to the gym",
+             text: "Falling behind 4 sessions a week, Splitday shows it in red and Sergeant Cluck adds noon and 3pm nudges to get you training. The workouts themselves don't get harder.")
     ]
 
     var body: some View {
@@ -271,13 +273,17 @@ struct DemoRoot: View {
         let atEnd = screen.hasSuffix("-end")
         let name = atEnd ? String(screen.dropLast(4)) : screen
         Group {
-            if Self.tabs.contains(name) || name == "workout" || name == "grip" {
-                RootTabView(startTab: name == "workout" || name == "grip" ? "today" : name)
+            if Self.tabs.contains(name) || name == "workout" || name == "grip" || name == "lockin" {
+                RootTabView(startTab: Self.tabs.contains(name) ? name : "today")
                     .task {
+                        if name == "lockin" { store.demoLockIn() }   // MK24.7
                         if name == "workout" || name == "grip", let routine = store.routines.first { await store.startWorkout(routine) }
                         // MK24.6: a different grip today, to show "its own weight" and Same weight.
                         if name == "grip", let item = store.activeWorkout?.currentItem { store.setVariation("Wide grip", for: item) }
                     }
+            } else if name == "lockinsummary" {
+                Color.clear.task { store.demoLockIn() }
+                    .overlay { if let lock = store.lockIn { LockInSummaryView(lockIn: lock) } }
             } else if name == "nightout" || name == "nightouts" {
                 // MK24.5: the night-out planner has its own navigation: the coming Friday, or the list of nights.
                 NightOutPlanner(night: name == "nightout" ? Self.comingFriday : nil)

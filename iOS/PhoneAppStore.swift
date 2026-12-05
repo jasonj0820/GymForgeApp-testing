@@ -515,6 +515,13 @@ final class PhoneAppStore: ObservableObject {
         snapshot.patternLine = pattern.line
         snapshot.bedtimes = profile.sleepSchedule?.bedtime
         snapshot.lateNights = profile.sleepSchedule == nil ? nil : report.lateNights7
+        // MK24.7: behind on a lock-in: push harder on getting to the gym.
+        let today = Calendar.current.startOfDay(for: .now)
+        let push = (0..<3).compactMap { offset -> LockInPush? in
+            guard let day = Calendar.current.date(byAdding: .day, value: offset, to: today), let line = lockInPush(on: day) else { return nil }
+            return LockInPush(day: day, line: line)
+        }
+        snapshot.lockInPush = push.isEmpty ? nil : push
         return snapshot
     }
 

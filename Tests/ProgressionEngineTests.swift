@@ -782,6 +782,35 @@ struct GymForgeChecks {
                                     weeklyGoal: 3).trimmedForWatch()
         check(gripWatchCopy.workoutLogs.contains { $0.id == oldWide.id }, "the Watch keeps each grip's last session too")
 
+        // MK24.7: lock-in period — marked day by day, never reset; behind on sessions → push to get to the gym.
+        let lockIn = LockIn(start: now10, end: now10.addingTimeInterval(27 * day10), proteinG: 160, calories: 2800, sleepHours: 8.5)
+        let perfectDay = lockIn.mark(.init(date: now10, isToday: false, trained: true, trainingDay: true,
+                                           proteinG: 165, calories: 2750, sleepHours: 8.6))
+        check(perfectDay.perfect && !perfectDay.missed, "a day with the session, 165 g, 2750 kcal and 8.6 h is perfect")
+        let badDay = lockIn.mark(.init(date: now10, isToday: false, trained: false, trainingDay: true,
+                                       proteinG: 120, calories: 3200, sleepHours: 7))
+        check(badDay.marks == [.miss, .miss, .miss, .miss], "skipped session, low protein, over calories, short sleep: all marked")
+        let restDay = lockIn.mark(.init(date: now10, isToday: false, trained: false, trainingDay: false, proteinG: 160, calories: 2600))
+        check(restDay.gym == .off && restDay.calories == .hit && restDay.sleep == .noData && !restDay.missed,
+              "rest day: gym doesn't count; 2600 is within 10%; no sleep data isn't a miss")
+        let openDay = lockIn.mark(.init(date: now10, isToday: true, trained: false, trainingDay: true, proteinG: 90, calories: 1500))
+        check(openDay.marks == [.pending, .pending, .pending, .pending], "today stays open until it's over")
+        check(lockIn.mark(.init(date: now10, isToday: true, trained: false, trainingDay: true, calories: 3300)).calories == .miss,
+              "already over the calories today: a miss straight away")
+        check(lockIn.mark(.init(date: now10, isToday: false, trained: false, trainingDay: true, nightOut: .pass)).gym == .off
+              && lockIn.mark(.init(date: now10, isToday: false, trained: false, trainingDay: true, nightOut: .over)).gym == .miss,
+              "the week's night out doesn't count; a second one is a miss")
+        let noCalories = LockIn(start: now10, end: now10, proteinG: 160, calories: nil, sleepHours: 8)
+        check(noCalories.mark(.init(date: now10, isToday: false, trained: true, trainingDay: true, proteinG: 170, sleepHours: 8)).perfect,
+              "no calorie target: calories aren't tracked")
+        check(lockIn.totalDays() == 28 && lockIn.dayNumber(now10.addingTimeInterval(9 * day10)) == 10, "day 10 of 28")
+        check(!LockIn.behind(sessions: 0, daysLeft: 6, lastWeek: 5), "Monday after a good week: no push")
+        check(LockIn.behind(sessions: 0, daysLeft: 6, lastWeek: 3), "Monday after a week under 4: push from the start")
+        check(LockIn.behind(sessions: 0, daysLeft: 5, lastWeek: nil), "Monday missed: push on Tuesday")
+        check(!LockIn.behind(sessions: 3, daysLeft: 3, lastWeek: 3) && LockIn.behind(sessions: 3, daysLeft: 1, lastWeek: nil),
+              "3 done on Thursday: fine; 3 done on Saturday: get the 4th")
+        check(!LockIn.behind(sessions: 4, daysLeft: 1, lastWeek: 2), "4 done: no push")
+
         // 10: "Ready to add weight" says why
         let easyLog = WorkoutLog(routineID: routine.id, routineName: "Test", startedAt: now10.addingTimeInterval(-2 * day10),
                                  endedAt: now10.addingTimeInterval(-2 * day10 + 3600), exercises: [easy])

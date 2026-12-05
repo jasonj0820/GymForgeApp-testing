@@ -565,3 +565,149 @@ extension PhoneAppStore {
         return (weekday == 1 && hour >= 18) || weekday == 2 || weekday == 3
     }
 }
+
+// MARK: - MK24.7: lock-in period
+
+extension PhoneAppStore {
+    /// The lock-in running now, or one that ended and whose summary hasn't been seen yet.
+    var lockIn: LockIn? { extras.lockIns.last { !$0.reviewed } }
+
+    func startLockIn(end: Date, proteinG: Double, calories: Double?, sleepHours: Double) {
+        for index in extras.lockIns.indices { extras.lockIns[index].reviewed = true }   // one at a time
+        extras.lockIns.append(LockIn(start: .now, end: end, proteinG: proteinG, calories: calories, sleepHours: sleepHours))
+        saveExtras()
+        refreshCluck()
+    }
+
+    /// Ends it after yesterday. Returns false when there's nothing to sum up (ended on day 1): it's dropped.
+    @discardableResult
+    func endLockInNow() -> Bool {
+        guard let index = extras.lockIns.lastIndex(where: { !$0.reviewed }) else { return false }
+        let cal = Calendar.current
+        let yesterday = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: .now)) ?? .now
+        let hasDays = yesterday >= extras.lockIns[index].start
+        if hasDays { extras.lockIns[index].end = yesterday } else { extras.lockIns.remove(at: index) }
+        saveExtras()
+        refreshCluck()
+        return hasDays
+    }
+
+    /// The summary was seen: it moves to history.
+    func finishLockIn() {
+        guard let index = extras.lockIns.lastIndex(where: { !$0.reviewed }), extras.lockIns[index].isOver() else { return }
+        extras.lockIns[index].reviewed = true
+        saveExtras()
+    }
+
+    /// Every day so far (up to today, or the last day), with what it had.
+    func lockInRecords(_ lock: LockIn) -> [(input: LockIn.DayInput, day: LockIn.Day)] {
+        let cal = Calendar.current
+        let last = min(lock.end, cal.startOfDay(for: .now))
+        var records: [(input: LockIn.DayInput, day: LockIn.Day)] = []
+        var date = lock.start
+        while date <= last {
+            let input = lockInInput(date)
+            records.append((input, lock.mark(input)))
+            date = cal.date(byAdding: .day, value: 1, to: date) ?? last.addingTimeInterval(86_400)
+        }
+        return records
+    }
+
+    func lockInDay(_ lock: LockIn, on date: Date = .now) -> LockIn.Day { lock.mark(lockInInput(date)) }
+
+    private func lockInInput(_ date: Date) -> LockIn.DayInput {
+        let cal = Calendar.current
+        let food = extras.nutrition(on: date)
+        let trained = workoutLogs.contains { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: date) }
+            || (fixedSplitOn && cal.component(.weekday, from: date) == 6 && basketballLogged(on: date))   // Friday: chest or basketball
+        return LockIn.DayInput(date: cal.startOfDay(for: date), isToday: cal.isDateInToday(date), trained: trained,
+                               trainingDay: lockInTrainingDay(date), excused: extras.isExcused(date),
+                               nightOut: lockInNightOut(on: date), proteinG: food?.proteinG ?? 0, calories: food?.calories,
+                               sleepHours: sleepNightsAll.last { cal.isDate($0.date, inSameDayAs: date) }?.hoursAsleep)
+    }
+
+    /// A session was planned that day: a moved one, a planned routine, or the fixed split's Mon/Tue/Wed/Fri/Sat.
+    private func lockInTrainingDay(_ date: Date) -> Bool {
+        if movedIn(on: date) != nil { return true }
+        switch dayChoice(on: date) {
+        case .rest, .ill, .travel, .run, .basketball: return false
+        case .routine: return true
+        case .unplanned: break
+        }
+        return fixedSplitOn && FixedSplit.plannedSlot(weekday: Calendar.current.component(.weekday, from: date)) != nil
+    }
+
+    /// The week's first night out is the allowed one; any more are misses.
+    private func lockInNightOut(on date: Date) -> LockIn.DayInput.NightOut? {
+        guard goingOut(on: date) != nil else { return nil }
+        let monday = Self.monday(of: date)
+        let nights = extras.sessionMoves.map(\.day).filter { $0 >= monday && $0 < monday.addingTimeInterval(7 * 86_400 + 3_600) }.sorted()
+        let index = nights.firstIndex { Calendar.current.isDate($0, inSameDayAs: date) } ?? 0
+        return index < LockIn.nightsOutPerWeek ? .pass : .over
+    }
+
+    /// For the night-out planner.
+    func lockInNightOutNote(for night: Date) -> String? {
+        guard let lock = lockIn, !lock.isOver(), lock.contains(night) else { return nil }
+        let monday = Self.monday(of: night)
+        let others = extras.sessionMoves.filter {
+            $0.day >= monday && $0.day < monday.addingTimeInterval(7 * 86_400 + 3_600) && !Calendar.current.isDate($0.day, inSameDayAs: night)
+        }
+        return others.count < LockIn.nightsOutPerWeek ? "Lock-in: this is your one night out this week."
+            : "Lock-in: you've already planned this week's night out, so this one is marked as a miss."
+    }
+
+    static func monday(of date: Date) -> Date {
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: date)
+        return cal.date(byAdding: .day, value: -((cal.component(.weekday, from: day) + 5) % 7), to: day) ?? day
+    }
+
+    /// Sessions in each lock-in week (Monday to Sunday, only the days inside the lock-in).
+    func lockInWeeks(_ lock: LockIn) -> [(start: Date, sessions: Int, partial: Bool)] {
+        var weeks: [(start: Date, sessions: Int, partial: Bool)] = []
+        var monday = Self.monday(of: lock.start)
+        let last = min(lock.end, Calendar.current.startOfDay(for: .now))
+        while monday <= last {
+            let next = Calendar.current.date(byAdding: .day, value: 7, to: monday) ?? monday.addingTimeInterval(7 * 86_400)
+            let sessions = workoutLogs.filter {
+                $0.countsAsTraining && $0.startedAt >= max(monday, lock.start) && $0.startedAt < min(next, lock.end.addingTimeInterval(86_400))
+            }.count
+            weeks.append((monday, sessions, monday < lock.start || next.addingTimeInterval(-86_400) > lock.end))
+            monday = next
+        }
+        return weeks
+    }
+
+    /// Behind on sessions that day (today, or later this week assuming no training before then): the push line.
+    func lockInPush(on date: Date) -> String? {
+        guard let lock = lockIn, !lock.isOver(), lock.contains(date) else { return nil }
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: date)
+        let weekday = cal.component(.weekday, from: day)
+        guard weekday != 1, !extras.isExcused(day), goingOut(on: day) == nil else { return nil }   // Sundays don't hold sessions
+        let monday = Self.monday(of: day)
+        let training = workoutLogs.filter { $0.countsAsTraining && $0.startedAt <= .now }
+        guard !training.contains(where: { cal.isDate($0.startedAt, inSameDayAs: day) }) else { return nil }
+        let sessions = training.filter { $0.startedAt >= monday && $0.startedAt < day }.count
+        let lastMonday = monday.addingTimeInterval(-7 * 86_400)
+        let lastWeek = training.filter { $0.startedAt >= lastMonday && $0.startedAt < monday }.count
+        let saturday = cal.date(byAdding: .day, value: 5, to: monday) ?? day
+        var daysLeft = 0
+        var cursor = day
+        while cursor <= saturday {
+            if !extras.isExcused(cursor), goingOut(on: cursor) == nil { daysLeft += 1 }
+            cursor = cal.date(byAdding: .day, value: 1, to: cursor) ?? saturday.addingTimeInterval(86_400)
+        }
+        guard LockIn.behind(sessions: sessions, daysLeft: daysLeft, lastWeek: lastWeek) else { return nil }
+        return LockIn.pushLine(sessions: sessions, daysLeft: daysLeft, lastWeek: lastWeek)
+    }
+}
+
+extension PhoneAppStore {
+    /// Screenshots only: a lock-in on day 10 of 28.
+    func demoLockIn() {
+        guard Demo.isOn, lockIn == nil, let start = Calendar.current.date(byAdding: .day, value: -9, to: .now) else { return }
+        extras.lockIns.append(LockIn(start: start, end: start.addingTimeInterval(27 * 86_400), proteinG: 160, calories: 2800, sleepHours: 8.5))
+    }
+}
