@@ -145,6 +145,18 @@ struct GymForgeChecks {
         // Monthly report + milestones
         let report = MonthlyReportBuilder.build(month: now, logs: logs + [historyLog], weeklyGoal: 3, style: .analytical, now: now)
         check(report.title.isEmpty == false, "monthly report builds")
+        // MK25.1 recap: fat and lean mass from body weight × body fat %.
+        let march = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 15))!
+        let marchStart = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 8))!
+        let marchEnd = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 31, hour: 8))!
+        let bodyReport = MonthlyReportBuilder.build(month: march, logs: [], weeklyGoal: 3, style: .analytical,
+                                                    bodyWeight: [BodyMetricPoint(metric: .bodyWeight, date: marchStart, value: 80),
+                                                                 BodyMetricPoint(metric: .bodyWeight, date: marchEnd, value: 81)],
+                                                    bodyFat: [BodyMetricPoint(metric: .bodyFatPercentage, date: marchStart, value: 20),
+                                                              BodyMetricPoint(metric: .bodyFatPercentage, date: marchEnd, value: 19)],
+                                                    now: march.addingTimeInterval(30 * 86_400))
+        check(abs((bodyReport.fatMassChange ?? 0) + 0.61) < 0.01 && abs((bodyReport.leanMassChange ?? 0) - 1.61) < 0.01,
+              "80 kg at 20% → 81 kg at 19%: fat −0.61 kg, lean +1.61 kg — got \(bodyReport.fatMassChange ?? -99), \(bodyReport.leanMassChange ?? -99)")
         let milestones = Milestones.compute(logs: logs, weeklyGoal: 3, upTo: now)
         check(milestones.achieved.contains { $0.id == "w10" }, "10-workout milestone reached")
 

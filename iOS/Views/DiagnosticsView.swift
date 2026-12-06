@@ -198,7 +198,7 @@ struct WhatsNewView: View {
     static let seenKey = "whatsnew.seenBuild"
     /// The version these notes were written for. MK24.3: the sheet comes back when the notes change, not on
     /// every new version name (so a small update doesn't show the same notes twice).
-    static let notesVersion = "MK25"
+    static let notesVersion = "MK25.1"
     /// True when these notes haven't been shown yet.
     static var isDue: Bool {
         guard !Demo.isOn else { return false }
@@ -215,18 +215,10 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
+        Note(icon: "calendar.badge.checkmark", title: "Monthly recap",
+             text: "On the 1st to the 3rd, Today shows last month's recap: your weight goal, body weight, body fat (with fat and lean mass), lifts whose weight went up, and consistency. It's also at the top of the monthly report (Coach)."),
         Note(icon: "calendar", title: "New split, weeks start Sunday",
-             text: "Sun chest · Mon back · Tue legs · Wed buffer (legs if Tuesday was missed) · Thu rest · Fri chest · Sat back. Want Thursday instead? Train chest Thursday and Friday becomes the rest day. Every week now runs Sunday to Saturday."),
-        Note(icon: "figure.run", title: "Longer weekends",
-             text: "Saturday and Sunday sessions finish with a 10–20 min run, added to the end of the workout."),
-        Note(icon: "figure.core.training", title: "Abs on a rest day",
-             text: "Wednesday's buffer and Thursday suggest the abs session until you've done one that week. It doesn't count toward your gym sessions."),
-        Note(icon: "lock.fill", title: "Lock-in: weekly targets",
-             text: "On top of the daily ones, each week needs its sessions, an abs session and a cardio session (basketball counts). Missing something on Friday or Saturday? Sergeant Cluck nudges you."),
-        Note(icon: "mouth", title: "Retainer",
-             text: "A new daily routine step: Retainer · 1 hour, with its own timer and a reminder at 8pm."),
-        Note(icon: "bed.double.fill", title: "Just \"I'm going to bed\"",
-             text: "Going to sleep and I'm awake are gone: sleep comes from Apple Health.")
+             text: "Sun chest · Mon back · Tue legs · Wed buffer · Thu rest · Fri chest · Sat back. Train chest Thursday and Friday becomes the rest day. Weekend sessions finish with a 10–20 min run.")
     ]
 
     var body: some View {

@@ -3,13 +3,20 @@ import Charts
 
 struct MonthlyReportView: View {
     @EnvironmentObject private var store: PhoneAppStore
-    @State private var month: Date = .now
+    @State private var month: Date
+    /// MK25.1: last month's recap from Today has been opened.
+    @AppStorage("recap.seenMonth") private var seenMonth = ""
+
+    init(month: Date = .now) {
+        _month = State(initialValue: month)
+    }
 
     var body: some View {
         let report = store.monthlyReport(for: month)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 monthPicker(report)
+                MonthlyRecapCard(report: report, goal: store.extras.goalWeight)   // MK25.1
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(report.headline).font(.title3.bold())
@@ -33,6 +40,7 @@ struct MonthlyReportView: View {
         }
         .navigationTitle("Monthly report")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { seenMonth = MonthlyRecapPrompt.key(MonthlyRecapPrompt.lastMonth) }
     }
 
     // MARK: Sections
@@ -258,4 +266,104 @@ struct MuscleRow: Identifiable {
     let name: String
     let sets: Int
     var id: String { name }
+}
+
+
+// MARK: - MK25.1: monthly recap
+
+/// The month in five lines: goal, body weight, body fat (fat and lean mass), lifts that went up, consistency.
+struct MonthlyRecapCard: View {
+    let report: MonthlyReport
+    let goal: GoalWeight?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Recap").font(.headline)
+            if let goal, let end = report.bodyWeightEnd {
+                row("Goal", "target", goalLine(goal, end: end))
+            }
+            if let end = report.bodyWeightEnd {
+                row("Body weight", "scalemass",
+                    report.bodyWeightStart.map { String(format: "%.1f → %.1f kg (%@)", $0, end, GFFormat.signed(end - $0)) }
+                        ?? String(format: "%.1f kg", end))
+            }
+            if let end = report.bodyFatEnd {
+                row("Body fat", "percent", fatLine(end: end))
+            }
+            row("Lifts", "dumbbell.fill", liftsLine)
+            row("Consistency", "calendar",
+                "\(report.workouts) of \(report.plannedWorkouts) sessions (\(GFFormat.percent(report.adherence))) · \(report.trainingDays.count) days trained"
+                + (report.previousWorkouts > 0 ? " · \(report.workouts - report.previousWorkouts >= 0 ? "+" : "")\(report.workouts - report.previousWorkouts) vs last month" : ""))
+            if report.bodyWeightEnd == nil {
+                Text("No weigh-ins near the start and end of the month, so body weight and fat aren't in this recap.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .card()
+    }
+
+    /// "18.2 → 17.4% · fat −0.9 kg · lean +0.3 kg".
+    private func fatLine(end: Double) -> String {
+        let percent = report.bodyFatStart.map { String(format: "%.1f → %.1f%%", $0, end) } ?? String(format: "%.1f%%", end)
+        guard let fat = report.fatMassChange, let lean = report.leanMassChange else { return percent }
+        return percent + " · fat \(GFFormat.signed(fat)) kg · lean \(GFFormat.signed(lean)) kg"
+    }
+
+    private var liftsLine: String {
+        let up = report.liftsUp
+        guard let best = up.max(by: { $0.after - $0.before < $1.after - $1.before }) else {
+            return report.strengthChanges.isEmpty ? "Not enough sessions to compare yet" : "No weights went up this month"
+        }
+        return "Weight up on \(up.count) lift\(up.count == 1 ? "" : "s") · best: \(best.name) \(GFFormat.kg(best.before.rounded())) → \(GFFormat.kg(best.after.rounded())) kg"
+    }
+
+    /// "72 kg: 2.1 kg to go (0.9 kg closer this month)", or reached.
+    private func goalLine(_ goal: GoalWeight, end: Double) -> String {
+        let start = goal.startKg ?? report.bodyWeightStart ?? end
+        let losing = goal.kg < start
+        if losing ? end <= goal.kg : end >= goal.kg { return "\(GFFormat.kg(goal.kg)) kg: reached" }
+        var line = "\(GFFormat.kg(goal.kg)) kg: \(GFFormat.kg(abs(end - goal.kg))) kg to go"
+        if let monthStart = report.bodyWeightStart {
+            let closer = losing ? monthStart - end : end - monthStart
+            line += closer >= 0 ? " (\(GFFormat.kg(closer)) kg closer this month)" : " (\(GFFormat.kg(-closer)) kg further this month)"
+        }
+        return line
+    }
+
+    private func row(_ title: String, _ icon: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: icon).foregroundStyle(.tint).frame(width: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(value).font(.subheadline)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// On Today for the first three days of a month: last month's recap, until it's opened or dismissed.
+struct MonthlyRecapPrompt: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @AppStorage("recap.seenMonth") private var seenMonth = ""
+
+    static var lastMonth: Date { Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now }
+    static func key(_ month: Date) -> String { month.formatted(.dateTime.year().month(.twoDigits)) }
+
+    var body: some View {
+        let month = Self.lastMonth
+        if Calendar.current.component(.day, from: .now) <= 3, seenMonth != Self.key(month), !store.monthlyReport(for: month).isEmpty {
+            HStack {
+                NavigationLink { MonthlyReportView(month: month) } label: {
+                    Label("Your \(month.formatted(.dateTime.month(.wide))) recap is ready", systemImage: "calendar.badge.checkmark")
+                        .font(.headline)
+                }
+                Spacer()
+                Button { seenMonth = Self.key(month) } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }
+                    .accessibilityLabel("Dismiss")
+            }
+            .card()
+        }
+    }
 }

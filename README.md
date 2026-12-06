@@ -1,4 +1,9 @@
-# Splitday MK25 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK25.1 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK25.1 — monthly recap
+- **Recap** at the top of the monthly report: **goal** (goal weight: kilos to go and how much closer this month, or reached), **body weight** (start → end), **body fat** (start → end %, plus fat and lean mass change from weight × body fat %), **lifts** (how many went up, and the biggest), **consistency** (sessions vs planned, days trained, vs last month).
+- **On Today, the 1st to the 3rd** of each month: "Your November recap is ready", opening last month's report; gone once opened or dismissed.
+- Check: fat and lean mass change.
 
 ## MK25 — Sunday weeks, new split, lock-in weekly targets, retainer
 - **Weeks run Sunday to Saturday everywhere**: Today's week row (S M T W T F S), Plan week, the weekly goal, Sergeant Cluck's week, the lock-in, the one night out a week, weekly stats and charts, the month and year calendars, sleep schedule order. The weekly review covers the week that just ended (Sunday to Tuesday), and the Sunday reset plans the week that starts that day. (`Calendar.sundayFirst` / `sunday(of:)` in Widgets/Cluck.swift, the one file every target compiles.)

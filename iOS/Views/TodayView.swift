@@ -170,6 +170,7 @@ struct TodayView: View {
 
                 HomeHeroCard(today: today)
                 LockInCard()   // MK24.7
+                MonthlyRecapPrompt()   // MK25.1
                 // MK24: no sleep or heart-rate data for today, and no check-in yet: ask in three taps.
                 if store.readiness == nil, Calendar.current.component(.hour, from: .now) < 15, !checkInDismissed {
                     ReadinessCheckInCard()

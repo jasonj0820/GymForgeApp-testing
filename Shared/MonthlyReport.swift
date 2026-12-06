@@ -74,6 +74,20 @@ public struct MonthlyReport {
         plannedWorkouts > 0 ? Swift.min(1, Double(workouts) / Double(plannedWorkouts)) : 0
     }
     public var mostImproved: ExerciseChange? { strengthChanges.max { $0.percent < $1.percent } }
+
+    /// MK25.1 recap: fat and lean mass change over the month (body weight × body fat %, start vs end).
+    public var fatMassChange: Double? {
+        guard let ws = bodyWeightStart, let we = bodyWeightEnd, let fs = bodyFatStart, let fe = bodyFatEnd else { return nil }
+        return we * fe / 100 - ws * fs / 100
+    }
+
+    public var leanMassChange: Double? {
+        guard let fat = fatMassChange, let ws = bodyWeightStart, let we = bodyWeightEnd else { return nil }
+        return (we - ws) - fat
+    }
+
+    /// MK25.1 recap: lifts whose weight went up this month (at least half a kilo).
+    public var liftsUp: [ExerciseChange] { strengthChanges.filter { $0.after - $0.before >= 0.5 } }
     public var isEmpty: Bool { workouts == 0 && bodyWeightEnd == nil }
 }
 
