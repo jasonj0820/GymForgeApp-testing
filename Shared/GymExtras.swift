@@ -546,6 +546,44 @@ public struct LockIn: Codable, Equatable, Identifiable {
 
     public static let sessionsPerWeek = 4
     public static let nightsOutPerWeek = 1
+    /// MK25: weekly targets on top of the gym sessions: More training (days), an abs session, a cardio session.
+    public static let moreTrainingPerWeek = 5
+
+    /// MK25: one lock-in week (Sunday to Saturday, only the days inside the lock-in).
+    public struct Week: Equatable {
+        public var start: Date
+        public var sessions: Int
+        public var moreTraining: Int
+        public var abs: Bool
+        public var cardio: Bool
+        /// Starts before or ends after the lock-in.
+        public var partial: Bool
+
+        public init(start: Date, sessions: Int, moreTraining: Int, abs: Bool, cardio: Bool, partial: Bool) {
+            self.start = start
+            self.sessions = sessions
+            self.moreTraining = moreTraining
+            self.abs = abs
+            self.cardio = cardio
+            self.partial = partial
+        }
+
+        public var gymMet: Bool { sessions >= LockIn.sessionsPerWeek }
+        public var moreTrainingMet: Bool { moreTraining >= LockIn.moreTrainingPerWeek }
+        public var allMet: Bool { gymMet && moreTrainingMet && abs && cardio }
+    }
+
+    /// MK25: Friday and Saturday, what the week still needs besides gym sessions ("abs", "cardio",
+    /// "More training 3 of 5" while 5 is still reachable). `daysLeft` counts today.
+    public static func stillToDo(_ week: Week, daysLeft: Int) -> [String] {
+        var missing: [String] = []
+        if !week.moreTrainingMet, week.moreTraining + daysLeft >= moreTrainingPerWeek {
+            missing.append("More training \(week.moreTraining) of \(moreTrainingPerWeek)")
+        }
+        if !week.abs { missing.append("abs") }
+        if !week.cardio { missing.append("cardio") }
+        return missing
+    }
     /// Calories count within ±10% of the target.
     public static let calorieTolerance = 0.1
 

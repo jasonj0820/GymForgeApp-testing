@@ -62,7 +62,7 @@ public struct YearReview: Equatable {
             .sorted { $0.startedAt < $1.startedAt }
         var perWeek: [Date: Int] = [:]
         for log in inside {
-            if let week = calendar.dateInterval(of: .weekOfYear, for: log.startedAt)?.start { perWeek[week, default: 0] += 1 }
+            if let week = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: log.startedAt)?.start { perWeek[week, default: 0] += 1 }
         }
         // Longest run of consecutive weeks meeting the bar.
         var longest = 0, run = 0

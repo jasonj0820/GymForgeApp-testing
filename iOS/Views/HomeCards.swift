@@ -195,6 +195,7 @@ struct HomeHeroCard: View {
             .font(.subheadline)
             courtChange
             GoingOutRow()   // MK24.4
+            RestSwapRow()   // MK25
         }
     }
 
@@ -228,6 +229,7 @@ struct HomeHeroCard: View {
             Text(title).font(.title.bold())
             notes(lines)
             GoingOutRestRow()   // MK24.4
+            RestSwapRow()   // MK25
             blockLine
             if let next { nextUp(next) }
         }
@@ -665,7 +667,7 @@ struct ReadinessCard: View {
 // MARK: - MK24.4: "Going out?"
 
 /// Under today's session: going out tonight? Opens the night-out planner on today: skip the session, or move
-/// it to a free day this week (Saturday at the latest, so Monday stays fresh), one set less for every muscle.
+/// it to a free day this week (Saturday at the latest), one set less for every muscle.
 /// On a day that took a moved session: undo instead.
 struct GoingOutRow: View {
     @EnvironmentObject private var store: PhoneAppStore
@@ -686,6 +688,24 @@ struct GoingOutRow: View {
             .sheet(isPresented: $planning) {
                 NightOutPlanner(night: day).environmentObject(store)
             }
+        }
+    }
+}
+
+/// MK25: Thursday on the fixed split: train Friday's chest today and take Friday off instead.
+struct RestSwapRow: View {
+    @EnvironmentObject private var store: PhoneAppStore
+
+    var body: some View {
+        let cal = Calendar.current
+        if store.fixedSplitOn, cal.component(.weekday, from: .now) == 5,
+           !store.workoutLogs.contains(where: { $0.countsAsTraining && cal.isDateInToday($0.startedAt) }),
+           let friday = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)), store.goingOut(on: friday) == nil,
+           let chest = store.splitRoutine(.chest) {
+            Button { Task { await store.startWorkout(chest) } } label: {
+                Label("Train chest today, rest Friday instead", systemImage: "arrow.left.arrow.right")
+            }
+            .font(.caption)
         }
     }
 }
@@ -735,7 +755,7 @@ struct NightOutLink: View {
 }
 
 /// Pick the night. Splitday shows the session you'd miss and suggests what to do with it: going out Friday
-/// moves chest to Thursday, one set less for every muscle; Monday's or Tuesday's is skipped (Friday / Saturday
+/// moves chest to Thursday, one set less for every muscle; Sunday's or Monday's is skipped (Friday / Saturday
 /// make up for it). Nights already planned can be undone here.
 struct NightOutPlanner: View {
     @EnvironmentObject private var store: PhoneAppStore
@@ -766,7 +786,7 @@ struct NightOutPlanner: View {
                 } header: {
                     Text("Which night?")
                 } footer: {
-                    Text("The session you'd miss goes to a free day that week (Saturday at the latest, so Monday stays fresh) with one set less for every muscle, or it's skipped and comes off that week's goal. Sergeant Cluck stays at ease on the night.")
+                    Text("The session you'd miss goes to a free day that week (Saturday at the latest, the end of the week) with one set less for every muscle, or it's skipped and comes off that week's goal. Sergeant Cluck stays at ease on the night.")
                 }
             }
             .navigationTitle("Going out")
@@ -909,7 +929,7 @@ struct NightOutDetail: View {
 
     /// "this week's goal (5 → 4 sessions)", or "that week's goal" for a night next week.
     private var goalWords: String {
-        guard let week = Calendar.current.dateInterval(of: .weekOfYear, for: .now), week.contains(night) else { return "that week's goal" }
+        guard let week = Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: .now), week.contains(night) else { return "that week's goal" }
         let goal = store.thisWeekGoal
         return goal > 0 ? "this week's goal (\(goal) → \(goal - 1) sessions)" : "this week's goal"
     }
@@ -1024,8 +1044,16 @@ struct LockInCard: View {
             chip("Sleep", today.sleep, sleep.map { "\($0.formatted(.number.precision(.fractionLength(1)))) h" } ?? "–")
         }
         if let week {
-            Text("This week: \(week.sessions) of \(LockIn.sessionsPerWeek)+ sessions · ends \(lock.end.formatted(.dateTime.weekday(.abbreviated).day().month()))")
-                .font(.subheadline)
+            // MK25: the weekly targets.
+            Text("This week · lock-in ends \(lock.end.formatted(.dateTime.weekday(.abbreviated).day().month()))")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                chip("Gym", week.gymMet ? .hit : .pending, "\(week.sessions)/\(LockIn.sessionsPerWeek)+")
+                chip("More training", week.moreTrainingMet ? .hit : .pending, "\(week.moreTraining)/\(LockIn.moreTrainingPerWeek)")
+                chip("Abs", week.abs ? .hit : .pending, week.abs ? "Done" : "To do")
+                chip("Cardio", week.cardio ? .hit : .pending, week.cardio ? "Done" : "To do")
+            }
         }
         // Behind: push harder on getting to the gym (the training itself doesn't change).
         if let push = store.lockInPush(on: .now) {
@@ -1105,11 +1133,14 @@ struct LockInStartSheet: View {
                 }
                 Section {
                     LabeledContent("Gym", value: "\(LockIn.sessionsPerWeek)+ sessions")
+                    LabeledContent("More training", value: "\(LockIn.moreTrainingPerWeek)+ days, ticks itself")
+                    LabeledContent("Abs", value: "1 session, on a rest day")
+                    LabeledContent("Cardio", value: "1 (basketball counts)")
                     LabeledContent("Nights out", value: "\(LockIn.nightsOutPerWeek), planned")
                 } header: {
                     Text("Every week")
                 } footer: {
-                    Text("Each day is marked. A miss stays a miss and nothing resets. Behind on sessions, Splitday and Sergeant Cluck push harder to get you to the gym (noon and 3pm nudges too); the training itself doesn't change. You get a summary at the end.")
+                    Text("Weeks run Sunday to Saturday. Each day is marked, and each week's targets too. A miss stays a miss and nothing resets. Behind on sessions, or missing abs, cardio or More training on Friday and Saturday, Splitday and Sergeant Cluck push harder (noon and 3pm nudges too); the training itself doesn't change. You get a summary at the end.")
                 }
             }
             .navigationTitle("Lock in")
@@ -1151,16 +1182,26 @@ struct LockInSummaryView: View {
                     LabeledContent("Days", value: "\(days.count) of \(lockIn.totalDays())")
                     LabeledContent("Every target hit", value: "\(days.filter(\.perfect).count) days")
                     LabeledContent("Missed days", value: "\(days.filter(\.missed).count)")
+                    let weeks = store.lockInWeeks(lockIn).filter { !$0.partial && $0.start.addingTimeInterval(7 * 86_400) <= .now }
+                    if !weeks.isEmpty {
+                        LabeledContent("Weeks with every weekly target", value: "\(weeks.filter(\.allMet).count) of \(weeks.count)")
+                    }
                 } header: {
                     Text("\(lockIn.start.formatted(.dateTime.day().month())) – \(lockIn.end.formatted(.dateTime.day().month().year()))")
                 }
-                Section("Gym") {
+                Section("Each week") {
                     ForEach(store.lockInWeeks(lockIn), id: \.start) { week in
                         let ongoing = week.start.addingTimeInterval(7 * 86_400) > .now   // not judged until it's over
-                        let made = week.sessions >= LockIn.sessionsPerWeek
-                        LabeledContent("Week of \(week.start.formatted(.dateTime.day().month()))\(ongoing ? " (so far)" : week.partial ? " (part)" : "")") {
-                            Label("\(week.sessions)", systemImage: made ? "checkmark.circle.fill" : ongoing ? "circle" : "xmark.circle")
-                                .foregroundStyle(made ? Color.green : week.partial || ongoing ? Color.secondary : Color.red)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Week of \(week.start.formatted(.dateTime.day().month()))\(ongoing ? " (so far)" : week.partial ? " (part)" : "")")
+                                .font(.subheadline.weight(.semibold))
+                            HStack(spacing: 12) {
+                                weekTarget("Gym \(week.sessions)", week.gymMet, judged: !ongoing && !week.partial)
+                                weekTarget("More training \(week.moreTraining)", week.moreTrainingMet, judged: !ongoing && !week.partial)
+                                weekTarget("Abs", week.abs, judged: !ongoing && !week.partial)
+                                weekTarget("Cardio", week.cardio, judged: !ongoing && !week.partial)
+                            }
+                            .font(.caption)
                         }
                     }
                     line("Training days missed", days.filter { $0.gym == .miss }.count)
@@ -1201,6 +1242,13 @@ struct LockInSummaryView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+    }
+
+    /// ✓ met, ✗ missed (a finished full week), ○ still open.
+    private func weekTarget(_ title: String, _ met: Bool, judged: Bool) -> some View {
+        Label(title, systemImage: met ? "checkmark.circle.fill" : judged ? "xmark.circle" : "circle")
+            .foregroundStyle(met ? Color.green : judged ? Color.red : Color.secondary)
+            .lineLimit(1)
     }
 
     private func line(_ title: String, _ count: Int) -> some View {

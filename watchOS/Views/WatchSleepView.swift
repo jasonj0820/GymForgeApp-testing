@@ -27,7 +27,7 @@ struct WatchSleepView: View {
                     }
                 }
             } else {
-                Text("No sleep yet. Wear your Watch to bed (Sleep Focus on) or log it below.")
+                Text("No sleep yet. Wear your Watch to bed with Sleep Focus on.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -52,18 +52,8 @@ struct WatchSleepView: View {
                     } label: {
                         Label("I'm awake (since \(since.formatted(date: .omitted, time: .shortened)))", systemImage: "sun.max.fill")
                     }
-                    .tint(.yellow)
-                } else {
-                    Button {
-                        SleepHealth.manualStart = .now
-                        sleepingSince = SleepHealth.manualStart
-                    } label: {
-                        Label("Going to sleep", systemImage: "moon.zzz.fill")
-                    }
-                    .tint(.indigo)
+                    .tint(.yellow)   // MK25: only to finish a night started before "Going to sleep" was removed
                 }
-            } footer: {
-                Text("Only used when the Watch didn't track that night.")
             }
         }
         .navigationTitle("Sleep")

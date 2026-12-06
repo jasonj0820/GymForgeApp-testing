@@ -57,6 +57,16 @@ final class DayfoldStore: ObservableObject {
                 snapshot.configuration.revision = Date()
             }
         }
+        // MK25: the retainer step (1-hour timer, 8pm reminder), added once unless there's one already.
+        let retainerKey = "dayfold.retainerAdded"
+        if !UserDefaults.standard.bool(forKey: retainerKey) {
+            UserDefaults.standard.set(true, forKey: retainerKey)
+            if !snapshot.configuration.tasks.contains(where: { $0.title.localizedCaseInsensitiveContains("retainer") }) {
+                let next = (snapshot.configuration.tasks.filter { $0.routine == .daily }.map(\.order).max() ?? -1) + 1
+                snapshot.configuration.tasks.append(.retainer(order: next))
+                snapshot.configuration.revision = Date()
+            }
+        }
         // MK24 (15, 124): weigh-in steps get a proper link once, so renaming one no longer breaks it.
         let linkedKey = "dayfold.actionsLinked"
         if !UserDefaults.standard.bool(forKey: linkedKey) {

@@ -22,7 +22,7 @@ struct WeekPlanView: View {
 
     private var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
-        cal.firstWeekday = 2   // Monday, like the Today row
+        cal.firstWeekday = 1   // MK25: Sunday, like the Today row
         cal.timeZone = .current
         return cal
     }
@@ -30,9 +30,9 @@ struct WeekPlanView: View {
     private var days: [Date] {
         let cal = calendar
         let today = cal.startOfDay(for: .now)
-        let offset = (cal.component(.weekday, from: today) + 5) % 7
-        guard let monday = cal.date(byAdding: .day, value: -offset + weekOffset * 7, to: today) else { return [] }
-        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }
+        let offset = cal.component(.weekday, from: today) - 1
+        guard let sunday = cal.date(byAdding: .day, value: -offset + weekOffset * 7, to: today) else { return [] }
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: sunday) }
     }
 
     var body: some View {
@@ -62,7 +62,7 @@ struct WeekPlanView: View {
                     Label("Plan a night out", systemImage: "party.popper")
                 }
             } footer: {
-                Text("Pick the night and Splitday suggests where the session you'd miss goes: going out Friday moves chest to Thursday, one set less for every muscle. Saturday is the latest, so Monday stays fresh; Monday's and Tuesday's are skipped, and Friday or Saturday makes up for them. Each day's menu has it too.")
+                Text("Pick the night and Splitday suggests where the session you'd miss goes: going out Friday moves chest to Thursday, one set less for every muscle. Saturday is the latest, the end of the week; Sunday's and Monday's are skipped, and Friday or Saturday makes up for them. Each day's menu has it too.")
             }
 
             Section {

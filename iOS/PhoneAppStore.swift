@@ -538,7 +538,7 @@ final class PhoneAppStore: ObservableObject {
     /// This week so far, for the Sunday recap.
     private func scheduleRecap(now: Date = .now) {
         let cal = Calendar.current
-        guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return }
+        guard let week = cal.sundayFirst.dateInterval(of: .weekOfYear, for: now) else { return }
         let thisWeek = workoutLogs.filter { $0.startedAt >= week.start && $0.startedAt < week.end && $0.countsAsTraining }
         let earlier = workoutLogs.filter { $0.startedAt < week.start }
         let prs = thisWeek.reduce(0) { $0 + $1.exercises.reduce(0) { $0 + $1.sets.filter { $0.isPR == true }.count } }

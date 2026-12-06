@@ -430,7 +430,7 @@ struct SleepCalendarView: View {
     @EnvironmentObject private var store: PhoneAppStore
 
     var body: some View {
-        let calendar = Calendar.current
+        let calendar = Calendar.current.sundayFirst   // MK25: weeks start on Sunday
         let nights = store.sleepNightsAll
         let need = store.sleepNeed
         let thisMonth = calendar.dateInterval(of: .month, for: .now)?.start ?? .now

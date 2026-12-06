@@ -517,7 +517,7 @@ public extension GymExtras {
 
     /// Sick / travel days in the week containing `date`.
     func excusedDays(inWeekOf date: Date, calendar: Calendar = .current) -> Int {
-        guard let week = calendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
+        guard let week = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: date) else { return 0 }
         return dayPlans.filter { $0.kind.isExcused && $0.day >= week.start && $0.day < week.end }.count
     }
 }
@@ -889,12 +889,14 @@ public enum FixedSplit {
         return counts.max { $0.value == $1.value ? $0.key.rawValue > $1.key.rawValue : $0.value < $1.value }?.key
     }
 
-    /// The slot planned for a weekday (1 = Sunday … 7 = Saturday); Thursday and Sunday have none.
+    /// The slot planned for a weekday (1 = Sunday … 7 = Saturday). MK25: Sun chest, Mon back, Tue legs, Fri chest,
+    /// Sat back; Wednesday (buffer) and Thursday (rest) have none.
     public static func plannedSlot(weekday: Int) -> Slot? {
-        [2: .chest, 3: .back, 4: .legs, 6: .chest, 7: .back][weekday]
+        [1: .chest, 2: .back, 3: .legs, 6: .chest, 7: .back][weekday]
     }
 
-    /// Today's plan from what you've trained this week (Monday-start week). `court` is Friday's answer.
+    /// Today's plan from what you've trained this week (MK25: Sunday-start week). `court` is no longer asked
+    /// (MK25: Friday is chest; basketball counts as cardio), kept so old callers compile.
     /// MK24.4: `moves` are "Going out?" changes: a session skipped or moved to another day.
     /// MK24.5: `now` when looking at a day ahead: a Thursday before Wednesday is over stays a buffer day
     /// (Wednesday's legs are still to come), instead of reading as "Wednesday missed".
@@ -919,72 +921,65 @@ public enum FixedSplit {
             day.lighter = true
             return day
         }
-        let monday = calendar.date(byAdding: .day, value: -((weekday + 5) % 7), to: today) ?? today
-        let week = done.filter { $0.date >= monday && $0.date < today.addingTimeInterval(86_400) }
+        let sunday = calendar.date(byAdding: .day, value: 1 - weekday, to: today) ?? today
+        let week = done.filter { $0.date >= sunday && $0.date < today.addingTimeInterval(86_400) }
         func did(_ slot: Slot, before: Date = today) -> Bool { week.contains { $0.slot == slot && $0.date < before } }
         func didToday(_ slot: Slot) -> Bool { week.contains { $0.slot == slot && calendar.isDate($0.date, inSameDayAs: today) } }
-        let thursday = calendar.date(byAdding: .day, value: 3, to: monday) ?? today
-        let legsOnThursday = week.contains { $0.slot == .legs && calendar.isDate($0.date, inSameDayAs: thursday) }
+        let thursday = calendar.date(byAdding: .day, value: 4, to: sunday) ?? today
+        let chestOnThursday = week.contains { $0.slot == .chest && calendar.isDate($0.date, inSameDayAs: thursday) }
+        let weekend = "Weekend: a longer session, finished with a 10–20 min run."
 
         switch weekday {
-        case 2: return Day(kind: .train(.chest), title: "Chest + side delts", notes: ["Heavy pressing day: flat bench, incline DB press, lateral raises."])
-        case 3: return Day(kind: .train(.back), title: "Back + rear delts", notes: ["Pulldowns, rows, then rear delts or face pulls."])
-        case 4: return Day(kind: .train(.legs), title: "Legs", notes: ["Mid-week so the weekend and early-week court sessions stay fresh."])
-        case 5:
-            let wednesday = calendar.date(byAdding: .day, value: 2, to: monday) ?? today
-            // MK24.5: Wednesday's legs skipped (or moved) for a night out: no make-up, Thursday stays a buffer day.
-            if !did(.legs), let out = moves.last(where: { calendar.isDate($0.day, inSameDayAs: wednesday) }) {
+        case 1:
+            return Day(kind: .train(.chest), title: "Chest + side delts",
+                       notes: ["Heavy pressing day: flat bench, incline DB press, lateral raises.", weekend])
+        case 2: return Day(kind: .train(.back), title: "Back + rear delts", notes: ["Pulldowns, rows, then rear delts or face pulls."])
+        case 3: return Day(kind: .train(.legs), title: "Legs", notes: ["Early in the week, so Friday and the weekend stay fresh."])
+        case 4:
+            let tuesday = calendar.date(byAdding: .day, value: 2, to: sunday) ?? today
+            // Tuesday's legs skipped (or moved) for a night out: no make-up, Wednesday stays a buffer day.
+            if !did(.legs), let out = moves.last(where: { calendar.isDate($0.day, inSameDayAs: tuesday) }) {
                 return Day(kind: .rest, title: "Buffer day",
-                           notes: [out.movedTo.map { "Wednesday's legs moved to \(name($0)). Full rest today." }
-                                   ?? "Wednesday's legs were skipped for a night out, so no make-up today. Full rest."])
+                           notes: [out.movedTo.map { "Tuesday's legs moved to \(name($0)). Rest today." }
+                                   ?? "Tuesday's legs were skipped for a night out, so no make-up today. Rest."])
             }
-            // MK24.5: looking ahead from Wednesday or earlier: the legs are still to come.
-            let legsStillToCome = now.map { calendar.startOfDay(for: $0) <= wednesday } ?? false
+            // Looking ahead from Tuesday or earlier: the legs are still to come.
+            let legsStillToCome = now.map { calendar.startOfDay(for: $0) <= tuesday } ?? false
             if did(.legs) || legsStillToCome {
-                return Day(kind: .rest, title: "Buffer day", notes: ["Full recovery after legs. No lifting."])
+                return Day(kind: .rest, title: "Buffer day", notes: ["Recovery after legs. No lifting."])
             }
-            return Day(kind: .train(.legs), title: "Legs (moved from Wednesday)",
-                       notes: ["Wednesday was missed, so legs move here. Saturday's back day will skip lower-back-heavy lifts."])
+            return Day(kind: .train(.legs), title: "Legs (moved from Tuesday)", notes: ["Tuesday was missed, so legs move here."])
+        case 5:
+            if didToday(.chest) { return Day(kind: .train(.chest), title: "Chest + side delts", notes: ["Friday's chest, done today: Friday's your rest day."]) }
+            return Day(kind: .rest, title: "Rest day",
+                       notes: ["Rest, or do Friday's chest today and take Friday off instead."])
         case 6:
-            let missedMonday = !did(.chest)
-            switch court {
-            case .fullCourt?:
-                let chestCount = did(.chest) ? 1 : 0
-                return Day(kind: .basketball, title: "Basketball: no chest today",
-                           notes: ["Full-court or hard pickup: skipping chest avoids injury and burnout."
-                                   + (chestCount == 0 ? " Chest got no session this week, so next Monday counts double: go hard." : "")])
-            case .light?:
-                return Day(kind: .microChest, title: "Light court + micro chest",
-                           notes: ["Under 25 min: 4 sets of bench press and 3 of lateral raises, to keep chest at 2× a week."])
-            case .none?:
-                return Day(kind: .train(.chest), title: "Chest + side delts", compensate: missedMonday)
-                    .with(missedMonday ? "Monday's chest was missed: +1 set on the main presses, last set of each exercise to failure (0 RIR)." : nil)
-            case nil:
-                return didToday(.chest) ? Day(kind: .train(.chest), title: "Chest + side delts") : Day(kind: .askCourt, title: "Basketball today?")
+            if chestOnThursday {
+                return Day(kind: .rest, title: "Rest day", notes: ["Chest was done Thursday, so today's your rest day."])
             }
-        case 7:
-            let missedTuesday = !did(.back)
-            var day = Day(kind: .train(.back), title: "Back + rear delts", compensate: missedTuesday, protectLowerBack: legsOnThursday)
-            if missedTuesday { day = day.with("Tuesday's back was missed: +1 set on the main pulls, last set of each exercise to failure (0 RIR).") }
-            if legsOnThursday { day = day.with("Legs were on Thursday, so lower-back-heavy lifts become chest-supported rows and lat pulldowns.") }
-            return day
+            let missedSunday = !did(.chest)
+            return Day(kind: .train(.chest), title: "Chest + side delts", compensate: missedSunday)
+                .with(missedSunday ? "Sunday's chest was missed: +1 set on the main presses, last set of each exercise to failure (0 RIR)." : nil)
         default:
-            return Day(kind: .rest, title: "Full rest", notes: ["Recover for Monday's heavy bench."])
+            let missedMonday = !did(.back)
+            var day = Day(kind: .train(.back), title: "Back + rear delts", notes: [weekend], compensate: missedMonday)
+            if missedMonday { day = day.with("Monday's back was missed: +1 set on the main pulls, last set of each exercise to failure (0 RIR).") }
+            return day
         }
     }
 
-    /// MK24.4: the days this week a session can move to: from today on, Saturday at the latest (nothing goes to
-    /// Sunday, so Monday's bench stays fresh), and free — no session of their own (Thursday once Wednesday's legs
-    /// are done or still to come). Not a day that already holds a moved session, or one you've already trained on.
+    /// MK24.4: the days this week a session can move to: from today on, Saturday at the latest (MK25: the week runs
+    /// Sunday to Saturday), and free — no session of their own (Thursday; Wednesday once Tuesday's legs are done or
+    /// still to come). Not a day that already holds a moved session, or one you've already trained on.
     /// MK24.5: nor another night out: a day whose own session was skipped or moved is a night out too.
     public static func moveTargets(for day: Date, now: Date, done: [(date: Date, slot: Slot)], moves: [SessionMove],
                                    calendar: Calendar = .current) -> [Date] {
         let today = calendar.startOfDay(for: now)
         let source = calendar.startOfDay(for: day)
-        let monday = calendar.date(byAdding: .day, value: -((calendar.component(.weekday, from: source) + 5) % 7), to: source) ?? source
-        guard let saturday = calendar.date(byAdding: .day, value: 5, to: monday) else { return [] }
+        let sunday = calendar.date(byAdding: .day, value: 1 - calendar.component(.weekday, from: source), to: source) ?? source
+        guard let saturday = calendar.date(byAdding: .day, value: 6, to: sunday) else { return [] }
         var targets: [Date] = []
-        var cursor = max(today, monday)
+        var cursor = max(today, sunday)
         while cursor <= saturday {
             let candidate = cursor
             cursor = calendar.date(byAdding: .day, value: 1, to: cursor) ?? saturday.addingTimeInterval(86_400)
@@ -996,12 +991,12 @@ public enum FixedSplit {
             }
             let weekday = calendar.component(.weekday, from: candidate)
             guard plannedSlot(weekday: weekday) == nil else { continue }
-            if weekday == 5 {
-                // Thursday holds Wednesday's legs if they were missed (known once Wednesday is over).
-                let wednesday = calendar.date(byAdding: .day, value: -1, to: candidate) ?? candidate
-                let legsDone = done.contains { $0.slot == .legs && $0.date >= monday && $0.date < candidate }
-                let wednesdayOut = moves.contains { calendar.isDate($0.day, inSameDayAs: wednesday) }   // MK24.5
-                if wednesday < today && !legsDone && !wednesdayOut { continue }
+            if weekday == 4 {
+                // Wednesday holds Tuesday's legs if they were missed (known once Tuesday is over).
+                let tuesday = calendar.date(byAdding: .day, value: -1, to: candidate) ?? candidate
+                let legsDone = done.contains { $0.slot == .legs && $0.date >= sunday && $0.date < candidate }
+                let tuesdayOut = moves.contains { calendar.isDate($0.day, inSameDayAs: tuesday) }   // MK24.5
+                if tuesday < today && !legsDone && !tuesdayOut { continue }
             }
             targets.append(candidate)
         }
@@ -1077,38 +1072,38 @@ public enum FixedSplit {
     }
 
     /// MK24.5: what to do with a session you'd miss for a night out (`targets` from moveTargets).
-    /// Monday's chest and Tuesday's back are skipped: Friday / Saturday make up for them with an extra set, as for
-    /// any missed Monday or Tuesday, and moving them to Thursday would crowd Friday's chest or Saturday's back.
-    /// Anything else moves to Thursday, the buffer day, when it's free (Friday's chest → Thursday); otherwise to
-    /// the closest free day before the night, then after it. Nowhere free: skip.
+    /// MK25: Sunday's chest and Monday's back are skipped: Friday / Saturday make up for them with an extra set, as
+    /// for any missed Sunday or Monday. Tuesday's legs move to Wednesday (the make-up day); anything else to Thursday,
+    /// the rest day, when it's free (Friday's chest → Thursday); otherwise the closest free day before the night,
+    /// then after it. Nowhere free: skip.
     public static func nightOutAdvice(for date: Date, targets: [Date], calendar: Calendar = .current) -> NightOutAdvice {
-        switch calendar.component(.weekday, from: date) {
-        case 2:
+        let weekday = calendar.component(.weekday, from: date)
+        func label(_ day: Date, _ name: String) -> String { calendar.isDateInToday(day) ? "Today" : name }
+        switch weekday {
+        case 1:
             return NightOutAdvice(action: .skip, why: "Friday's chest day makes up for it with an extra set on the main presses, "
-                                  + "like any missed Monday. Moving it to Thursday would put chest on back-to-back days.")
-        case 3:
+                                  + "like any missed Sunday.")
+        case 2:
             return NightOutAdvice(action: .skip, why: "Saturday's back day makes up for it with an extra set on the main pulls, "
-                                  + "like any missed Tuesday, and Saturday stays fresh.")
-        default:
-            break
-        }
-        if let thursday = targets.first(where: { calendar.component(.weekday, from: $0) == 5 }) {
-            let day = calendar.isDateInToday(thursday) ? "Today" : "Thursday"
-            let why: String
-            switch calendar.component(.weekday, from: date) {
-            case 4: why = "\(day) is the legs make-up day anyway."
-            case 6: why = "\(day) is your buffer day, the day before the night out."
-            default: why = "\(day) is the free day that week. Nothing moves to Sunday, so Monday's bench stays fresh."
+                                  + "like any missed Monday.")
+        case 3:
+            if let wednesday = targets.first(where: { calendar.component(.weekday, from: $0) == 4 }) {
+                return NightOutAdvice(action: .move(wednesday), why: "\(label(wednesday, "Wednesday")) is the legs make-up day anyway.")
             }
-            return NightOutAdvice(action: .move(thursday), why: why)
+        default:
+            if let thursday = targets.first(where: { calendar.component(.weekday, from: $0) == 5 }) {
+                let why = weekday == 6 ? "\(label(thursday, "Thursday")) is your rest day, the day before the night out: swap them."
+                    : "\(label(thursday, "Thursday")) is the free day that week. Saturday's the last day, so Sunday's chest stays fresh."
+                return NightOutAdvice(action: .move(thursday), why: why)
+            }
         }
         return NightOutAdvice.closest(for: date, targets: targets, calendar: calendar)
     }
 
-    /// MK24.4: Sunday with no basketball logged: abs and easy cardio, nothing that tires chest or back before Monday.
-    /// Doesn't count toward the week's sessions (like a run or a game).
-    public static let sundayLightID = UUID(uuidString: "5F117000-0000-4000-8000-000000000002")!
-    public static var sundayLight: WorkoutRoutine {
+    /// MK25: the abs session, its own session on a rest day (Wednesday / Thursday). Doesn't count toward the week's
+    /// gym sessions; it's the lock-in's weekly abs. (Same id as MK24.4's Sunday light session, which it replaces.)
+    public static let absSessionID = UUID(uuidString: "5F117000-0000-4000-8000-000000000002")!
+    public static var absSession: WorkoutRoutine {
         func id(_ n: Int) -> UUID { UUID(uuidString: String(format: "5F117000-0000-4000-8000-%012d", 100 + n)) ?? UUID() }
         func core(_ n: Int, _ name: String, sets: Int, _ low: Int, _ high: Int, increment: Double) -> RoutineExercise {
             RoutineExercise(id: id(10 + n),
@@ -1116,17 +1111,23 @@ public enum FixedSplit {
                                                          defaultSets: sets, restSeconds: 60, weightIncrementKg: increment),
                             order: n)
         }
-        let walk = RoutineExercise(id: id(14),
-                                   exercise: ExerciseDefinition(id: id(4), name: "Incline Treadmill Walk", category: .cardio,
-                                                                repMin: 1, repMax: 1, defaultSets: 1, restSeconds: 0,
-                                                                weightIncrementKg: 0, targetMinutes: 20),
-                                   order: 4)
-        return WorkoutRoutine(id: sundayLightID, name: "Light abs + cardio", exercises: [
+        return WorkoutRoutine(id: absSessionID, name: "Abs session", exercises: [
             core(1, "Hanging Leg Raise", sets: 3, 10, 15, increment: 0),
             core(2, "Cable Crunch", sets: 3, 10, 20, increment: 2.5),
-            core(3, "Plank (seconds)", sets: 2, 30, 60, increment: 0),
-            walk
+            core(3, "Plank (seconds)", sets: 3, 30, 60, increment: 0)
         ])
+    }
+
+    /// MK25: Saturday and Sunday: a longer session, finished with a 10–20 min run (unless it already has cardio).
+    public static func withWeekendRun(_ routine: WorkoutRoutine) -> WorkoutRoutine {
+        guard !routine.exercises.contains(where: { $0.exercise.isCardio }) else { return routine }
+        var copy = routine
+        let run = ExerciseDefinition(id: UUID(uuidString: "5F117000-0000-4000-8000-000000000105")!, name: "Treadmill Run", category: .cardio,
+                                     repMin: 1, repMax: 1, defaultSets: 1, restSeconds: 0, weightIncrementKg: 0,
+                                     notes: "10–20 min to finish the weekend session.", targetMinutes: 15)
+        copy.exercises.append(RoutineExercise(id: UUID(uuidString: "5F117000-0000-4000-8000-000000000115")!, exercise: run,
+                                              order: (copy.exercises.map(\.order).max() ?? 0) + 1))
+        return copy
     }
 
     /// The other session was missed: +1 set on the first two lifts for this slot, last set of every lift to failure.

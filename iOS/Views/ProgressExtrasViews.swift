@@ -45,6 +45,7 @@ struct MuscleTrendView: View {
                             .foregroundStyle(week.sets < range.low ? Color.orange : (week.sets > range.high ? Color.red : Color.green))
                     }
                 }
+                .environment(\.calendar, Calendar.current.sundayFirst)   // MK25: weeks start on Sunday
                 .frame(height: 240)
                 let trained = weeks.filter { $0.sets > 0 }
                 let average = trained.isEmpty ? 0 : trained.map(\.sets).reduce(0, +) / Double(trained.count)
@@ -60,7 +61,7 @@ struct MuscleTrendView: View {
     private func weeks(for muscle: ExerciseCategory) -> [Week] {
         let cal = Calendar.current
         let lookup = store.categoryLookup
-        guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: .now)?.start else { return [] }
+        guard let thisWeek = cal.sundayFirst.dateInterval(of: .weekOfYear, for: .now)?.start else { return [] }
         return (0..<26).reversed().compactMap { back -> Week? in
             guard let start = cal.date(byAdding: .weekOfYear, value: -back, to: thisWeek),
                   let end = cal.date(byAdding: .weekOfYear, value: 1, to: start) else { return nil }

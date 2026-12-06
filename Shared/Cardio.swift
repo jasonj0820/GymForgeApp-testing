@@ -292,7 +292,7 @@ public extension WorkoutLog {
     /// A gym session with at least one strength exercise. Runs, basketball and cardio-only sessions
     /// are extras: they show on the week row but don't count toward the weekly goal, streak or Sergeant Cluck.
     var countsAsTraining: Bool {
-        routineID != CardioIDs.run && routineID != CardioIDs.basketball && routineID != FixedSplit.sundayLightID   // MK24.4
+        routineID != CardioIDs.run && routineID != CardioIDs.basketball && routineID != FixedSplit.absSessionID   // MK24.4
             && exercises.contains { !$0.isCardio }
     }
 }

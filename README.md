@@ -1,4 +1,18 @@
-# Splitday MK24.7 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK25 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK25 — Sunday weeks, new split, lock-in weekly targets, retainer
+- **Weeks run Sunday to Saturday everywhere**: Today's week row (S M T W T F S), Plan week, the weekly goal, Sergeant Cluck's week, the lock-in, the one night out a week, weekly stats and charts, the month and year calendars, sleep schedule order. The weekly review covers the week that just ended (Sunday to Tuesday), and the Sunday reset plans the week that starts that day. (`Calendar.sundayFirst` / `sunday(of:)` in Widgets/Cluck.swift, the one file every target compiles.)
+- **New fixed split**: Sun chest · Mon back · Tue legs · Wed buffer (legs make-up if Tuesday was missed, rest otherwise) · Thu rest · Fri chest · Sat back.
+  - Thursday or Friday off: train chest on Thursday ("Train chest today, rest Friday instead" on Thursday's card) and Friday becomes the rest day.
+  - Missed Sunday chest → Friday chest gets the extra set; missed Monday back → Saturday's. Missed days are still skipped, never shifted.
+  - Saturday and Sunday are longer sessions, finished with a 10–20 min run (a 15-min Treadmill Run added at the end unless the workout already has cardio).
+  - Rest days (Wednesday's buffer, Thursday) suggest the **abs session** until there's been one that week; it doesn't count toward the gym sessions. It replaces MK24.4's Sunday light session (same id).
+  - Friday's basketball question is gone (basketball now counts as cardio).
+  - Night out: Sunday's and Monday's sessions are skipped (Friday / Saturday make up for them); Tuesday's legs go to Wednesday; anything else to Thursday, else the closest free day. Free days are Wednesday (once Tuesday's legs are done or still to come) and Thursday, Saturday at the latest.
+- **Lock-in weekly targets** (on top of the daily ones, for the current lock-in too): 4+ gym sessions, **More training on 5+ days** (ticks itself: the section keeps just the dates of days with a session, the last 60 days, outside its vault), **an abs session** (the abs routine, a workout that's mostly abs, or the routine's weekly Abs step) and **a cardio session** (run, basketball session or a 10+ min cardio exercise like the weekend run, or basketball logged). The card shows the week's four; the summary marks every week. On **Friday and Saturday**, anything still missing gets Sergeant Cluck's noon and 3pm nudges ("Still to do this week: abs, cardio").
+- **Retainer**: a daily routine step "Retainer · 1 hour" with a 60-min timer and an 8pm reminder, added once (unless a retainer step exists).
+- **Sleep**: "Going to sleep" / "I'm awake" are gone from the iPhone and Watch; only "I'm going to bed" stays (a night already started can still be finished). Sleep comes from Apple Health.
+- Checks: the new split day by day, Thursday/Friday swap, compensation, move targets and night-out advice, abs session, weekend run, weekly targets and what's still to do on Friday/Saturday; weekly averages on Sunday weeks.
 
 ## MK24.7 — lock-in period
 - **Start a lock-in** (Today's **+** menu): pick **any end date**, and the daily targets, fixed for the whole lock-in: protein (from your target, steps of 5 g), calories (from the calorie target, counts within ±10%, can be turned off) and sleep (from your sleep schedule, at least 8 h, steps of 15 min). Every week: **4+ gym sessions** and **one night out**, planned.

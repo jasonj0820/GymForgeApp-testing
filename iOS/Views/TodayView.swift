@@ -38,19 +38,18 @@ extension PhoneAppStore {
             || extras.hoops.shots.contains { cal.isDate($0.date, inSameDayAs: date) }
     }
 
-    /// MK24.4: Sunday on the fixed split. No basketball logged today: a light session (abs and easy cardio)
-    /// instead of full rest. Nothing that tires chest or back, so Monday stays fresh.
-    func sundaySuggestion(next: WorkoutRoutine?) -> HomeToday? {
+    /// MK25: a rest day on the fixed split (Wednesday's buffer, Thursday) with no abs session yet this week:
+    /// the abs session, its own session. It doesn't count toward the week's gym sessions.
+    func restDayAbs(next: WorkoutRoutine?) -> HomeToday? {
         let cal = Calendar.current
-        guard fixedSplitOn, cal.component(.weekday, from: .now) == 1, goingOut(on: .now) == nil else { return nil }
-        if let light = workoutLogs.last(where: { $0.routineID == FixedSplit.sundayLightID && cal.isDateInToday($0.startedAt) }) {
-            return .done([light], next: next)
+        guard fixedSplitOn, goingOut(on: .now) == nil else { return nil }
+        if let abs = workoutLogs.last(where: { $0.routineID == FixedSplit.absSessionID && cal.isDateInToday($0.startedAt) }) {
+            return .done([abs], next: next)
         }
-        guard !basketballLogged(on: .now) else { return nil }
-        let day = FixedSplit.Day(kind: .rest, title: "No basketball logged",
-                                 notes: ["No basketball today, so here's an easy one: abs and 20 minutes of easy cardio. Nothing that tires chest or back before Monday, and it doesn't count toward the week's sessions.",
-                                         "Playing later? Log the game and this goes away."])
-        return .train(FixedSplit.sundayLight, day)
+        guard !absDone(inWeekOf: .now) else { return nil }
+        let day = FixedSplit.Day(kind: .rest, title: "Rest day · abs",
+                                 notes: ["Rest from the split today: this week's abs session instead. It doesn't count toward the week's gym sessions."])
+        return .train(FixedSplit.absSession, day)
     }
 
     /// A run / basketball planned for today (Plan week) and not done yet.
@@ -73,7 +72,7 @@ extension PhoneAppStore {
         let trained = workoutLogs.filter { $0.countsAsTraining && Calendar.current.isDateInToday($0.startedAt) }
         let split: FixedSplit.Day? = fixedSplitOn ? splitToday : nil
         // MK23: on the fixed split, "up next" is the split's next session (it used to show whichever
-        // routine you'd gone longest without, e.g. Leg Day on a Sunday when Monday is chest).
+        // routine you'd gone longest without, e.g. Leg Day on a Saturday when Sunday is chest).
         let next = (split != nil ? splitNextRoutine : nil) ?? suggestedRoutine
         if let split {
             switch split.kind {
@@ -83,7 +82,7 @@ extension PhoneAppStore {
                 return .basketball(split)
             case .rest:
                 if trained.isEmpty {
-                    if let sunday = sundaySuggestion(next: next) { return sunday }   // MK24.4
+                    if let abs = restDayAbs(next: next) { return abs }   // MK25
                     return .rest(title: split.title, notes: split.notes, next: next)
                 }
             case .train, .microChest:

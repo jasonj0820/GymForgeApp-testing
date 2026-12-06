@@ -46,7 +46,7 @@ public enum WeeklyAverages {
     /// The last `weeks` full-or-current weeks, newest first. Only days with something logged count toward an average.
     public static func make(nutrition: [NutritionDay], weights: [(date: Date, kg: Double)], weeks: Int = 8,
                             now: Date = .now, calendar: Calendar = .current) -> [WeekAverage] {
-        guard let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start else { return [] }
+        guard let thisWeek = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: now)?.start else { return [] }
         func mean(_ values: [Double]) -> Double? { values.isEmpty ? nil : values.reduce(0, +) / Double(values.count) }
         var rows: [WeekAverage] = []
         for back in (0..<(weeks + 1)).reversed() {

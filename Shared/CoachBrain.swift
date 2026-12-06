@@ -506,7 +506,7 @@ public enum CoachBrain {
     }
 
     static func weekKey(_ date: Date) -> String {
-        let parts = Calendar.current.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+        let parts = Calendar.current.sundayFirst.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
         return "\(parts.yearForWeekOfYear ?? 0)-\(parts.weekOfYear ?? 0)"
     }
 

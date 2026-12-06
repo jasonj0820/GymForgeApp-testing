@@ -307,7 +307,7 @@ public enum Milestones {
         let goal = Swift.max(weeklyGoal, 1)
         var weekCounts: [Date: Int] = [:]
         for workout in sorted {
-            if let week = calendar.dateInterval(of: .weekOfYear, for: workout.startedAt)?.start {
+            if let week = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: workout.startedAt)?.start {
                 weekCounts[week, default: 0] += 1
             }
         }

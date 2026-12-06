@@ -78,7 +78,7 @@ struct MonthlyReportView: View {
     }
 
     private func heatmap(_ report: MonthlyReport) -> some View {
-        let calendar = Calendar.current
+        let calendar = Calendar.current.sundayFirst   // MK25
         let dayCount = calendar.range(of: .day, in: .month, for: report.monthStart)?.count ?? 30
         let firstWeekday = calendar.component(.weekday, from: report.monthStart)
         let offset = (firstWeekday - calendar.firstWeekday + 7) % 7

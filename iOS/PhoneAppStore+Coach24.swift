@@ -99,7 +99,7 @@ extension PhoneAppStore {
     // MARK: Busy weeks (76)
 
     func weekStart(of date: Date) -> Date {
-        Calendar.current.dateInterval(of: .weekOfYear, for: date)?.start ?? Calendar.current.startOfDay(for: date)
+        Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: date)?.start ?? Calendar.current.startOfDay(for: date)
     }
 
     func busyWeek(of date: Date) -> BusyWeek? {
@@ -118,7 +118,7 @@ extension PhoneAppStore {
 
     /// Exams, assignments and deadlines in your calendar for the week containing `date`.
     func heavyEvents(inWeekOf date: Date) -> [DayAgenda.Item] {
-        guard let week = Calendar.current.dateInterval(of: .weekOfYear, for: date) else { return [] }
+        guard let week = Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: date) else { return [] }
         return DayAgenda.heavyEvents(in: week)
     }
 

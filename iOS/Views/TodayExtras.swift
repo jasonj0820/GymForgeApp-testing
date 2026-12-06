@@ -221,12 +221,13 @@ struct SundayResetView: View {
         let reviewed = (UserDefaults.standard.object(forKey: reviewOpenedKey) as? Date).map { cal.isDate($0, inSameDayAs: now) } ?? false
         steps.append(Step(id: "review", title: "Look back at the week", detail: "Sessions, PRs and what to change",
                           icon: "calendar.badge.checkmark", done: reviewed))
-        let nextWeek = (1...7).compactMap { cal.date(byAdding: .day, value: $0, to: cal.startOfDay(for: now)) }
+        // MK25: weeks start on Sunday, so the week to plan starts today.
+        let nextWeek = (0...6).compactMap { cal.date(byAdding: .day, value: $0, to: cal.startOfDay(for: now)) }
         let planned = nextWeek.contains { store.extras.dayPlan(on: $0) != nil || store.extras.isRestDay($0) }
         // MK24.2: with the fixed split on, the split already sets the days (Today stopped asking in MK21), so
         // this one is done unless you want to mark sick, travel or rest days.
         let bySplit = !planned && store.fixedSplitOn
-        steps.append(Step(id: "plan", title: "Plan next week",
+        steps.append(Step(id: "plan", title: "Plan the week",
                           detail: planned ? "Planned" : (bySplit ? "Your fixed split sets the days" : "Which days you'll train"),
                           icon: "calendar", done: planned || bySplit))
         if let prep = dayfold?.rows(.weekly, now: now).first(where: { $0.task.id == RoutineTask.mealPrepID }) {
@@ -264,7 +265,7 @@ struct SundayResetView: View {
         }
         switch step.id {
         case "plan":
-            NavigationLink { WeekPlanView(nextWeek: true) } label: { label }
+            NavigationLink { WeekPlanView() } label: { label }
         case "weigh":
             Button { showWeighIn = true } label: { label }.buttonStyle(.plain)
         case "review":

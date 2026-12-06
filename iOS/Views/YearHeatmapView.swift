@@ -19,7 +19,7 @@ struct YearHeatmapView: View {
 
     private var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
-        cal.firstWeekday = 2
+        cal.firstWeekday = 1   // MK25: weeks start on Sunday
         return cal
     }
 
@@ -27,8 +27,8 @@ struct YearHeatmapView: View {
         let cal = calendar
         let today = cal.startOfDay(for: .now)
         let weeks = 53
-        let thisMonday = cal.date(byAdding: .day, value: -((cal.component(.weekday, from: today) + 5) % 7), to: today) ?? today
-        let start = cal.date(byAdding: .day, value: -(weeks - 1) * 7, to: thisMonday) ?? today
+        let thisSunday = cal.sunday(of: today)
+        let start = cal.date(byAdding: .day, value: -(weeks - 1) * 7, to: thisSunday) ?? today
         let byDay = Dictionary(grouping: store.workoutLogs.filter { $0.startedAt >= start }) { cal.startOfDay(for: $0.startedAt) }
         let rest = Set(store.extras.restDays.map { cal.startOfDay(for: $0) })
         let total = byDay.keys.count

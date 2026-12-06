@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Monday–Sunday row on the Today screen. Trained days are a green circle with
+/// Sunday–Saturday row on the Today screen (MK25). Trained days are a green circle with
 /// the session's short code (CH, B, U, L, CA); untrained days are an empty circle.
 struct GymWeekRow: View {
     let logs: [WorkoutLog]
@@ -13,7 +13,7 @@ struct GymWeekRow: View {
 
     private var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
-        cal.firstWeekday = 2
+        cal.firstWeekday = 1   // MK25: weeks start on Sunday
         cal.timeZone = .current
         return cal
     }
@@ -22,9 +22,9 @@ struct GymWeekRow: View {
         let cal = calendar
         let today = cal.startOfDay(for: .now)
         let weekday = cal.component(.weekday, from: today)
-        let offset = (weekday + 5) % 7 // Monday = 0
-        guard let monday = cal.date(byAdding: .day, value: -offset, to: today) else { return [] }
-        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }
+        let offset = weekday - 1 // Sunday = 0
+        guard let sunday = cal.date(byAdding: .day, value: -offset, to: today) else { return [] }
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: sunday) }
     }
 
     private func logs(on day: Date) -> [WorkoutLog] {
@@ -33,7 +33,7 @@ struct GymWeekRow: View {
     }
 
     var body: some View {
-        let letters = ["M", "T", "W", "T", "F", "S", "S"]
+        let letters = ["S", "M", "T", "W", "T", "F", "S"]
         VStack(spacing: 6) {
             HStack(spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.offset) { index, day in

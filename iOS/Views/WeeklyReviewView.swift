@@ -112,7 +112,7 @@ struct WeeklyReviewView: View {
             }
             Section {
                 NavigationLink {
-                    WeekPlanView(nextWeek: Calendar.current.component(.weekday, from: .now) == 1)
+                    WeekPlanView(nextWeek: Calendar.current.component(.weekday, from: .now) == 7)   // MK25: Saturday plans the coming week
                 } label: {
                     Label("Plan your week", systemImage: "calendar.badge.plus")
                 }

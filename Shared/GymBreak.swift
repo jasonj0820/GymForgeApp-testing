@@ -103,7 +103,7 @@ public enum GymBreakRules {
 
     /// The break touching the week of `date` (most recent first).
     public static func breakInWeek(of date: Date, breaks: [GymBreak], calendar: Calendar = .current) -> GymBreak? {
-        guard let week = calendar.dateInterval(of: .weekOfYear, for: date) else { return nil }
+        guard let week = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: date) else { return nil }
         return breaks.last { $0.start < week.end && $0.finish > week.start && $0.finish > $0.start }
     }
 

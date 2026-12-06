@@ -67,7 +67,7 @@ extension PhoneAppStore {
 
     /// Clears every plan in the week containing `date` ("plan each week from scratch").
     func clearWeekPlan(containing date: Date) {
-        guard let week = Calendar.current.dateInterval(of: .weekOfYear, for: date) else { return }
+        guard let week = Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: date) else { return }
         // Days already gone stay as they were (clearing shouldn't change this week's goal after the fact).
         let today = Calendar.current.startOfDay(for: .now)
         extras.dayPlans.removeAll { $0.day >= week.start && $0.day < week.end && $0.day >= today }
@@ -163,6 +163,8 @@ extension PhoneAppStore {
             if day.compensate { routine = FixedSplit.compensated(routine, slot: slot) }
             if day.protectLowerBack { routine = FixedSplit.protectingLowerBack(routine) }
             if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4/24.5: moved for a night out, one set less per muscle
+            // MK25: Saturday and Sunday are the longer sessions, finished with a 10–20 min run.
+            if [1, 7].contains(Calendar.current.component(.weekday, from: .now)) { routine = FixedSplit.withWeekendRun(routine) }
             return routine
         case .microChest:
             guard !doneToday.contains(.chest), let chest = splitRoutine(.chest) else { return nil }
@@ -186,7 +188,7 @@ extension PhoneAppStore {
 
     /// Sessions skipped this week (each takes one off the week's goal, like a sick day).
     var skippedSessionsThisWeek: Int {
-        guard let week = Calendar.current.dateInterval(of: .weekOfYear, for: .now) else { return 0 }
+        guard let week = Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: .now) else { return 0 }
         return extras.sessionMoves.filter { $0.skipped && $0.day >= week.start && $0.day < week.end && !extras.isExcused($0.day) }.count
     }
 
@@ -223,9 +225,9 @@ extension PhoneAppStore {
         }
         // Rotating routines: days this week with nothing planned (or only rest) and nothing trained.
         let source = cal.startOfDay(for: date)
-        let monday = cal.date(byAdding: .day, value: -((cal.component(.weekday, from: source) + 5) % 7), to: source) ?? source
-        let start = max(cal.startOfDay(for: .now), monday)
-        return (0...5).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }.filter { day in
+        let sunday = cal.sunday(of: source)   // MK25: weeks run Sunday to Saturday
+        let start = max(cal.startOfDay(for: .now), sunday)
+        return (0...6).compactMap { cal.date(byAdding: .day, value: $0, to: sunday) }.filter { day in
             guard day >= start, !cal.isDate(day, inSameDayAs: source), movedIn(on: day) == nil, !extras.isExcused(day),
                   !workoutLogs.contains(where: { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: day) }) else { return false }
             if goingOut(on: day) != nil { return false }   // MK24.5: another night out
@@ -344,13 +346,13 @@ extension PhoneAppStore {
     /// and rest on the others if you want. Days already planned, and days gone, are left alone.
     func autoPlan(days: [Date], trainingWeekdays: Set<Int>, restOthers: Bool, calendar: Calendar = .current) {
         let today = calendar.startOfDay(for: .now)
-        // MK20: fixed days — Mon/Fri chest, Tue/Sat back, Wed legs, Sunday rest; Thursday stays open (buffer or makeup legs).
+        // MK25: fixed days — Sun/Fri chest, Mon/Sat back, Tue legs, Thursday rest; Wednesday stays open (buffer or makeup legs).
         if fixedSplitOn, FixedSplit.Slot.allCases.allSatisfy({ splitRoutine($0) != nil }) {
             for day in days.sorted() where calendar.startOfDay(for: day) >= today && dayChoice(on: day) == .unplanned {
                 let weekday = calendar.component(.weekday, from: day)
                 if let slot = FixedSplit.plannedSlot(weekday: weekday), let routine = splitRoutine(slot) {
                     setDay(day, to: .routine(routine.id))
-                } else if weekday == 1, restOthers {
+                } else if weekday == 5, restOthers {
                     setDay(day, to: .rest)
                 }
             }
@@ -387,7 +389,7 @@ extension PhoneAppStore {
     var weekNeedsPlan: Bool {
         let cal = Calendar.current
         let today = cal.startOfDay(for: .now)
-        guard let week = cal.dateInterval(of: .weekOfYear, for: .now) else { return false }
+        guard let week = cal.sundayFirst.dateInterval(of: .weekOfYear, for: .now) else { return false }
         let left = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: today) }.filter { $0 < week.end }
         return left.count >= 2 && left.allSatisfy { dayChoice(on: $0) == .unplanned }
     }
@@ -485,7 +487,7 @@ extension PhoneAppStore {
     func budgetPriority(for state: ActiveWorkoutState) -> (RoutineExercise) -> Double {
         let weak = Set(phaseCoach.weakPoints.map(\.id))
         let priorities = Set(extras.priorityMuscles)
-        let start = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+        let start = Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
         let thisWeek = MuscleVolume.sets(logs: workoutLogs, from: start, to: .now, categoryLookup: categoryLookup)
         let count = Double(max(state.routine.exercises.count, 1))
         var position: [UUID: Int] = [:]
@@ -526,13 +528,12 @@ extension PhoneAppStore {
         let followUps: [SuggestionFollowUp]
     }
 
-    /// The week to review: on Sunday it's this week, on other days last week.
+    /// The week to review: the last full one (MK25: weeks run Sunday to Saturday, so on Sunday it's the one that just ended).
     func reviewWeekStart(offset: Int = 0) -> Date {
         let cal = Calendar.current
         let now = Date()
-        let base = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
-        let isSunday = cal.component(.weekday, from: now) == 1
-        let start = isSunday ? base : (cal.date(byAdding: .weekOfYear, value: -1, to: base) ?? base)
+        let base = cal.sundayFirst.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let start = cal.date(byAdding: .weekOfYear, value: -1, to: base) ?? base
         return cal.date(byAdding: .weekOfYear, value: offset, to: start) ?? start
     }
 
@@ -556,13 +557,12 @@ extension PhoneAppStore {
         )
     }
 
-    /// Sunday from 6pm until Tuesday night: the review card shows on Today.
+    /// Sunday until Tuesday night (MK25: the week ends Saturday): the review card shows on Today.
     var weeklyReviewDue: Bool {
         let cal = Calendar.current
         let now = Date()
         let weekday = cal.component(.weekday, from: now)
-        let hour = cal.component(.hour, from: now)
-        return (weekday == 1 && hour >= 18) || weekday == 2 || weekday == 3
+        return weekday == 1 || weekday == 2 || weekday == 3
     }
 }
 
@@ -619,14 +619,14 @@ extension PhoneAppStore {
         let cal = Calendar.current
         let food = extras.nutrition(on: date)
         let trained = workoutLogs.contains { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: date) }
-            || (fixedSplitOn && cal.component(.weekday, from: date) == 6 && basketballLogged(on: date))   // Friday: chest or basketball
         return LockIn.DayInput(date: cal.startOfDay(for: date), isToday: cal.isDateInToday(date), trained: trained,
                                trainingDay: lockInTrainingDay(date), excused: extras.isExcused(date),
                                nightOut: lockInNightOut(on: date), proteinG: food?.proteinG ?? 0, calories: food?.calories,
                                sleepHours: sleepNightsAll.last { cal.isDate($0.date, inSameDayAs: date) }?.hoursAsleep)
     }
 
-    /// A session was planned that day: a moved one, a planned routine, or the fixed split's Mon/Tue/Wed/Fri/Sat.
+    /// A session was planned that day: a moved one, a planned routine, or the fixed split's day (MK25: Sun, Mon, Tue,
+    /// Fri, Sat; Friday not after chest on Thursday; a make-up day isn't an extra one).
     private func lockInTrainingDay(_ date: Date) -> Bool {
         if movedIn(on: date) != nil { return true }
         switch dayChoice(on: date) {
@@ -634,14 +634,16 @@ extension PhoneAppStore {
         case .routine: return true
         case .unplanned: break
         }
-        return fixedSplitOn && FixedSplit.plannedSlot(weekday: Calendar.current.component(.weekday, from: date)) != nil
+        guard fixedSplitOn, FixedSplit.plannedSlot(weekday: Calendar.current.component(.weekday, from: date)) != nil else { return false }
+        if case .train = FixedSplit.day(date, done: splitDone, court: nil, moves: extras.sessionMoves).kind { return true }
+        return false
     }
 
     /// The week's first night out is the allowed one; any more are misses.
     private func lockInNightOut(on date: Date) -> LockIn.DayInput.NightOut? {
         guard goingOut(on: date) != nil else { return nil }
-        let monday = Self.monday(of: date)
-        let nights = extras.sessionMoves.map(\.day).filter { $0 >= monday && $0 < monday.addingTimeInterval(7 * 86_400 + 3_600) }.sorted()
+        let sunday = Calendar.current.sunday(of: date)
+        let nights = extras.sessionMoves.map(\.day).filter { $0 >= sunday && $0 < sunday.addingTimeInterval(7 * 86_400 + 3_600) }.sorted()
         let index = nights.firstIndex { Calendar.current.isDate($0, inSameDayAs: date) } ?? 0
         return index < LockIn.nightsOutPerWeek ? .pass : .over
     }
@@ -649,58 +651,111 @@ extension PhoneAppStore {
     /// For the night-out planner.
     func lockInNightOutNote(for night: Date) -> String? {
         guard let lock = lockIn, !lock.isOver(), lock.contains(night) else { return nil }
-        let monday = Self.monday(of: night)
+        let sunday = Calendar.current.sunday(of: night)
         let others = extras.sessionMoves.filter {
-            $0.day >= monday && $0.day < monday.addingTimeInterval(7 * 86_400 + 3_600) && !Calendar.current.isDate($0.day, inSameDayAs: night)
+            $0.day >= sunday && $0.day < sunday.addingTimeInterval(7 * 86_400 + 3_600) && !Calendar.current.isDate($0.day, inSameDayAs: night)
         }
         return others.count < LockIn.nightsOutPerWeek ? "Lock-in: this is your one night out this week."
             : "Lock-in: you've already planned this week's night out, so this one is marked as a miss."
     }
 
-    static func monday(of date: Date) -> Date {
+    /// Each lock-in week (Sunday to Saturday, only the days inside the lock-in): sessions and the weekly targets.
+    func lockInWeeks(_ lock: LockIn) -> [LockIn.Week] {
         let cal = Calendar.current
-        let day = cal.startOfDay(for: date)
-        return cal.date(byAdding: .day, value: -((cal.component(.weekday, from: day) + 5) % 7), to: day) ?? day
-    }
-
-    /// Sessions in each lock-in week (Monday to Sunday, only the days inside the lock-in).
-    func lockInWeeks(_ lock: LockIn) -> [(start: Date, sessions: Int, partial: Bool)] {
-        var weeks: [(start: Date, sessions: Int, partial: Bool)] = []
-        var monday = Self.monday(of: lock.start)
-        let last = min(lock.end, Calendar.current.startOfDay(for: .now))
-        while monday <= last {
-            let next = Calendar.current.date(byAdding: .day, value: 7, to: monday) ?? monday.addingTimeInterval(7 * 86_400)
-            let sessions = workoutLogs.filter {
-                $0.countsAsTraining && $0.startedAt >= max(monday, lock.start) && $0.startedAt < min(next, lock.end.addingTimeInterval(86_400))
-            }.count
-            weeks.append((monday, sessions, monday < lock.start || next.addingTimeInterval(-86_400) > lock.end))
-            monday = next
+        var weeks: [LockIn.Week] = []
+        var weekStart = cal.sunday(of: lock.start)
+        let last = min(lock.end, cal.startOfDay(for: .now))
+        while weekStart <= last {
+            let next = cal.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart.addingTimeInterval(7 * 86_400)
+            let from = max(weekStart, lock.start), to = min(next, lock.end.addingTimeInterval(86_400))
+            weeks.append(LockIn.Week(start: weekStart,
+                                     sessions: workoutLogs.filter { $0.countsAsTraining && $0.startedAt >= from && $0.startedAt < to }.count,
+                                     moreTraining: moreTrainingDays(from: from, to: to),
+                                     abs: absDone(from: from, to: to), cardio: cardioDone(from: from, to: to),
+                                     partial: weekStart < lock.start || next.addingTimeInterval(-86_400) > lock.end))
+            weekStart = next
         }
         return weeks
     }
 
-    /// Behind on sessions that day (today, or later this week assuming no training before then): the push line.
+    /// MK25: days with a More training session (the dates the section keeps outside its vault).
+    func moreTrainingDays(from: Date, to: Date) -> Int {
+        let days = (UserDefaults.standard.array(forKey: MTVault.daysKey) as? [Double] ?? []).map { Date(timeIntervalSince1970: $0) }
+        return days.filter { $0 >= Calendar.current.startOfDay(for: from) && $0 < to }.count
+    }
+
+    /// MK25: an abs session: the abs routine, any workout that's mostly abs (3+ sets, at least half its lifting sets),
+    /// or the daily routine's weekly "Abs" step ticked.
+    func absDone(from: Date, to: Date) -> Bool {
+        if dayfold?.snapshot.completions.values.contains(where: {
+            $0.taskID == RoutineTask.absID && $0.done && $0.occurrence >= Calendar.current.startOfDay(for: from) && $0.occurrence < to
+        }) == true { return true }
+        return workoutLogs.contains { log in
+            guard log.startedAt >= from, log.startedAt < to else { return false }
+            if log.routineID == FixedSplit.absSessionID { return true }
+            let lifting = log.exercises.filter { !$0.isCardio }
+            let core = lifting.filter { $0.category == .core }.reduce(0) { $0 + $1.sets.count }
+            return core >= 3 && core * 2 >= lifting.reduce(0) { $0 + $1.sets.count }
+        }
+    }
+
+    func absDone(inWeekOf date: Date) -> Bool {
+        let sunday = Calendar.current.sunday(of: date)
+        return absDone(from: sunday, to: sunday.addingTimeInterval(7 * 86_400 + 3_600))
+    }
+
+    /// MK25: cardio: a run or basketball session, or a cardio exercise in a workout (the weekend run), 10+ min;
+    /// or basketball logged (a game, drills or shots).
+    func cardioDone(from: Date, to: Date) -> Bool {
+        let inRange = workoutLogs.filter { $0.startedAt >= from && $0.startedAt < to }
+        if inRange.contains(where: { log in
+            (log.routineID == CardioIDs.run || log.routineID == CardioIDs.basketball) && log.duration >= 600
+                || log.exercises.contains { $0.isCardio && $0.totalDurationSeconds >= 600 }
+        }) { return true }
+        let cal = Calendar.current
+        var day = cal.startOfDay(for: from)
+        while day < to, day <= .now {
+            if basketballLogged(on: day) { return true }
+            day = cal.date(byAdding: .day, value: 1, to: day) ?? to
+        }
+        return false
+    }
+
+    /// Behind on sessions that day (today, or later this week assuming no training before then), or, on Friday and
+    /// Saturday, still missing More training, abs or cardio (MK25): the push line.
     func lockInPush(on date: Date) -> String? {
         guard let lock = lockIn, !lock.isOver(), lock.contains(date) else { return nil }
         let cal = Calendar.current
         let day = cal.startOfDay(for: date)
-        let weekday = cal.component(.weekday, from: day)
-        guard weekday != 1, !extras.isExcused(day), goingOut(on: day) == nil else { return nil }   // Sundays don't hold sessions
-        let monday = Self.monday(of: day)
+        guard !extras.isExcused(day), goingOut(on: day) == nil else { return nil }
+        let weekStart = cal.sunday(of: day)
+        let saturday = cal.date(byAdding: .day, value: 6, to: weekStart) ?? day
         let training = workoutLogs.filter { $0.countsAsTraining && $0.startedAt <= .now }
-        guard !training.contains(where: { cal.isDate($0.startedAt, inSameDayAs: day) }) else { return nil }
-        let sessions = training.filter { $0.startedAt >= monday && $0.startedAt < day }.count
-        let lastMonday = monday.addingTimeInterval(-7 * 86_400)
-        let lastWeek = training.filter { $0.startedAt >= lastMonday && $0.startedAt < monday }.count
-        let saturday = cal.date(byAdding: .day, value: 5, to: monday) ?? day
-        var daysLeft = 0
-        var cursor = day
-        while cursor <= saturday {
-            if !extras.isExcused(cursor), goingOut(on: cursor) == nil { daysLeft += 1 }
-            cursor = cal.date(byAdding: .day, value: 1, to: cursor) ?? saturday.addingTimeInterval(86_400)
+        var lines: [String] = []
+        if !training.contains(where: { cal.isDate($0.startedAt, inSameDayAs: day) }) {
+            let sessions = training.filter { $0.startedAt >= weekStart && $0.startedAt < day }.count
+            let lastWeek = training.filter { $0.startedAt >= weekStart.addingTimeInterval(-7 * 86_400) && $0.startedAt < weekStart }.count
+            var daysLeft = 0
+            var cursor = day
+            while cursor <= saturday {
+                if !extras.isExcused(cursor), goingOut(on: cursor) == nil { daysLeft += 1 }
+                cursor = cal.date(byAdding: .day, value: 1, to: cursor) ?? saturday.addingTimeInterval(86_400)
+            }
+            if LockIn.behind(sessions: sessions, daysLeft: daysLeft, lastWeek: lastWeek) {
+                lines.append(LockIn.pushLine(sessions: sessions, daysLeft: daysLeft, lastWeek: lastWeek))
+            }
         }
-        guard LockIn.behind(sessions: sessions, daysLeft: daysLeft, lastWeek: lastWeek) else { return nil }
-        return LockIn.pushLine(sessions: sessions, daysLeft: daysLeft, lastWeek: lastWeek)
+        let weekday = cal.component(.weekday, from: day)
+        if weekday >= 6 {
+            let end = min(weekStart.addingTimeInterval(7 * 86_400), Date.now.addingTimeInterval(1))
+            let week = LockIn.Week(start: weekStart, sessions: 0, moreTraining: moreTrainingDays(from: weekStart, to: end),
+                                   abs: absDone(from: weekStart, to: end), cardio: cardioDone(from: weekStart, to: end), partial: false)
+            let missing = LockIn.stillToDo(week, daysLeft: 8 - weekday)
+            if !missing.isEmpty {
+                lines.append("Still to do this week: \(missing.joined(separator: ", ")). " + (weekday == 7 ? "Last day." : "Two days left."))
+            }
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
 }
 

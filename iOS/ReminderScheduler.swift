@@ -38,7 +38,7 @@ enum ReminderScheduler {
             guard let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)),
                   let fire = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day),
                   fire > now,
-                  let week = calendar.dateInterval(of: .weekOfYear, for: day) else { continue }
+                  let week = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: day) else { continue }
             if logs.contains(where: { calendar.isDate($0.startedAt, inSameDayAs: day) }) { continue }
 
             let done = logs.filter { $0.startedAt >= week.start && $0.startedAt < fire }.count

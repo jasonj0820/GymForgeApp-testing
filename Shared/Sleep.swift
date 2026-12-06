@@ -168,7 +168,7 @@ public enum CluckPatterns {
         }
 
         // Weeks under goal in a row.
-        if let week = calendar.dateInterval(of: .weekOfYear, for: now) {
+        if let week = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: now) {
             var short = 0
             for offset in 1...4 {
                 guard let start = calendar.date(byAdding: .weekOfYear, value: -offset, to: week.start),

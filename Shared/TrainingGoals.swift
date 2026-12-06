@@ -38,7 +38,7 @@ public enum TrainingGoalTracker {
     /// This week's progress: lifting always, running when a goal is set, basketball whenever you play or have a goal.
     public static func progress(goals: TrainingGoals?, liftGoal: Int, logs: [WorkoutLog], cardio: [CardioSession],
                                 now: Date = .now, calendar: Calendar = .current) -> [GoalProgress] {
-        guard let week = calendar.dateInterval(of: .weekOfYear, for: now) else { return [] }
+        guard let week = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: now) else { return [] }
         let inWeek: (Date) -> Bool = { $0 >= week.start && $0 < week.end && $0 <= now }
         let lifts = logs.filter { $0.countsAsTraining && inWeek($0.startedAt) }.count
         let runs = cardio.filter { $0.kind == .run && inWeek($0.startedAt) }

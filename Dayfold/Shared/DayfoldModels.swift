@@ -156,6 +156,12 @@ struct DayfoldConfiguration: Codable, Equatable {
 extension RoutineTask {
     static let absID = UUID(uuidString: "D4F01D00-0000-4000-8000-000000000002")!
     static let mealPrepID = UUID(uuidString: "D4F01D00-0000-4000-8000-000000000003")!
+    static let retainerID = UUID(uuidString: "D4F01D00-0000-4000-8000-000000000004")!
+    /// MK25: an hour with the retainer every day: a 1-hour timer, reminded at 8pm.
+    static func retainer(order: Int, now: Date = Date()) -> RoutineTask {
+        RoutineTask(id: retainerID, title: "Retainer · 1 hour", routine: .daily, order: order, createdAt: now,
+                    timerMinutes: 60, reminderMinutes: 20 * 60)
+    }
     /// Every Sunday, carried forward until done; the title comes from GymForge's protein target.
     static func mealPrep(_ title: String) -> RoutineTask {
         RoutineTask(id: mealPrepID, title: title, routine: .weekly, weekdays: [1], order: -2,
@@ -277,7 +283,9 @@ enum ScheduleEngine {
     /// Abs once a week on a rest day: shown on the first rest day of the week, kept (done) once you've
     /// ticked it, and back the next week. `restDay` = no session planned or logged today.
     static func absTask(completions: [String: DayfoldCompletion], restDay: Bool, now: Date, calendar: Calendar = .current) -> RoutineTask? {
-        guard let week = calendar.dateInterval(of: .weekOfYear, for: now) else { return nil }
+        var sundayFirst = calendar
+        sundayFirst.firstWeekday = 1   // MK25: Splitday's weeks run Sunday to Saturday
+        guard let week = sundayFirst.dateInterval(of: .weekOfYear, for: now) else { return nil }
         let doneDay = completions.values.first { $0.taskID == RoutineTask.absID && $0.done && week.contains($0.occurrence) }?.occurrence
         guard let day = doneDay ?? (restDay ? calendar.startOfDay(for: now) : nil) else { return nil }
         return RoutineTask(id: RoutineTask.absID, title: "Abs · 10 min (rest-day core)", routine: .weekly,

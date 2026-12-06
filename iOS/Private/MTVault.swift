@@ -39,7 +39,7 @@ final class MTVault: ObservableObject {
     private init() {}
 
     /// Latest body fat % from the gym side (Apple Health), handed in when the section opens.
-    /// Read-only and one-way: nothing from here ever goes back to the gym side.
+    /// One-way, except MK25's lock-in tick: the dates of days with a session (nothing else) — see `recordDays`.
     static var gymBodyFatPercent: Double?
 
     // MARK: Unlock / lock
@@ -1010,6 +1010,19 @@ final class MTVault: ObservableObject {
             return
         }
         data = try JSONDecoder.gymForge.decode(MTData.self, from: try readEncrypted(Self.dataURL))
+        recordDays()
+    }
+
+    /// MK25: the lock-in ticks "More training" by itself, so the days with a session (start of day only, last 60
+    /// days, nothing else) are kept outside the vault, under this key.
+    static let daysKey = "lockin.moreTrainingDays"
+
+    private func recordDays() {
+        let cal = Calendar.current
+        let since = cal.startOfDay(for: .now).addingTimeInterval(-60 * 86_400)
+        let starts = data.sessions.map(\.start) + (data.staminaSessions ?? []).map(\.start)
+        let days = Set(starts.map { cal.startOfDay(for: $0) }.filter { $0 >= since })
+        UserDefaults.standard.set(days.map(\.timeIntervalSince1970).sorted(), forKey: Self.daysKey)
     }
 
     /// MK20.7: a save that couldn't be written yet. The file and its key are only readable while the iPhone
@@ -1019,6 +1032,7 @@ final class MTVault: ObservableObject {
 
     private func save() {
         guard isUnlocked || workingLocked else { return }
+        recordDays()
         do {
             let bytes = try JSONEncoder.gymForge.encode(data)
             try writeEncrypted(bytes, to: Self.dataURL)

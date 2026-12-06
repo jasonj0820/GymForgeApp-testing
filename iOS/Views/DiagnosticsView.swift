@@ -198,7 +198,7 @@ struct WhatsNewView: View {
     static let seenKey = "whatsnew.seenBuild"
     /// The version these notes were written for. MK24.3: the sheet comes back when the notes change, not on
     /// every new version name (so a small update doesn't show the same notes twice).
-    static let notesVersion = "MK24.7"
+    static let notesVersion = "MK25"
     /// True when these notes haven't been shown yet.
     static var isDue: Bool {
         guard !Demo.isOn else { return false }
@@ -215,12 +215,18 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
-        Note(icon: "lock.fill", title: "Lock in",
-             text: "Today's + menu → Start a lock-in. Pick any end date and your protein, calories and sleep targets; the gym bar is 4+ sessions a week with one planned night out. Today shows the day count and today's four targets."),
-        Note(icon: "xmark.circle", title: "Every day marked",
-             text: "Each day is marked hit or missed for gym, protein, calories and sleep. Misses stay marked and nothing resets. At the end you get a summary: weeks, averages, body weight and every missed day."),
-        Note(icon: "exclamationmark.triangle", title: "Behind? Get to the gym",
-             text: "Falling behind 4 sessions a week, Splitday shows it in red and Sergeant Cluck adds noon and 3pm nudges to get you training. The workouts themselves don't get harder.")
+        Note(icon: "calendar", title: "New split, weeks start Sunday",
+             text: "Sun chest · Mon back · Tue legs · Wed buffer (legs if Tuesday was missed) · Thu rest · Fri chest · Sat back. Want Thursday instead? Train chest Thursday and Friday becomes the rest day. Every week now runs Sunday to Saturday."),
+        Note(icon: "figure.run", title: "Longer weekends",
+             text: "Saturday and Sunday sessions finish with a 10–20 min run, added to the end of the workout."),
+        Note(icon: "figure.core.training", title: "Abs on a rest day",
+             text: "Wednesday's buffer and Thursday suggest the abs session until you've done one that week. It doesn't count toward your gym sessions."),
+        Note(icon: "lock.fill", title: "Lock-in: weekly targets",
+             text: "On top of the daily ones, each week needs its sessions, an abs session and a cardio session (basketball counts). Missing something on Friday or Saturday? Sergeant Cluck nudges you."),
+        Note(icon: "mouth", title: "Retainer",
+             text: "A new daily routine step: Retainer · 1 hour, with its own timer and a reminder at 8pm."),
+        Note(icon: "bed.double.fill", title: "Just \"I'm going to bed\"",
+             text: "Going to sleep and I'm awake are gone: sleep comes from Apple Health.")
     ]
 
     var body: some View {

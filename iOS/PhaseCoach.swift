@@ -375,7 +375,7 @@ struct PhaseCoach {
 
     /// Lifts whose best e1RM this week beat the previous 4 weeks, and lean mass trend.
     var weeklyWins: Wins {
-        guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return Wins(liftsUp: [], leanUp: nil) }
+        guard let week = cal.sundayFirst.dateInterval(of: .weekOfYear, for: now) else { return Wins(liftsUp: [], leanUp: nil) }
         let before = week.start.addingTimeInterval(-28 * 86_400)
         var thisWeek: [String: (name: String, value: Double)] = [:]
         var previous: [String: Double] = [:]

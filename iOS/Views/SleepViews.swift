@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// MK11: last night vs your schedule, consistency, and "Going to sleep / I'm awake".
+/// MK11: last night vs your schedule, consistency, and "I'm going to bed" (MK25: sleep itself comes from Apple Health;
+/// "Going to sleep" is gone, "I'm awake" only finishes a night started before the update).
 /// MK21: on Body → Sleep & recovery; on Today only around bedtime or while you're asleep.
 struct SleepCard: View {
     @EnvironmentObject private var store: PhoneAppStore
@@ -58,15 +59,6 @@ struct SleepCard: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.yellow)
-            } else {
-                Button {
-                    store.healthKit.startManualSleep()
-                    sleepingSince = SleepHealth.manualStart
-                } label: {
-                    Label("Going to sleep", systemImage: "moon.zzz.fill")
-                }
-                .buttonStyle(.bordered)
-                .tint(.indigo)
             }
         }
         .card()
@@ -128,8 +120,8 @@ struct SleepScheduleView: View {
     @State private var schedule = SleepSchedule.standard
     @AppStorage(PhoneAppStore.focusShortcutKey) private var focusShortcut = ""
 
-    /// Monday first, like the week row.
-    private let order = [2, 3, 4, 5, 6, 7, 1]
+    /// Sunday first, like the week row (MK25).
+    private let order = [1, 2, 3, 4, 5, 6, 7]
 
     var body: some View {
         Form {

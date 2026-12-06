@@ -90,7 +90,7 @@ public enum ConsistencyCalculator {
     ) -> ConsistencyStats {
         let goal = max(weeklyGoal, 1)
         let logs = logs.filter(\.countsAsTraining)   // MK10.2: cardio is an extra, not a session
-        let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let weekStart = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: now)?.start ?? now
 
         func count(weeksAgo offset: Int) -> Int {
             guard let start = calendar.date(byAdding: .weekOfYear, value: -offset, to: weekStart),
@@ -100,7 +100,7 @@ public enum ConsistencyCalculator {
 
         var weeksTracked = 0
         if let first = logs.map(\.startedAt).min(),
-           let firstWeek = calendar.dateInterval(of: .weekOfYear, for: first)?.start {
+           let firstWeek = calendar.sundayFirst.dateInterval(of: .weekOfYear, for: first)?.start {
             weeksTracked = max(0, calendar.dateComponents([.weekOfYear], from: firstWeek, to: weekStart).weekOfYear ?? 0)
         }
 

@@ -3,6 +3,22 @@ import Foundation
 // Sergeant Cluck — the weekly-quota enforcer: a chicken in a drill-sergeant hat (🪖 in notifications).
 // Compiled into the iPhone app AND the widget extension, so it only uses Foundation types.
 
+/// MK25: Splitday's weeks run Sunday to Saturday, whatever the region's first weekday. Defined here because this is
+/// the one file every target (app, Watch, widgets) compiles.
+extension Calendar {
+    var sundayFirst: Calendar {
+        var calendar = self
+        calendar.firstWeekday = 1
+        return calendar
+    }
+
+    /// The Sunday that starts `date`'s week.
+    func sunday(of date: Date) -> Date {
+        let day = startOfDay(for: date)
+        return self.date(byAdding: .day, value: 1 - component(.weekday, from: day), to: day) ?? day
+    }
+}
+
 /// What the app shares with the widget (via the App Group).
 struct CluckSnapshot: Codable, Equatable {
     var goal: Int
@@ -132,7 +148,7 @@ enum CluckEngine {
 
     static func evaluate(_ snapshot: CluckSnapshot, at date: Date = .now) -> CluckState {
         let cal = calendar
-        let week = cal.dateInterval(of: .weekOfYear, for: date) ?? DateInterval(start: date, duration: 7 * 86_400)
+        let week = cal.sundayFirst.dateInterval(of: .weekOfYear, for: date) ?? DateInterval(start: date, duration: 7 * 86_400)
         let excused = (snapshot.excusedDays ?? []).filter { $0 >= week.start && $0 < week.end }
         let excusedToday = excused.contains { cal.isDate($0, inSameDayAs: date) }
         let travelToday = (snapshot.travelDays ?? []).contains { cal.isDate($0, inSameDayAs: date) }
