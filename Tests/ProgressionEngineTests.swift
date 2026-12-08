@@ -975,6 +975,25 @@ struct GymForgeChecks {
         let saturday = split(14, [(at(8), .chest), (at(10), .legs)])
         check(saturday.kind == .train(.back) && saturday.compensate, "Monday missed → Saturday back with an extra set")
         check(split(15, [(at(8), .chest), (at(9), .back), (at(10), .legs)]).kind == .train(.chest), "a new week starts clean on Sunday")
+        // MK25.2: basketball planned later today or tomorrow → no legs, an easier session.
+        func hoops(_ day: Int, _ done: [(Date, FixedSplit.Slot)], _ basketball: [Int]) -> FixedSplit.Day {
+            FixedSplit.day(at(day, 12, 0), done: done, court: nil, basketball: basketball.map(dayStart), calendar: brisbane)
+        }
+        check(hoops(10, [(at(8), .chest), (at(9), .back)], [11]).kind == .rest, "basketball Wednesday → no legs on Tuesday")
+        check(hoops(11, [(at(8), .chest), (at(9), .back)], [12]).kind == .rest, "…nor Wednesday's make-up the day before Thursday's basketball")
+        let preHoops = hoops(9, [(at(8), .chest)], [10])
+        check(preHoops.kind == .train(.back) && preHoops.beforeBasketball && preHoops.notes.contains { $0.contains("tomorrow") },
+              "basketball Tuesday → Monday's back is the easier session")
+        let sameDay = hoops(13, [], [13])
+        check(sameDay.beforeBasketball && !sameDay.compensate && sameDay.notes.contains { $0.contains("later today") },
+              "gym before basketball the same day: easier, and no extra compensation set")
+        check(!hoops(9, [(at(8), .chest)], [12]).beforeBasketball, "basketball later in the week doesn't change Monday")
+        check(hoops(10, [(at(8), .chest), (at(9), .back), (at(10, 7, 0), .legs)], [11]).kind == .train(.legs),
+              "legs already done this morning stay done")
+        let easyChest = FixedSplit.easierBeforeBasketball(SeedData.chestRoutine)
+        check(easyChest.exercises.map(\.exercise.name) == ["Incline Machine Press", "Chest Press", "Cable Fly"]
+              && easyChest.exercises.map(\.exercise.defaultSets) == [3, 3, 2],
+              "before basketball: no lateral raises or pushdowns, one set less for chest")
 
         // MK24 (20): day boundaries. A late session counts on the day it was done, in your time zone.
         check(split(11, [(at(10, 23, 30), .legs)]).kind == .rest, "legs at 11:30 pm Tuesday still count for Tuesday")

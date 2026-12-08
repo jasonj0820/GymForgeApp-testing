@@ -131,7 +131,13 @@ extension PhoneAppStore {
         }
     }
 
-    var splitToday: FixedSplit.Day { FixedSplit.day(.now, done: splitDone, court: courtToday, moves: extras.sessionMoves) }
+    var splitToday: FixedSplit.Day { FixedSplit.day(.now, done: splitDone, court: courtToday, moves: extras.sessionMoves, basketball: basketballDays) }
+
+    /// MK25.2: days with basketball planned (Plan week), from a week back to a week ahead.
+    var basketballDays: [Date] {
+        let today = Calendar.current.startOfDay(for: .now)
+        return (-7...8).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }.filter { dayChoice(on: $0) == .basketball }
+    }
 
     /// MK23: the next training day on the split after today, as a routine (Friday counts as chest).
     var splitNextRoutine: WorkoutRoutine? {
@@ -140,7 +146,7 @@ extension PhoneAppStore {
         let done = splitDone
         for offset in 1...7 {
             guard let date = calendar.date(byAdding: .day, value: offset, to: .now) else { continue }
-            switch FixedSplit.day(date, done: done, court: nil, moves: extras.sessionMoves, now: .now, calendar: calendar).kind {
+            switch FixedSplit.day(date, done: done, court: nil, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: calendar).kind {
             case .train(let slot):
                 if let routine = splitRoutine(slot) { return routine }
             case .askCourt, .microChest:
@@ -163,6 +169,7 @@ extension PhoneAppStore {
             if day.compensate { routine = FixedSplit.compensated(routine, slot: slot) }
             if day.protectLowerBack { routine = FixedSplit.protectingLowerBack(routine) }
             if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4/24.5: moved for a night out, one set less per muscle
+            if day.beforeBasketball { routine = FixedSplit.easierBeforeBasketball(routine) }   // MK25.2
             // MK25: Saturday and Sunday are the longer sessions, finished with a 10–20 min run.
             if [1, 7].contains(Calendar.current.component(.weekday, from: .now)) { routine = FixedSplit.withWeekendRun(routine) }
             return routine
@@ -198,7 +205,7 @@ extension PhoneAppStore {
         guard !extras.isExcused(date) else { return nil }
         if fixedSplitOn {
             let court = cal.isDateInToday(date) ? courtToday : nil
-            switch FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, calendar: cal).kind {
+            switch FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: cal).kind {
             case .train(let slot): return (slot, splitRoutine(slot)?.id)
             case .askCourt, .microChest: return (.chest, splitRoutine(.chest)?.id)
             case .basketball, .rest: return nil
@@ -321,7 +328,7 @@ extension PhoneAppStore {
         }
         if fixedSplitOn {
             let court = cal.isDateInToday(date) ? courtToday : nil
-            return FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, calendar: cal).title + " · nothing to move"
+            return FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: cal).title + " · nothing to move"
         }
         return dayChoice(on: date) == .rest ? "Rest day · nothing to move" : "Nothing planned"
     }
@@ -635,7 +642,7 @@ extension PhoneAppStore {
         case .unplanned: break
         }
         guard fixedSplitOn, FixedSplit.plannedSlot(weekday: Calendar.current.component(.weekday, from: date)) != nil else { return false }
-        if case .train = FixedSplit.day(date, done: splitDone, court: nil, moves: extras.sessionMoves).kind { return true }
+        if case .train = FixedSplit.day(date, done: splitDone, court: nil, moves: extras.sessionMoves, basketball: basketballDays).kind { return true }
         return false
     }
 

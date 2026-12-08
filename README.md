@@ -1,4 +1,9 @@
-# Splitday MK25.1 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK25.2 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK25.2 — gym before basketball
+- With **basketball planned** (Plan week → Basketball) **tomorrow or later the same day**, the fixed split's session that day is the **easier** one: no arm or shoulder isolation work (biceps, triceps and delt exercises, by each exercise's main muscle), one set less for every muscle left, no extra compensation set, and the workout is tagged **Easier on purpose** so it doesn't count against progression. The day's card says so.
+- **No leg day before basketball**: Tuesday's legs (or Wednesday's make-up) become a rest day when basketball is that day or the next ("No legs before basketball"). Wednesday's buffer still picks legs up if it's clear of basketball. Legs already done that day stay done.
+- Checks: no legs before basketball, the easier session (same day and day before), basketball later in the week changes nothing.
 
 ## MK25.1 — monthly recap
 - **Recap** at the top of the monthly report: **goal** (goal weight: kilos to go and how much closer this month, or reached), **body weight** (start → end), **body fat** (start → end %, plus fat and lean mass change from weight × body fat %), **lifts** (how many went up, and the biggest), **consistency** (sessions vs planned, days trained, vs last month).

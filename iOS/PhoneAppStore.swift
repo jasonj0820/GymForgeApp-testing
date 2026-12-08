@@ -916,6 +916,11 @@ final class PhoneAppStore: ObservableObject {
         if dayAfterBigNight, !(state.sessionTags ?? []).contains(.unusualFatigue) {
             state.sessionTags = (state.sessionTags ?? []) + [.unusualFatigue]   // MK24 (110)
         }
+        // MK25.2: the easier session before basketball doesn't count against your progression.
+        if fixedSplitOn, splitToday.beforeBasketball, FixedSplit.slot(of: routine) != nil,
+           !(state.sessionTags ?? []).contains(.intentionallyEasier) {
+            state.sessionTags = (state.sessionTags ?? []) + [.intentionallyEasier]
+        }
         activeWorkout = state
         showWorkout = true
         WorkoutStartAction.runSoon()   // MK24: your playlist / Shortcut

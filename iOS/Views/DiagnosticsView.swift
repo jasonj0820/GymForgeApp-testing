@@ -198,7 +198,7 @@ struct WhatsNewView: View {
     static let seenKey = "whatsnew.seenBuild"
     /// The version these notes were written for. MK24.3: the sheet comes back when the notes change, not on
     /// every new version name (so a small update doesn't show the same notes twice).
-    static let notesVersion = "MK25.1"
+    static let notesVersion = "MK25.2"
     /// True when these notes haven't been shown yet.
     static var isDue: Bool {
         guard !Demo.isOn else { return false }
@@ -215,10 +215,10 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
+        Note(icon: "basketball", title: "Gym before basketball",
+             text: "Plan basketball in Plan week. The gym session the day before (or earlier that day) gets easier: no arm or shoulder isolation work, one set less for every muscle, and it's marked Easier on purpose so it doesn't count against your progress. And no leg day: legs wait until after the court."),
         Note(icon: "calendar.badge.checkmark", title: "Monthly recap",
-             text: "On the 1st to the 3rd, Today shows last month's recap: your weight goal, body weight, body fat (with fat and lean mass), lifts whose weight went up, and consistency. It's also at the top of the monthly report (Coach)."),
-        Note(icon: "calendar", title: "New split, weeks start Sunday",
-             text: "Sun chest · Mon back · Tue legs · Wed buffer · Thu rest · Fri chest · Sat back. Train chest Thursday and Friday becomes the rest day. Weekend sessions finish with a 10–20 min run.")
+             text: "On the 1st to the 3rd, Today shows last month's recap: goal, body weight, body fat, lifts that went up and consistency.")
     ]
 
     var body: some View {

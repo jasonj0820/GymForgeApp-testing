@@ -869,6 +869,8 @@ public enum FixedSplit {
         public var protectLowerBack = false
         /// MK24.4: a session moved onto a rest day ("Going out?"): one set fewer on every exercise.
         public var lighter = false
+        /// MK25.2: basketball is planned later today or tomorrow: an easier session, light on arms and shoulders.
+        public var beforeBasketball = false
     }
 
     /// Fixed routine ID for Friday's micro chest session, so it counts as chest in the week.
@@ -900,8 +902,29 @@ public enum FixedSplit {
     /// MK24.4: `moves` are "Going out?" changes: a session skipped or moved to another day.
     /// MK24.5: `now` when looking at a day ahead: a Thursday before Wednesday is over stays a buffer day
     /// (Wednesday's legs are still to come), instead of reading as "Wednesday missed".
+    /// MK25.2: `basketball` is the days basketball is planned (Plan week). With basketball later that day or the
+    /// next day, no legs (that day becomes rest; Wednesday's buffer can still pick them up) and any other session
+    /// is the easier one (`easierBeforeBasketball`), without the extra compensation set.
     public static func day(_ date: Date, done: [(date: Date, slot: Slot)], court: Court?, moves: [SessionMove] = [],
-                           now: Date? = nil, calendar: Calendar = .current) -> Day {
+                           now: Date? = nil, basketball: [Date] = [], calendar: Calendar = .current) -> Day {
+        var day = plannedDay(date, done: done, court: court, moves: moves, now: now, calendar: calendar)
+        let today = calendar.startOfDay(for: date)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        guard case .train(let slot) = day.kind,
+              let hoops = basketball.first(where: { calendar.isDate($0, inSameDayAs: today) || calendar.isDate($0, inSameDayAs: tomorrow) })
+        else { return day }
+        let when = calendar.isDate(hoops, inSameDayAs: today) ? "later today" : "tomorrow"
+        if slot == .legs, !done.contains(where: { $0.slot == .legs && calendar.isDate($0.date, inSameDayAs: today) }) {
+            return Day(kind: .rest, title: "No legs before basketball",
+                       notes: ["Basketball \(when), so no leg day today: legs stay fresh for the court."])
+        }
+        day.beforeBasketball = true
+        day.compensate = false
+        return day.with("Basketball \(when): an easier session, no arm or shoulder isolation work and one set less for every muscle.")
+    }
+
+    static func plannedDay(_ date: Date, done: [(date: Date, slot: Slot)], court: Court?, moves: [SessionMove],
+                           now: Date?, calendar: Calendar) -> Day {
         let today = calendar.startOfDay(for: date)
         let weekday = calendar.component(.weekday, from: date)
         func name(_ day: Date) -> String { calendar.weekdaySymbols[calendar.component(.weekday, from: day) - 1] }
@@ -1116,6 +1139,15 @@ public enum FixedSplit {
             core(2, "Cable Crunch", sets: 3, 10, 20, increment: 2.5),
             core(3, "Plank (seconds)", sets: 3, 30, 60, increment: 0)
         ])
+    }
+
+    /// MK25.2: the session before basketball: no arm or shoulder isolation work (biceps, triceps, delts), then one set
+    /// less for every muscle left. An all-arms routine just gets the lighter version.
+    public static func easierBeforeBasketball(_ routine: WorkoutRoutine) -> WorkoutRoutine {
+        let armsAndShoulders: Set<Muscle> = [.biceps, .triceps, .frontDelts, .sideDelts, .rearDelts]
+        var copy = routine
+        copy.exercises.removeAll { item in mainMuscle(of: item.exercise).map(armsAndShoulders.contains) ?? false }
+        return lighter(copy.exercises.contains { !$0.exercise.isCardio } ? copy : routine)
     }
 
     /// MK25: Saturday and Sunday: a longer session, finished with a 10–20 min run (unless it already has cardio).
