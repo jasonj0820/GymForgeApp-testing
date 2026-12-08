@@ -58,3 +58,47 @@ extension PhoneAppStore {
             .lazy.compactMap { $0.exercises.first { $0.matches(exercise) } }.first?.variation
     }
 }
+
+// MARK: - MK25.3 equivalent weights (home gym)
+
+extension PhoneAppStore {
+    /// The saved home-machine equivalent for an exercise.
+    func equivalent(for exercise: ExerciseDefinition) -> WeightEquivalent? {
+        extras.equivalents[exercise.historyKey]
+    }
+
+    /// Today's ratios: every saved equivalent while training at home, none at the gym.
+    var homeRatios: [String: Double] {
+        guard extras.trainingAtHome else { return [:] }
+        return extras.equivalents.compactMapValues { $0.ratio > 0 ? $0.ratio : nil }
+    }
+
+    func setTrainingAtHome(_ on: Bool) {
+        extras.trainingAtHome = on
+        saveExtras()
+        applyHomeRatios()
+    }
+
+    /// Saving one means you're on that machine now, so training at home turns on.
+    func saveEquivalent(usualKg: Double, hereKg: Double, for exercise: ExerciseDefinition) {
+        guard usualKg > 0, hereKg > 0 else { return }
+        extras.equivalents[exercise.historyKey] = WeightEquivalent(usualKg: usualKg, hereKg: hereKg)
+        extras.trainingAtHome = true
+        saveExtras()
+        applyHomeRatios()
+    }
+
+    func removeEquivalent(for exercise: ExerciseDefinition) {
+        extras.equivalents[exercise.historyKey] = nil
+        saveExtras()
+        applyHomeRatios()
+    }
+
+    /// Pushes the ratios into the running workout (and the watch).
+    private func applyHomeRatios() {
+        guard var state = activeWorkout else { return }
+        state.setEquivalents(homeRatios)
+        activeWorkout = state
+        watchBridge.sendActiveState(state, reliable: true)
+    }
+}

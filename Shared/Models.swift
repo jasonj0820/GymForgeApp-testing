@@ -186,6 +186,9 @@ public struct WorkoutSetLog: Identifiable, Codable, Hashable {
     public var distanceKm: Double?
     /// Effort: reps left in the tank (0 = failure, 4 = "4+"; sets with 4+ left count as half a hard set).
     public var rir: Int?
+    /// MK25.3: the weight on the machine when an equivalent weight was in use (home gym…);
+    /// `weightKg` is then on your usual scale, so progress stays continuous.
+    public var actualWeightKg: Double?
 
     public init(
         id: UUID = UUID(),
@@ -200,7 +203,8 @@ public struct WorkoutSetLog: Identifiable, Codable, Hashable {
         heartRateRecovery: Double? = nil,
         durationSeconds: Double? = nil,
         distanceKm: Double? = nil,
-        rir: Int? = nil
+        rir: Int? = nil,
+        actualWeightKg: Double? = nil
     ) {
         self.id = id
         self.setNumber = setNumber
@@ -215,7 +219,11 @@ public struct WorkoutSetLog: Identifiable, Codable, Hashable {
         self.durationSeconds = durationSeconds
         self.distanceKm = distanceKm
         self.rir = rir
+        self.actualWeightKg = actualWeightKg
     }
+
+    /// What was on the bar/machine (the equivalent machine's number when one was used).
+    public var shownWeightKg: Double { actualWeightKg ?? weightKg }
 
     public var volumeKg: Double { weightKg * Double(reps) }
     public var isCardio: Bool { (durationSeconds ?? 0) > 0 && reps == 0 }
@@ -234,6 +242,9 @@ public struct WorkoutSetLog: Identifiable, Codable, Hashable {
             return text
         }
         let effort = rir.map { $0 >= 3 ? " · 3+ left" : " · \($0) left" } ?? ""
+        if let here = actualWeightKg {
+            return "\(GFFormat.kg(here)) kg × \(reps) (≈ \(GFFormat.kg(weightKg)) usual)" + effort
+        }
         return "\(GFFormat.kg(weightKg)) kg × \(reps)" + effort
     }
 }
@@ -831,6 +842,9 @@ public struct ActiveWorkoutState: Codable, Hashable {
     /// MK24.6: exercises done a different way today (grip…) but aimed at the usual way's weight ("Same weight").
     /// A different grip otherwise keeps its own weight.
     public var sameWeight: [UUID]?
+    /// MK25.3: exercise history key → equivalent-weight ratio for today (this machine ÷ usual, e.g. 32/39 at home).
+    /// Targets show in this machine's kg; sets are saved on the usual scale (and the machine's number kept).
+    public var equivalents: [String: Double]?
 
     public init(
         workoutID: UUID = UUID(),
@@ -952,6 +966,32 @@ public extension ActiveWorkoutState {
         sameWeight = rest.isEmpty ? nil : rest
     }
 
+    /// MK25.3: today's equivalent-weight ratio for a weighted exercise (nil = usual weights).
+    func equivalentRatio(for exercise: ExerciseDefinition) -> Double? {
+        guard !exercise.isCardio, !exercise.isBodyweight, !exercise.isAssisted,
+              let ratio = equivalents?[exercise.historyKey], ratio > 0 else { return nil }
+        return ratio
+    }
+
+    /// Usual-scale kg → this machine's kg, rounded to the exercise's step.
+    static func hereKg(_ usual: Double, ratio: Double, step: Double) -> Double {
+        guard usual > 0 else { return usual }
+        let step = step > 0 ? step : 0.5
+        return max(step, (usual * ratio / step).rounded() * step)
+    }
+
+    /// This machine's kg → usual-scale kg (0.1 kg precision, so charts stay continuous).
+    static func usualKg(_ here: Double, ratio: Double) -> Double {
+        guard here > 0, ratio > 0 else { return here }
+        return (here / ratio * 10).rounded() / 10
+    }
+
+    /// Sets today's equivalents (history key → ratio); empty = usual weights.
+    mutating func setEquivalents(_ ratios: [String: Double]) {
+        equivalents = ratios.isEmpty ? nil : ratios
+        revision += 1
+    }
+
     /// MK11.1: turns a session-context tag on or off.
     mutating func toggleTag(_ tag: SessionTag) {
         var tags = sessionTags ?? []
@@ -1016,17 +1056,20 @@ public extension ActiveWorkoutState {
         guard let item = currentItem else { return .allDone }
         let exercise = item.exercise
         var list = sets(for: item)
+        // MK25.3: typed in this machine's kg; saved on the usual scale.
+        let ratio = weightKg > 0 ? equivalentRatio(for: exercise) : nil
         var newSet = WorkoutSetLog(
             setNumber: list.count + 1,
-            weightKg: weightKg,
+            weightKg: ratio.map { Self.usualKg(weightKg, ratio: $0) } ?? weightKg,
             reps: reps,
             completedAt: now,
-            targetWeightKg: targetWeightKg,
+            targetWeightKg: ratio.flatMap { r in targetWeightKg.map { Self.usualKg($0, ratio: r) } } ?? targetWeightKg,
             targetReps: targetReps,
             heartRateAtEnd: (heartRate ?? 0) > 0 ? heartRate : nil,
             durationSeconds: durationSeconds,
             distanceKm: distanceKm,
-            rir: rir
+            rir: rir,
+            actualWeightKg: ratio == nil ? nil : weightKg
         )
 
         if let hit = prHit(for: exercise, set: newSet, earlier: list, history: history) {
@@ -1123,7 +1166,15 @@ public extension ActiveWorkoutState {
         guard let key = completedSets.first(where: { $0.value.contains { $0.id == id } })?.key,
               var list = completedSets[key],
               let index = list.firstIndex(where: { $0.id == id }) else { return }
-        list[index].weightKg = weightKg
+        // MK25.3: a set logged on an equivalent machine is edited in that machine's kg.
+        if let here = list[index].actualWeightKg, here > 0, list[index].weightKg > 0, weightKg > 0 {
+            let ratio = here / list[index].weightKg
+            list[index].weightKg = Self.usualKg(weightKg, ratio: ratio)
+            list[index].actualWeightKg = weightKg
+        } else {
+            list[index].weightKg = weightKg
+            list[index].actualWeightKg = nil
+        }
         list[index].reps = reps
         list[index].durationSeconds = durationSeconds
         list[index].distanceKm = distanceKm
@@ -1353,11 +1404,11 @@ public extension ActiveWorkoutState {
     func prefill(for item: RoutineExercise, logs: [WorkoutLog]) -> (weightKg: Double, reps: Int) {
         let today = sets(for: item)
         guard let target = setPlan(for: item, logs: logs).target(at: today.count) else {
-            return (today.last?.weightKg ?? 0, item.exercise.repMin)
+            return (today.last?.shownWeightKg ?? 0, item.exercise.repMin)
         }
         var weight = target.weightKg
         // First time (no planned weight yet): carry the weight you picked on your first set.
-        if weight <= 0, let last = today.last, last.weightKg > 0 { weight = last.weightKg }
+        if weight <= 0, let last = today.last, last.weightKg > 0 { weight = last.shownWeightKg }
         return (weight, target.reps)
     }
 

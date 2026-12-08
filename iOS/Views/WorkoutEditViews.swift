@@ -108,7 +108,7 @@ struct EditSetView: View {
     private func load() {
         guard !loaded, let set else { return }
         loaded = true
-        weightText = GFFormat.kg(set.weightKg)
+        weightText = GFFormat.kg(set.shownWeightKg)   // MK25.3: the machine's kg when an equivalent was used
         repsText = "\(set.reps)"
         minutesText = set.durationSeconds.map { GFFormat.km($0 / 60) } ?? ""
         originalMinutesText = minutesText

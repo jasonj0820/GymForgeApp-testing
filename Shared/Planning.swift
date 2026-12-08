@@ -351,6 +351,15 @@ public extension ActiveWorkoutState {
         for index in done.indices {
             plan = plan.adjusted(afterSet: index, done: done, exercise: exercise)
         }
+        // MK25.3: planned on your usual scale, shown in this machine's kg.
+        if let ratio = equivalentRatio(for: exercise) {
+            let step = exercise.weightIncrementKg
+            for index in plan.targets.indices {
+                plan.targets[index].weightKg = Self.hereKg(plan.targets[index].weightKg, ratio: ratio, step: step)
+            }
+            plan.suggestedWeightKg = plan.suggestedWeightKg.map { Self.hereKg($0, ratio: ratio, step: step) }
+            plan.reason = "Equivalent machine: weights shown in this machine's kg. " + plan.reason
+        }
         return plan
     }
 }

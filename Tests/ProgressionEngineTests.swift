@@ -792,6 +792,35 @@ struct GymForgeChecks {
                                     weeklyGoal: 3).trimmedForWatch()
         check(gripWatchCopy.workoutLogs.contains { $0.id == oldWide.id }, "the Watch keeps each grip's last session too")
 
+        // MK25.3: equivalent weight on a home machine: targets in this machine's kg, sets saved on the usual scale.
+        let homeRatio = WeightEquivalent(usualKg: 39, hereKg: 32).ratio
+        check(homeRatio == 32.0 / 39 && WeightEquivalent(usualKg: 0, hereKg: 32).ratio == 0, "39 kg usually = 32 kg here")
+        check(ActiveWorkoutState.hereKg(39, ratio: homeRatio, step: 2.5) == 32.5 && ActiveWorkoutState.usualKg(32, ratio: homeRatio) == 39,
+              "39 usual shows as 32.5 here (2.5 kg steps); 32 here is saved as 39")
+        var home = ActiveWorkoutState(routine: benchRoutine)
+        home.setEquivalents([benchDef.historyKey: homeRatio])
+        let homePlan = home.setPlan(for: benchItem, logs: [usualTop, wideDay])
+        check(homePlan.targets.first?.weightKg == 85 && homePlan.reason.hasPrefix("Equivalent machine"),
+              "usual 102.5 → 85 on the home machine — got \(homePlan.targets.first?.weightKg ?? 0)")
+        check(home.prefill(for: benchItem, logs: [usualTop, wideDay]).weightKg == 85, "…and 85 is pre-filled")
+        _ = home.completeSet(weightKg: 85, reps: 8, targetWeightKg: 85, targetReps: 8)
+        let homeSet = home.sets(for: benchItem).first
+        check(homeSet?.weightKg == 103.6 && homeSet?.actualWeightKg == 85 && homeSet?.targetWeightKg == 103.6,
+              "85 here is saved as 103.6 usual, with the machine's 85 kept")
+        check(homeSet?.summaryText.hasPrefix("85 kg × 8 (≈ 103.6 usual)") == true, "the logged set reads in the machine's kg")
+        let nextHome = home.setPlan(for: benchItem, logs: [usualTop, wideDay]).target(at: 1)?.weightKg ?? 0
+        check(nextHome >= 82.5 && nextHome <= 87.5, "the next set is still aimed in the machine's kg — got \(nextHome)")
+        if let id = homeSet?.id { home.editSet(id: id, weightKg: 87.5, reps: 8, rir: nil, history: []) }
+        let editedHome = home.sets(for: benchItem).first
+        check(editedHome?.actualWeightKg == 87.5 && editedHome?.weightKg == 106.6, "editing a home set uses the machine's kg")
+        check(home.makeLog().exercises.first?.bestWeightKg == 106.6, "the saved workout tracks the usual scale, so charts carry on")
+        home.setEquivalents([:])
+        check(home.equivalents == nil && home.equivalentRatio(for: benchDef) == nil, "back at the gym: usual weights")
+        let assistedDef = def("Assisted Pull-up", .back, sets: 3)
+        var assistedHome = ActiveWorkoutState(routine: benchRoutine)
+        assistedHome.setEquivalents([assistedDef.historyKey: homeRatio])
+        check(assistedDef.isAssisted && assistedHome.equivalentRatio(for: assistedDef) == nil, "assisted lifts never use an equivalent")
+
         // MK24.7: lock-in period — marked day by day, never reset; behind on sessions → push to get to the gym.
         let lockIn = LockIn(start: now10, end: now10.addingTimeInterval(27 * day10), proteinG: 160, calories: 2800, sleepHours: 8.5)
         let perfectDay = lockIn.mark(.init(date: now10, isToday: false, trained: true, trainingDay: true,

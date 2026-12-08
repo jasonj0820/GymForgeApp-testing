@@ -921,6 +921,7 @@ final class PhoneAppStore: ObservableObject {
            !(state.sessionTags ?? []).contains(.intentionallyEasier) {
             state.sessionTags = (state.sessionTags ?? []) + [.intentionallyEasier]
         }
+        state.setEquivalents(homeRatios)   // MK25.3: home machines' equivalent weights
         activeWorkout = state
         showWorkout = true
         WorkoutStartAction.runSoon()   // MK24: your playlist / Shortcut

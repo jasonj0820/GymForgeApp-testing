@@ -198,7 +198,7 @@ struct WhatsNewView: View {
     static let seenKey = "whatsnew.seenBuild"
     /// The version these notes were written for. MK24.3: the sheet comes back when the notes change, not on
     /// every new version name (so a small update doesn't show the same notes twice).
-    static let notesVersion = "MK25.2"
+    static let notesVersion = "MK25.3"
     /// True when these notes haven't been shown yet.
     static var isDue: Bool {
         guard !Demo.isOn else { return false }
@@ -215,6 +215,8 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
+        Note(icon: "arrow.left.arrow.right", title: "Equivalent weight (home gym)",
+             text: "Under the weight box: \"Different machine? Set an equivalent weight\". Say 39 kg usually = 32 kg on this machine for the same reps. While training at home, targets show in that machine's kg and your sets are saved on your usual scale, so charts and progression carry on. Tap At gym / At home to switch."),
         Note(icon: "basketball", title: "Gym before basketball",
              text: "Plan basketball in Plan week. The gym session the day before (or earlier that day) gets easier: no arm or shoulder isolation work, one set less for every muscle, and it's marked Easier on purpose so it doesn't count against your progress. And no leg day: legs wait until after the court."),
         Note(icon: "calendar.badge.checkmark", title: "Monthly recap",

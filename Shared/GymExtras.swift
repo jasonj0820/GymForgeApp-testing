@@ -54,6 +54,10 @@ public struct GymExtras: Codable, Equatable {
     public var sessionMoves: [SessionMove]
     /// MK24.7: lock-in periods (the last one not reviewed yet is the current one).
     public var lockIns: [LockIn]
+    /// MK25.3: equivalent weights on the home machines, by exercise history key.
+    public var equivalents: [String: WeightEquivalent]
+    /// MK25.3: training at home: workouts use the equivalents.
+    public var trainingAtHome: Bool
 
     public init(restDays: [Date] = [], painFlags: [PainFlag] = [], nutrition: [NutritionDay] = [],
                 tape: [TapeEntry] = [], nutritionPhase: NutritionPhase? = nil, phases: [PhaseRecord] = [],
@@ -88,6 +92,8 @@ public struct GymExtras: Codable, Equatable {
         self.hoops = Hoops()
         self.sessionMoves = []
         self.lockIns = []
+        self.equivalents = [:]
+        self.trainingAtHome = false
     }
 
     enum CodingKeys: String, CodingKey {
@@ -95,7 +101,7 @@ public struct GymExtras: Codable, Equatable {
         case dayPlans, suggestions, priorityMuscles, declinedProposals, plannedRestDays, breaks, weighIns, manualSleep
         case checkIns, dayNotes, liftGoals, busyWeeks
         case foodLog, savedMeals, recipes, prepPlan, water, caffeine, dayTags, goalWeight, hoops
-        case sessionMoves, lockIns
+        case sessionMoves, lockIns, equivalents, trainingAtHome
     }
 
     public init(from decoder: Decoder) throws {
@@ -130,6 +136,8 @@ public struct GymExtras: Codable, Equatable {
         hoops = try c.decodeIfPresent(Hoops.self, forKey: .hoops) ?? Hoops()
         sessionMoves = try c.decodeIfPresent([SessionMove].self, forKey: .sessionMoves) ?? []
         lockIns = try c.decodeIfPresent([LockIn].self, forKey: .lockIns) ?? []
+        equivalents = try c.decodeIfPresent([String: WeightEquivalent].self, forKey: .equivalents) ?? [:]
+        trainingAtHome = try c.decodeIfPresent(Bool.self, forKey: .trainingAtHome) ?? false
     }
 
     /// MK20.2: the weigh-in logged on the same day as `date`, if any.
@@ -704,4 +712,16 @@ public struct LockIn: Codable, Equatable, Identifiable {
         }
         return "\(sessions) of \(sessionsPerWeek) this week with \(daysLeft) day\(daysLeft == 1 ? "" : "s") left. No slack: get to the gym today."
     }
+}
+
+/// MK25.3: "I usually do 39 kg; on this machine 32 kg feels the same for the same reps."
+public struct WeightEquivalent: Codable, Hashable {
+    public var usualKg: Double
+    public var hereKg: Double
+    public init(usualKg: Double, hereKg: Double) {
+        self.usualKg = usualKg
+        self.hereKg = hereKg
+    }
+    /// This machine ÷ usual (0 when not set up).
+    public var ratio: Double { usualKg > 0 && hereKg > 0 ? hereKg / usualKg : 0 }
 }

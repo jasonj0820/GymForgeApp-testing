@@ -30,6 +30,7 @@ struct PhoneActiveWorkoutView: View {
     @State private var spokenSetID: UUID?
     @State private var reordering = false
     @State private var nothingElse = false
+    @State private var equivalentFor: ExerciseDefinition?   // MK25.3
     @FocusState private var focusedField: Field?
 
     private enum Field { case weight, reps, minutes, km }
@@ -185,6 +186,11 @@ struct PhoneActiveWorkoutView: View {
         }
         .sheet(isPresented: $reordering) {
             ReorderRemainingSheet().environmentObject(store)
+        }
+        .sheet(item: $equivalentFor) { exercise in
+            EquivalentWeightSheet(exercise: exercise) { weightText = "" }
+                .environmentObject(store)
+                .presentationDetents([.medium])
         }
         .alert("Nothing else to do first", isPresented: $nothingElse) {
             Button("OK", role: .cancel) {}
@@ -510,6 +516,7 @@ struct PhoneActiveWorkoutView: View {
                 }
                 strengthFields(item)
                 sameWeightRow(state, item)   // MK24.6
+                equivalentRow(state, item)   // MK25.3
                 effortPicker
             }
 
@@ -734,7 +741,7 @@ struct PhoneActiveWorkoutView: View {
                         .buttonStyle(.bordered)
                         .tint(.orange)
                         Button("Keep weight") {
-                            if let last = done.last { weightText = GFFormat.kg(last.weightKg) }
+                            if let last = done.last { weightText = GFFormat.kg(last.shownWeightKg) }
                         }
                         .buttonStyle(.bordered)
                     }
@@ -757,7 +764,7 @@ struct PhoneActiveWorkoutView: View {
     private func planChip(index: Int, plan: SetPlan, exercise: ExerciseDefinition, done: [WorkoutSetLog]) -> some View {
         let isDone = index < done.count
         let isCurrent = index == done.count
-        let weight = isDone ? done[index].weightKg : (plan.target(at: index)?.weightKg ?? 0)
+        let weight = isDone ? done[index].shownWeightKg : (plan.target(at: index)?.weightKg ?? 0)
         let reps = isDone ? done[index].reps : (plan.target(at: index)?.reps ?? 0)
         let weightText = weight > 0 ? GFFormat.kg(weight) : (exercise.isBodyweight ? "BW" : "?")
         return Text((isDone ? "✓ " : "\(index + 1) · ") + "\(weightText)×\(reps)")
@@ -816,6 +823,50 @@ struct PhoneActiveWorkoutView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .tint(on ? Color.secondary : Color.accentColor)
+            }
+        }
+    }
+
+    /// MK25.3: home gym. A machine's weight mapped to your usual one ("39 kg usually = 32 kg here"),
+    /// so targets show in this machine's kg and progress stays continuous.
+    @ViewBuilder
+    private func equivalentRow(_ state: ActiveWorkoutState, _ item: RoutineExercise) -> some View {
+        let exercise = item.exercise
+        if !exercise.isBodyweight, !exercise.isAssisted {
+            if let saved = store.equivalent(for: exercise) {
+                let on = state.equivalentRatio(for: exercise) != nil
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(on ? "Home machine: \(GFFormat.kg(saved.hereKg)) kg here = \(GFFormat.kg(saved.usualKg)) kg usual"
+                                : "Usual weights (at the gym)")
+                            .font(.footnote.bold())
+                        Text(on ? "Type this machine's kg. Progress is tracked on your usual scale."
+                                : "Home equivalent saved: \(GFFormat.kg(saved.hereKg)) kg = \(GFFormat.kg(saved.usualKg)) kg.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Button(on ? "At gym" : "At home") {
+                        weightText = ""   // the grey number follows
+                        store.setTrainingAtHome(!on)
+                        Haptics.tap()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(on ? Color.secondary : Color.accentColor)
+                    .accessibilityLabel(on ? "Training at the gym: use usual weights" : "Training at home: use equivalent weights")
+                    Button("Edit") { equivalentFor = exercise }
+                        .buttonStyle(.borderless)
+                        .font(.caption.bold())
+                }
+            } else {
+                Button {
+                    equivalentFor = exercise
+                } label: {
+                    Label("Different machine? Set an equivalent weight", systemImage: "arrow.left.arrow.right")
+                        .font(.caption)
+                }
+                .buttonStyle(.borderless)
             }
         }
     }
@@ -1081,6 +1132,74 @@ struct ReorderRemainingSheet: View {
             let left = items.reduce(0) { $0 + max(0, $1.exercise.defaultSets - state.sets(for: $1).count) }
             return Row(id: first.id, title: items.map(\.exercise.name).joined(separator: " + "),
                        detail: (items.count > 1 ? "Superset · " : "") + "\(left) set\(left == 1 ? "" : "s") left")
+        }
+    }
+}
+
+/// MK25.3: "I usually do 39 kg; on this machine it's 32 kg for the same reps."
+struct EquivalentWeightSheet: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @Environment(\.dismiss) private var dismiss
+    let exercise: ExerciseDefinition
+    var onChange: () -> Void = {}
+    @State private var usualText = ""
+    @State private var hereText = ""
+
+    private var usual: Double? { Double(usualText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) }
+    private var here: Double? { Double(hereText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Usually") {
+                        HStack(spacing: 4) {
+                            TextField("39", text: $usualText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                            Text("kg").foregroundStyle(.secondary)
+                        }
+                    }
+                    LabeledContent("On this machine") {
+                        HStack(spacing: 4) {
+                            TextField("32", text: $hereText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                            Text("kg").foregroundStyle(.secondary)
+                        }
+                    }
+                } footer: {
+                    Text("The weight that feels the same for the same reps. While training at home, targets show in this machine's kg and your sets are saved on your usual scale, so charts and progression carry on.")
+                }
+                if store.equivalent(for: exercise) != nil {
+                    Section {
+                        Button("Remove equivalent", role: .destructive) {
+                            store.removeEquivalent(for: exercise)
+                            onChange()
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            .navigationTitle(exercise.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let usual, let here {
+                            store.saveEquivalent(usualKg: usual, hereKg: here, for: exercise)
+                            onChange()
+                        }
+                        dismiss()
+                    }
+                    .disabled((usual ?? 0) <= 0 || (here ?? 0) <= 0)
+                }
+            }
+            .onAppear {
+                if let saved = store.equivalent(for: exercise) {
+                    usualText = GFFormat.kg(saved.usualKg)
+                    hereText = GFFormat.kg(saved.hereKg)
+                } else if let last = store.previousLog(for: exercise)?.bestWeightKg, last > 0 {
+                    usualText = GFFormat.kg(last)
+                }
+            }
         }
     }
 }

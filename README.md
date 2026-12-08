@@ -1,4 +1,10 @@
-# Splitday MK25.2 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK25.3 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK25.3 — equivalent weight (home gym)
+- In a workout, under the weight box: **"Different machine? Set an equivalent weight"** → *Usually 39 kg = On this machine 32 kg* (same reps). Saved per exercise (by name) in `extras.equivalents`; saving turns **training at home** on (`extras.trainingAtHome`).
+- While training at home, every exercise with an equivalent shows **"Home machine: 32 kg here = 39 kg usual"**: today's plan, the grey pre-fill and the lighter-weight suggestion are in that machine's kg (rounded to the exercise's step), and each set is **saved on the usual scale** (0.1 kg) with the machine's number kept (`actualWeightKg`), so progression, PRs and charts carry on. Logged sets read "32 kg × 10 (≈ 39 usual)"; editing a set uses the machine's kg. **At gym / At home** on the row switches for the whole workout. Not for bodyweight, assisted or cardio.
+- The ratios travel with the workout (`ActiveWorkoutState.equivalents`), so the Watch shows and logs the same numbers.
+- Checks: conversions, plan and pre-fill in the machine's kg, saved set on the usual scale, editing, back to usual weights.
 
 ## MK25.2 — gym before basketball
 - With **basketball planned** (Plan week → Basketball) **tomorrow or later the same day**, the fixed split's session that day is the **easier** one: no arm or shoulder isolation work (biceps, triceps and delt exercises, by each exercise's main muscle), one set less for every muscle left, no extra compensation set, and the workout is tagged **Easier on purpose** so it doesn't count against progression. The day's card says so.
