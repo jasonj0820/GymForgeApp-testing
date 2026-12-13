@@ -24,7 +24,9 @@ enum CluckNotifier {
     }
 
     static func registerCategory() {
-        let snooze = UNNotificationAction(identifier: snoozeAction, title: "Not today (1 per week)", options: [])
+        // MK26: "Not today" asks why, right in the notification; the reason goes to the week's verdict.
+        let snooze = UNTextInputNotificationAction(identifier: snoozeAction, title: "Not today (1 per week)", options: [],
+                                                   textInputButtonTitle: "Send", textInputPlaceholder: "Why not today?")
         let cluckCategory = UNNotificationCategory(identifier: category, actions: [snooze], intentIdentifiers: [], options: [])
         // MK14: log protein straight from the nag (runs in the background, app stays closed).
         let protein = UNNotificationCategory(identifier: ProteinNotifier.category,
@@ -197,9 +199,16 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             return
         }
         if response.actionIdentifier == CluckNotifier.snoozeAction {
-            CluckNotifier.handleSnooze()
-            NotificationCenter.default.post(name: .cluckChanged, object: nil)
-        } else if let routine = response.notification.request.content.userInfo["routine"] as? String {
+            let reason = (response as? UNTextInputNotificationResponse)?.userText ?? ""
+            Task { @MainActor in
+                PhoneAppStore.shared.recordSkipReason(reason, on: .now)   // MK26: empty → "No real reason"
+                CluckNotifier.handleSnooze()
+                NotificationCenter.default.post(name: .cluckChanged, object: nil)
+                completionHandler()
+            }
+            return
+        }
+        if let routine = response.notification.request.content.userInfo["routine"] as? String {
             AppLink.open(URL(string: "gymforge://dayfold/\(routine)")!)
         } else if response.notification.request.identifier.hasPrefix("gymforge.wake") {
             AppLink.open(URL(string: "gymforge://wakeup")!)

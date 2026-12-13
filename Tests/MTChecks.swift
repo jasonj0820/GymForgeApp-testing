@@ -212,6 +212,16 @@ struct MTChecks {
         let seeded = MTPlan.firstShortGoal(current: 13.6, girth: 11.5, now: paceNow)
         check(abs(seeded.lengthCM - 14.478) < 0.001 && abs(seeded.girthCM - 12.192) < 0.001 && seeded.length == .nbpl, "5.7 × 4.8 in, NBP")
 
+        // MK26: estimated finish time.
+        let finishSteps = [MTPresetStep(type: .highTensionExtender, rounds: 1, workMinutes: 40, restMinutes: 0),
+                           MTPresetStep(type: .highTensionExtender, rounds: 4, workMinutes: 5, restMinutes: 1)]
+        check(MTActiveInterval.totalSeconds(finishSteps) == (40 + 20 + 3) * 60, "40 min + 4 × 5 min with 3 rests between = 63 min")
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        var finishing = MTActiveInterval.build(name: "Test", steps: finishSteps, now: t0)
+        check(finishing.finishTime(at: t0.addingTimeInterval(600)) == t0.addingTimeInterval(63 * 60), "running: done 63 min after the start")
+        finishing.pausedRemaining = 30 * 60   // paused with 30 min of the first step left
+        check(finishing.finishTime(at: t0.addingTimeInterval(1200)) == t0.addingTimeInterval(1200 + (30 + 23) * 60),
+              "paused: the rest of the program counted from now")
         print("PASS: More Training checks")
     }
 }

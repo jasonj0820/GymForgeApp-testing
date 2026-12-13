@@ -1023,7 +1023,17 @@ final class MTVault: ObservableObject {
         let starts = data.sessions.map(\.start) + (data.staminaSessions ?? []).map(\.start)
         let days = Set(starts.map { cal.startOfDay(for: $0) }.filter { $0 >= since })
         UserDefaults.standard.set(days.map(\.timeIntervalSince1970).sorted(), forKey: Self.daysKey)
+        // MK26: days Sergeant Cluck mustn't push it (dates only): rest days you marked, and today while the safety
+        // check says rest or a timer or the stretcher is going.
+        var holds = Set(data.restDayList.map { cal.startOfDay(for: $0) }.filter { $0 >= since })
+        if data.isBusy || data.stretcherStartedAt != nil || MTSafety.advice(data).contains(where: { $0.level == .rest }) {
+            holds.insert(cal.startOfDay(for: .now))
+        }
+        UserDefaults.standard.set(holds.map(\.timeIntervalSince1970).sorted(), forKey: Self.holdDaysKey)
     }
+
+    /// MK26: see `recordDays`.
+    static let holdDaysKey = "cluck.moreTrainingHoldDays"
 
     /// MK20.7: a save that couldn't be written yet. The file and its key are only readable while the iPhone
     /// is unlocked, so a widget button pressed on the Lock Screen / StandBy changes the timer in memory

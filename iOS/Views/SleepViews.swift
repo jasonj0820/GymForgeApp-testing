@@ -120,8 +120,8 @@ struct SleepScheduleView: View {
     @State private var schedule = SleepSchedule.standard
     @AppStorage(PhoneAppStore.focusShortcutKey) private var focusShortcut = ""
 
-    /// Sunday first, like the week row (MK25).
-    private let order = [1, 2, 3, 4, 5, 6, 7]
+    /// Monday first, like the week row (MK26).
+    private let order = [2, 3, 4, 5, 6, 7, 1]
 
     var body: some View {
         Form {

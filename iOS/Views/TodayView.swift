@@ -38,7 +38,7 @@ extension PhoneAppStore {
             || extras.hoops.shots.contains { cal.isDate($0.date, inSameDayAs: date) }
     }
 
-    /// MK25: a rest day on the fixed split (Wednesday's buffer, Thursday) with no abs session yet this week:
+    /// MK25: a rest day on the fixed split (MK26: Thursday's buffer, Friday) with no abs session yet this week:
     /// the abs session, its own session. It doesn't count toward the week's gym sessions.
     func restDayAbs(next: WorkoutRoutine?) -> HomeToday? {
         let cal = Calendar.current
@@ -72,7 +72,7 @@ extension PhoneAppStore {
         let trained = workoutLogs.filter { $0.countsAsTraining && Calendar.current.isDateInToday($0.startedAt) }
         let split: FixedSplit.Day? = fixedSplitOn ? splitToday : nil
         // MK23: on the fixed split, "up next" is the split's next session (it used to show whichever
-        // routine you'd gone longest without, e.g. Leg Day on a Saturday when Sunday is chest).
+        // routine you'd gone longest without, e.g. Leg Day on a Sunday when Monday is chest).
         let next = (split != nil ? splitNextRoutine : nil) ?? suggestedRoutine
         if let split {
             switch split.kind {
@@ -169,6 +169,7 @@ struct TodayView: View {
                 }
 
                 HomeHeroCard(today: today)
+                SkippedSessionPrompt()   // MK26
                 LockInCard()   // MK24.7
                 MonthlyRecapPrompt()   // MK25.1
                 // MK24: no sleep or heart-rate data for today, and no check-in yet: ask in three taps.

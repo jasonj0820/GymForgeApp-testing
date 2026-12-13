@@ -148,7 +148,7 @@ struct SettingsTrainingPage: View {
             } header: {
                 Text("Weekly split")
             } footer: {
-                Text("Sun chest · Mon back · Tue legs · Wed buffer (legs if Tuesday was missed) · Thu rest (or chest, then Friday's the rest day) · Fri chest · Sat back. Weekends add a 10–20 min run; rest days suggest the abs session. Missed days are skipped, never shifted. Off = rotate your routines on any days.")
+                Text("Mon chest · Tue back · Wed legs · Thu buffer (legs if Wednesday was missed) · Fri rest (or chest, then Saturday's the rest day) · Sat chest · Sun back. Weekends add a 10–20 min run; rest days suggest the abs session. Missed days are skipped, never shifted. Off = rotate your routines on any days.")
             }
 
             Section {
@@ -177,7 +177,7 @@ struct SettingsTrainingPage: View {
             } header: {
                 Text("Quota enforcer")
             } footer: {
-                Text("A furious chicken who guards your weekly goal. He only nags when you're down to 1 or 0 spare rest days: 5:10pm, 7:00pm and a last call at 8:30pm (in your coach style). Logging or starting a workout calms him down. \"Not today\" snoozes once per week. Rest days you plan ahead (Plan week) keep him calm on the day; sick and travel days stand him down. Add the Sergeant Cluck widget to your Home or Lock Screen — it turns angry at 5:10pm by itself. While he's on, he replaces the regular \"behind your goal\" reminders.")
+                Text("A furious chicken who guards your weekly goal. He only nags when you're down to 1 or 0 spare rest days: 5:10pm, 7:00pm and a last call at 8:30pm (in your coach style). Logging or starting a workout calms him down. \"Not today\" asks why, then snoozes once per week; every skip's reason is judged on Sunday night (Weekly review). Two days without More training and he's angry on Today. Rest days you plan ahead (Plan week) keep him calm on the day; sick and travel days stand him down. Add the Sergeant Cluck widget to your Home or Lock Screen — it turns angry at 5:10pm by itself. While he's on, he replaces the regular \"behind your goal\" reminders.")
             }
 
             Section {

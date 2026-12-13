@@ -299,6 +299,25 @@ enum AskCoach {
     }
 }
 
+/// MK26: Sergeant Cluck's end-of-week call on the skips, by Apple's on-device model. nil when it isn't available
+/// or fails: the rules judge instead (`SkipJudge`).
+@MainActor
+enum SkipVerdictAI {
+    static func judge(_ items: [SkipItem]) async -> String? {
+        #if canImport(FoundationModels)
+        if #available(iOS 26, *), AskCoach.unavailableReason == nil {
+            do {
+                let session = LanguageModelSession(instructions: SkipJudge.instructions)
+                return try await session.respond(to: SkipJudge.prompt(items)).content
+            } catch {
+                return nil
+            }
+        }
+        #endif
+        return nil
+    }
+}
+
 struct AskCoachView: View {
     @EnvironmentObject private var store: PhoneAppStore
     @State private var question = ""

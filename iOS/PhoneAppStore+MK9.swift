@@ -67,7 +67,7 @@ extension PhoneAppStore {
 
     /// Clears every plan in the week containing `date` ("plan each week from scratch").
     func clearWeekPlan(containing date: Date) {
-        guard let week = Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: date) else { return }
+        guard let week = Calendar.current.mondayFirst.dateInterval(of: .weekOfYear, for: date) else { return }
         // Days already gone stay as they were (clearing shouldn't change this week's goal after the fact).
         let today = Calendar.current.startOfDay(for: .now)
         extras.dayPlans.removeAll { $0.day >= week.start && $0.day < week.end && $0.day >= today }
@@ -195,7 +195,7 @@ extension PhoneAppStore {
 
     /// Sessions skipped this week (each takes one off the week's goal, like a sick day).
     var skippedSessionsThisWeek: Int {
-        guard let week = Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: .now) else { return 0 }
+        guard let week = Calendar.current.mondayFirst.dateInterval(of: .weekOfYear, for: .now) else { return 0 }
         return extras.sessionMoves.filter { $0.skipped && $0.day >= week.start && $0.day < week.end && !extras.isExcused($0.day) }.count
     }
 
@@ -224,7 +224,7 @@ extension PhoneAppStore {
         return plannedSession(on: date) != nil
     }
 
-    /// Free days this week the session on `date` can move to, from today, Saturday at the latest.
+    /// Free days this week the session on `date` can move to, from today, Sunday at the latest.
     func goingOutTargets(for date: Date) -> [Date] {
         let cal = Calendar.current
         if fixedSplitOn {
@@ -232,9 +232,9 @@ extension PhoneAppStore {
         }
         // Rotating routines: days this week with nothing planned (or only rest) and nothing trained.
         let source = cal.startOfDay(for: date)
-        let sunday = cal.sunday(of: source)   // MK25: weeks run Sunday to Saturday
-        let start = max(cal.startOfDay(for: .now), sunday)
-        return (0...6).compactMap { cal.date(byAdding: .day, value: $0, to: sunday) }.filter { day in
+        let monday = cal.monday(of: source)   // MK26: weeks run Monday to Sunday
+        let start = max(cal.startOfDay(for: .now), monday)
+        return (0...6).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }.filter { day in
             guard day >= start, !cal.isDate(day, inSameDayAs: source), movedIn(on: day) == nil, !extras.isExcused(day),
                   !workoutLogs.contains(where: { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: day) }) else { return false }
             if goingOut(on: day) != nil { return false }   // MK24.5: another night out
@@ -287,7 +287,7 @@ extension PhoneAppStore {
         var night: Date
         /// "Chest + side delts", or the routine's name.
         var title: String
-        /// Free days it can move to (that week, Saturday at the latest).
+        /// Free days it can move to (that week, Sunday at the latest).
         var targets: [Date]
         var advice: NightOutAdvice
         /// The moved session, muscle by muscle: one set less for every muscle.
@@ -359,7 +359,7 @@ extension PhoneAppStore {
                 let weekday = calendar.component(.weekday, from: day)
                 if let slot = FixedSplit.plannedSlot(weekday: weekday), let routine = splitRoutine(slot) {
                     setDay(day, to: .routine(routine.id))
-                } else if weekday == 5, restOthers {
+                } else if weekday == 6, restOthers {   // MK26: Friday's the rest day
                     setDay(day, to: .rest)
                 }
             }
@@ -396,7 +396,7 @@ extension PhoneAppStore {
     var weekNeedsPlan: Bool {
         let cal = Calendar.current
         let today = cal.startOfDay(for: .now)
-        guard let week = cal.sundayFirst.dateInterval(of: .weekOfYear, for: .now) else { return false }
+        guard let week = cal.mondayFirst.dateInterval(of: .weekOfYear, for: .now) else { return false }
         let left = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: today) }.filter { $0 < week.end }
         return left.count >= 2 && left.allSatisfy { dayChoice(on: $0) == .unplanned }
     }
@@ -494,7 +494,7 @@ extension PhoneAppStore {
     func budgetPriority(for state: ActiveWorkoutState) -> (RoutineExercise) -> Double {
         let weak = Set(phaseCoach.weakPoints.map(\.id))
         let priorities = Set(extras.priorityMuscles)
-        let start = Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+        let start = Calendar.current.mondayFirst.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
         let thisWeek = MuscleVolume.sets(logs: workoutLogs, from: start, to: .now, categoryLookup: categoryLookup)
         let count = Double(max(state.routine.exercises.count, 1))
         var position: [UUID: Int] = [:]
@@ -535,12 +535,13 @@ extension PhoneAppStore {
         let followUps: [SuggestionFollowUp]
     }
 
-    /// The week to review: the last full one (MK25: weeks run Sunday to Saturday, so on Sunday it's the one that just ended).
+    /// The week to review: on Sunday it's this week (MK26: weeks run Monday to Sunday), on other days last week.
     func reviewWeekStart(offset: Int = 0) -> Date {
         let cal = Calendar.current
         let now = Date()
-        let base = cal.sundayFirst.dateInterval(of: .weekOfYear, for: now)?.start ?? now
-        let start = cal.date(byAdding: .weekOfYear, value: -1, to: base) ?? base
+        let base = cal.mondayFirst.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let isSunday = cal.component(.weekday, from: now) == 1
+        let start = isSunday ? base : (cal.date(byAdding: .weekOfYear, value: -1, to: base) ?? base)
         return cal.date(byAdding: .weekOfYear, value: offset, to: start) ?? start
     }
 
@@ -564,12 +565,13 @@ extension PhoneAppStore {
         )
     }
 
-    /// Sunday until Tuesday night (MK25: the week ends Saturday): the review card shows on Today.
+    /// Sunday from 6pm until Tuesday night (MK26: the week ends Sunday): the review card shows on Today.
     var weeklyReviewDue: Bool {
         let cal = Calendar.current
         let now = Date()
         let weekday = cal.component(.weekday, from: now)
-        return weekday == 1 || weekday == 2 || weekday == 3
+        let hour = cal.component(.hour, from: now)
+        return (weekday == 1 && hour >= 18) || weekday == 2 || weekday == 3
     }
 }
 
@@ -627,14 +629,14 @@ extension PhoneAppStore {
         let food = extras.nutrition(on: date)
         let trained = workoutLogs.contains { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: date) }
         return LockIn.DayInput(date: cal.startOfDay(for: date), isToday: cal.isDateInToday(date), trained: trained,
-                               trainingDay: lockInTrainingDay(date), excused: extras.isExcused(date),
+                               trainingDay: plannedTrainingDay(date), excused: extras.isExcused(date),
                                nightOut: lockInNightOut(on: date), proteinG: food?.proteinG ?? 0, calories: food?.calories,
                                sleepHours: sleepNightsAll.last { cal.isDate($0.date, inSameDayAs: date) }?.hoursAsleep)
     }
 
-    /// A session was planned that day: a moved one, a planned routine, or the fixed split's day (MK25: Sun, Mon, Tue,
-    /// Fri, Sat; Friday not after chest on Thursday; a make-up day isn't an extra one).
-    private func lockInTrainingDay(_ date: Date) -> Bool {
+    /// A session was planned that day: a moved one, a planned routine, or the fixed split's day (MK26: Mon, Tue, Wed,
+    /// Sat, Sun; Saturday not after chest on Friday; a make-up day isn't an extra one). MK26: the skip question uses it too.
+    func plannedTrainingDay(_ date: Date) -> Bool {
         if movedIn(on: date) != nil { return true }
         switch dayChoice(on: date) {
         case .rest, .ill, .travel, .run, .basketball: return false
@@ -649,8 +651,8 @@ extension PhoneAppStore {
     /// The week's first night out is the allowed one; any more are misses.
     private func lockInNightOut(on date: Date) -> LockIn.DayInput.NightOut? {
         guard goingOut(on: date) != nil else { return nil }
-        let sunday = Calendar.current.sunday(of: date)
-        let nights = extras.sessionMoves.map(\.day).filter { $0 >= sunday && $0 < sunday.addingTimeInterval(7 * 86_400 + 3_600) }.sorted()
+        let monday = Calendar.current.monday(of: date)
+        let nights = extras.sessionMoves.map(\.day).filter { $0 >= monday && $0 < monday.addingTimeInterval(7 * 86_400 + 3_600) }.sorted()
         let index = nights.firstIndex { Calendar.current.isDate($0, inSameDayAs: date) } ?? 0
         return index < LockIn.nightsOutPerWeek ? .pass : .over
     }
@@ -658,19 +660,19 @@ extension PhoneAppStore {
     /// For the night-out planner.
     func lockInNightOutNote(for night: Date) -> String? {
         guard let lock = lockIn, !lock.isOver(), lock.contains(night) else { return nil }
-        let sunday = Calendar.current.sunday(of: night)
+        let monday = Calendar.current.monday(of: night)
         let others = extras.sessionMoves.filter {
-            $0.day >= sunday && $0.day < sunday.addingTimeInterval(7 * 86_400 + 3_600) && !Calendar.current.isDate($0.day, inSameDayAs: night)
+            $0.day >= monday && $0.day < monday.addingTimeInterval(7 * 86_400 + 3_600) && !Calendar.current.isDate($0.day, inSameDayAs: night)
         }
         return others.count < LockIn.nightsOutPerWeek ? "Lock-in: this is your one night out this week."
             : "Lock-in: you've already planned this week's night out, so this one is marked as a miss."
     }
 
-    /// Each lock-in week (Sunday to Saturday, only the days inside the lock-in): sessions and the weekly targets.
+    /// Each lock-in week (Monday to Sunday, only the days inside the lock-in): sessions and the weekly targets.
     func lockInWeeks(_ lock: LockIn) -> [LockIn.Week] {
         let cal = Calendar.current
         var weeks: [LockIn.Week] = []
-        var weekStart = cal.sunday(of: lock.start)
+        var weekStart = cal.monday(of: lock.start)
         let last = min(lock.end, cal.startOfDay(for: .now))
         while weekStart <= last {
             let next = cal.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart.addingTimeInterval(7 * 86_400)
@@ -707,8 +709,8 @@ extension PhoneAppStore {
     }
 
     func absDone(inWeekOf date: Date) -> Bool {
-        let sunday = Calendar.current.sunday(of: date)
-        return absDone(from: sunday, to: sunday.addingTimeInterval(7 * 86_400 + 3_600))
+        let monday = Calendar.current.monday(of: date)
+        return absDone(from: monday, to: monday.addingTimeInterval(7 * 86_400 + 3_600))
     }
 
     /// MK25: cardio: a run or basketball session, or a cardio exercise in a workout (the weekend run), 10+ min;
@@ -728,15 +730,15 @@ extension PhoneAppStore {
         return false
     }
 
-    /// Behind on sessions that day (today, or later this week assuming no training before then), or, on Friday and
-    /// Saturday, still missing More training, abs or cardio (MK25): the push line.
+    /// Behind on sessions that day (today, or later this week assuming no training before then), or, on Saturday and
+    /// Sunday (MK26: the week's last two days), still missing More training, abs or cardio (MK25): the push line.
     func lockInPush(on date: Date) -> String? {
         guard let lock = lockIn, !lock.isOver(), lock.contains(date) else { return nil }
         let cal = Calendar.current
         let day = cal.startOfDay(for: date)
         guard !extras.isExcused(day), goingOut(on: day) == nil else { return nil }
-        let weekStart = cal.sunday(of: day)
-        let saturday = cal.date(byAdding: .day, value: 6, to: weekStart) ?? day
+        let weekStart = cal.monday(of: day)
+        let sunday = cal.date(byAdding: .day, value: 6, to: weekStart) ?? day
         let training = workoutLogs.filter { $0.countsAsTraining && $0.startedAt <= .now }
         var lines: [String] = []
         if !training.contains(where: { cal.isDate($0.startedAt, inSameDayAs: day) }) {
@@ -744,22 +746,22 @@ extension PhoneAppStore {
             let lastWeek = training.filter { $0.startedAt >= weekStart.addingTimeInterval(-7 * 86_400) && $0.startedAt < weekStart }.count
             var daysLeft = 0
             var cursor = day
-            while cursor <= saturday {
+            while cursor <= sunday {
                 if !extras.isExcused(cursor), goingOut(on: cursor) == nil { daysLeft += 1 }
-                cursor = cal.date(byAdding: .day, value: 1, to: cursor) ?? saturday.addingTimeInterval(86_400)
+                cursor = cal.date(byAdding: .day, value: 1, to: cursor) ?? sunday.addingTimeInterval(86_400)
             }
             if LockIn.behind(sessions: sessions, daysLeft: daysLeft, lastWeek: lastWeek) {
                 lines.append(LockIn.pushLine(sessions: sessions, daysLeft: daysLeft, lastWeek: lastWeek))
             }
         }
         let weekday = cal.component(.weekday, from: day)
-        if weekday >= 6 {
+        if weekday == 7 || weekday == 1 {
             let end = min(weekStart.addingTimeInterval(7 * 86_400), Date.now.addingTimeInterval(1))
             let week = LockIn.Week(start: weekStart, sessions: 0, moreTraining: moreTrainingDays(from: weekStart, to: end),
                                    abs: absDone(from: weekStart, to: end), cardio: cardioDone(from: weekStart, to: end), partial: false)
-            let missing = LockIn.stillToDo(week, daysLeft: 8 - weekday)
+            let missing = LockIn.stillToDo(week, daysLeft: weekday == 1 ? 1 : 2)
             if !missing.isEmpty {
-                lines.append("Still to do this week: \(missing.joined(separator: ", ")). " + (weekday == 7 ? "Last day." : "Two days left."))
+                lines.append("Still to do this week: \(missing.joined(separator: ", ")). " + (weekday == 1 ? "Last day." : "Two days left."))
             }
         }
         return lines.isEmpty ? nil : lines.joined(separator: " ")
@@ -771,5 +773,117 @@ extension PhoneAppStore {
     func demoLockIn() {
         guard Demo.isOn, lockIn == nil, let start = Calendar.current.date(byAdding: .day, value: -9, to: .now) else { return }
         extras.lockIns.append(LockIn(start: start, end: start.addingTimeInterval(27 * 86_400), proteinG: 160, calories: 2800, sleepHours: 8.5))
+    }
+}
+
+// MARK: - MK26: why a session was skipped, and the end-of-week verdict
+
+extension PhoneAppStore {
+    /// Skips are asked about from the day MK26 first ran (earlier weeks ran on the Sunday split).
+    static let skipTrackingKey = "skips.since"
+
+    var skipTrackingSince: Date {
+        if let since = UserDefaults.standard.object(forKey: Self.skipTrackingKey) as? Date { return since }
+        let today = Calendar.current.startOfDay(for: .now)
+        UserDefaults.standard.set(today, forKey: Self.skipTrackingKey)
+        return today
+    }
+
+    /// What was planned that day ("Back + rear delts", or the routine's name).
+    func sessionTitle(on date: Date) -> String {
+        guard let session = plannedSession(on: date) else { return "Gym session" }
+        return session.slot?.title ?? session.routineID.flatMap { id in routines.first { $0.id == id }?.name } ?? "Gym session"
+    }
+
+    func trainedOn(_ date: Date) -> Bool {
+        workoutLogs.contains { $0.countsAsTraining && Calendar.current.isDate($0.startedAt, inSameDayAs: date) }
+    }
+
+    /// Today has a planned session still to do: "Rest day today" asks why first.
+    var trainingDayToday: Bool { plannedTrainingDay(.now) && !trainedOn(.now) }
+
+    /// The week's skipped sessions: a day before today with a planned session that didn't happen, a session skipped
+    /// for a night out, or a day (today included) you said you're skipping. A session done after all isn't a skip;
+    /// sick and travel days and moved sessions aren't either.
+    func skipItems(weekOf date: Date) -> [SkipItem] {
+        let cal = Calendar.current
+        let monday = cal.monday(of: date)
+        let today = cal.startOfDay(for: .now)
+        let since = skipTrackingSince
+        return (0..<7).compactMap { offset -> SkipItem? in
+            guard let day = cal.date(byAdding: .day, value: offset, to: monday), day >= since, day <= today,
+                  !trainedOn(day), !extras.isExcused(day) else { return nil }
+            if let move = goingOut(on: day) {
+                guard move.skipped else { return nil }
+                let title = move.slot?.title ?? move.routineID.flatMap { id in routines.first { $0.id == id }?.name } ?? "Gym session"
+                return SkipItem(day: day, session: title, reason: "Night out", nightOut: true)
+            }
+            if let given = extras.skipReason(on: day) { return SkipItem(day: day, session: given.session, reason: given.reason) }
+            guard day < today, plannedTrainingDay(day) else { return nil }
+            return SkipItem(day: day, session: sessionTitle(on: day), reason: nil)
+        }
+    }
+
+    /// The oldest missed session in the last 7 days with no reason yet: Today asks about it.
+    var unansweredSkip: SkipItem? {
+        let cal = Calendar.current
+        let weekAgo = cal.date(byAdding: .day, value: -7, to: cal.startOfDay(for: .now)) ?? .now
+        return (skipItems(weekOf: weekAgo) + skipItems(weekOf: .now)).first { $0.reason == nil && $0.day >= weekAgo }
+    }
+
+    func recordSkipReason(_ reason: String, on date: Date, session: String? = nil) {
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: date)
+        let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = session ?? sessionTitle(on: day)
+        extras.skipReasons.removeAll { cal.isDate($0.day, inSameDayAs: day) }
+        extras.skipReasons.append(SkipReason(day: day, session: title, reason: text.isEmpty ? SkipJudge.noReason : text))
+        if let old = cal.date(byAdding: .day, value: -120, to: day) { extras.skipReasons.removeAll { $0.day < old } }
+        objectWillChange.send()
+        saveExtras()
+    }
+
+    /// Sergeant Cluck's "Not today", with the reason: kept for the week's verdict, and he stands down if this
+    /// week's snooze is still free.
+    @discardableResult
+    func skipToday(reason: String) -> Bool {
+        recordSkipReason(reason, on: .now)
+        return snoozeCluckToday()
+    }
+
+    /// "Rest day today" on a day with a session planned: the reason first (while the session's still planned).
+    func restToday(reason: String) {
+        recordSkipReason(reason, on: .now)
+        toggleRestDay()
+    }
+
+    func skipVerdict(weekOf date: Date) -> SkipVerdict? {
+        let monday = Calendar.current.monday(of: date)
+        return extras.skipVerdicts.last { Calendar.current.isDate($0.weekStart, inSameDayAs: monday) }
+    }
+
+    /// Judges the week's skips, Apple Intelligence when the iPhone has it (the rules otherwise, or when its answer
+    /// can't be read), and keeps the verdict. Same skips and reasons as last time: the kept one, not judged again.
+    func judgeSkips(weekOf date: Date) async -> SkipVerdict? {
+        let items = skipItems(weekOf: date)
+        guard !items.isEmpty else { return nil }
+        let key = SkipJudge.key(items)
+        if let kept = skipVerdict(weekOf: date), kept.key == key { return kept }
+        let monday = Calendar.current.monday(of: date)
+        let verdict: SkipVerdict
+        if let answer = await SkipVerdictAI.judge(items), let read = SkipJudge.parse(answer, items: items) {
+            verdict = SkipVerdict(weekStart: monday, calls: read.calls, summary: read.summary, byAppleIntelligence: true, key: key)
+        } else {
+            let calls = SkipJudge.judgeByRules(items)
+            verdict = SkipVerdict(weekStart: monday, calls: calls, summary: SkipJudge.summary(calls), byAppleIntelligence: false, key: key)
+        }
+        // The week's skips may have changed while the model was thinking.
+        guard SkipJudge.key(skipItems(weekOf: date)) == key else { return verdict }
+        extras.skipVerdicts.removeAll { Calendar.current.isDate($0.weekStart, inSameDayAs: monday) }
+        extras.skipVerdicts.append(verdict)
+        if extras.skipVerdicts.count > 26 { extras.skipVerdicts.removeFirst(extras.skipVerdicts.count - 26) }
+        objectWillChange.send()
+        saveExtras()
+        return verdict
     }
 }

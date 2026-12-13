@@ -74,7 +74,7 @@ struct MTSessionScreen: View {
             let over = limit.map { elapsed >= $0 } ?? false
             if landscape {
                 sideBySide { size in
-                    openRing(elapsed: elapsed, limit: limit, over: over, size: size)
+                    openRing(elapsed: elapsed, limit: limit, over: over, size: size, start: active.start)
                 } side: {
                     header(type: active.type, pressure: active.pressureInHg, tension: active.tensionKg)
                     if active.nir == true {
@@ -87,7 +87,7 @@ struct MTSessionScreen: View {
                 VStack(spacing: 24) {
                     header(type: active.type, pressure: active.pressureInHg, tension: active.tensionKg)
                     Spacer()
-                    openRing(elapsed: elapsed, limit: limit, over: over, size: Self.portraitRing)
+                    openRing(elapsed: elapsed, limit: limit, over: over, size: Self.portraitRing, start: active.start)
                     Spacer()
                     stopButton { vault.stopTimed() }
                 }
@@ -96,7 +96,7 @@ struct MTSessionScreen: View {
         }
     }
 
-    private func openRing(elapsed: Double, limit: Double?, over: Bool, size: CGFloat) -> some View {
+    private func openRing(elapsed: Double, limit: Double?, over: Bool, size: CGFloat, start: Date) -> some View {
         ring(progress: limit.map { min(1, elapsed / $0) } ?? 0, color: over ? .red : .indigo, size: size) {
             VStack(spacing: 6) {
                 Text(over ? "LIMIT REACHED" : "ELAPSED")
@@ -109,7 +109,10 @@ struct MTSessionScreen: View {
                     .minimumScaleFactor(0.6)
                     .foregroundStyle(over ? Color.red : Color.primary)
                 if let limit {
-                    Text("Limit \(MTStats.clock(limit))").font(.subheadline).foregroundStyle(.secondary)
+                    // MK26: when the limit's reached on the clock.
+                    Text("Limit \(MTStats.clock(limit)) · \(start.addingTimeInterval(limit).formatted(date: .omitted, time: .shortened))")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
             .padding(.horizontal, size * 0.1)
@@ -156,6 +159,12 @@ struct MTSessionScreen: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
+        // MK26: the estimated finish time of the whole program (paused: if you resume now).
+        Label("Done ~\(run.finishTime(at: now).formatted(date: .omitted, time: .shortened))" + (run.isPaused ? " if you resume now" : ""),
+              systemImage: "flag.checkered")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
         // The step's own instruction (guided PAC); for the extender, whether NIR is on or off now (MK22.1).
         if isWork, let cue = step.cue ?? MTLiveTimer.nirHint(run, stepIndex: phase.stepIndex) {
             Text(cue)

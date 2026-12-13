@@ -3,19 +3,41 @@ import Foundation
 // Sergeant Cluck — the weekly-quota enforcer: a chicken in a drill-sergeant hat (🪖 in notifications).
 // Compiled into the iPhone app AND the widget extension, so it only uses Foundation types.
 
-/// MK25: Splitday's weeks run Sunday to Saturday, whatever the region's first weekday. Defined here because this is
-/// the one file every target (app, Watch, widgets) compiles.
+/// MK26: Splitday's weeks run Monday to Sunday (MK25 had Sunday to Saturday), whatever the region's first weekday.
+/// Defined here because this is the one file every target (app, Watch, widgets) compiles.
 extension Calendar {
-    var sundayFirst: Calendar {
+    var mondayFirst: Calendar {
         var calendar = self
-        calendar.firstWeekday = 1
+        calendar.firstWeekday = 2
         return calendar
     }
 
-    /// The Sunday that starts `date`'s week.
-    func sunday(of date: Date) -> Date {
+    /// The Monday that starts `date`'s week.
+    func monday(of date: Date) -> Date {
         let day = startOfDay(for: date)
-        return self.date(byAdding: .day, value: 1 - component(.weekday, from: day), to: day) ?? day
+        return self.date(byAdding: .day, value: -((component(.weekday, from: day) + 5) % 7), to: day) ?? day
+    }
+}
+
+/// MK26: More Training not done today, yesterday or the day before, and none of those days a rest day or a day the
+/// safety check said rest: Sergeant Cluck gets angry on Today. Returns the days missed in a row (2+), or nil. Never
+/// before the section's first session. Only on Today's banner: the Lock Screen and notifications never name it.
+enum MoreTrainingWatch {
+    static func daysMissed(days: [Date], holds: [Date], at now: Date, calendar: Calendar = .current) -> Int? {
+        guard let last = days.max() else { return nil }
+        let today = calendar.startOfDay(for: now)
+        for back in 0...2 {
+            guard let day = calendar.date(byAdding: .day, value: -back, to: today) else { return nil }
+            if (days + holds).contains(where: { calendar.isDate($0, inSameDayAs: day) }) { return nil }
+        }
+        let since = calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: today).day ?? 3
+        return max(2, since - 1)
+    }
+
+    static func line(daysMissed: Int) -> String {
+        daysMissed >= 4
+            ? "\(daysMissed) days without More training. I am beyond angry, soldier. Tonight. No excuses."
+            : "\(daysMissed) days without More training. Unacceptable. Get it done tonight."
     }
 }
 
@@ -148,7 +170,7 @@ enum CluckEngine {
 
     static func evaluate(_ snapshot: CluckSnapshot, at date: Date = .now) -> CluckState {
         let cal = calendar
-        let week = cal.sundayFirst.dateInterval(of: .weekOfYear, for: date) ?? DateInterval(start: date, duration: 7 * 86_400)
+        let week = cal.mondayFirst.dateInterval(of: .weekOfYear, for: date) ?? DateInterval(start: date, duration: 7 * 86_400)
         let excused = (snapshot.excusedDays ?? []).filter { $0 >= week.start && $0 < week.end }
         let excusedToday = excused.contains { cal.isDate($0, inSameDayAs: date) }
         let travelToday = (snapshot.travelDays ?? []).contains { cal.isDate($0, inSameDayAs: date) }

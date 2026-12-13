@@ -199,6 +199,18 @@ struct MTLogView: View {
                 Text("HTE \(mins(done.extender, day.extenderMinutes)) min" + (day.nir ? " (NIR \(mins(done.nir, MTPlan.nirMinutes)))" : "")
                      + " · \(pumpName) \(mins(done.pump, day.pumpMinutes)) min")
                     .font(.subheadline).foregroundStyle(.secondary)
+                if !complete {
+                    // MK26: what's left, and when it'd be done if started now.
+                    TimelineView(.everyMinute) { context in
+                        let seconds = MTActiveInterval.totalSeconds(
+                            MTPlan.remainingSteps(day, done: done, pressure: vault.data.lastPressure(for: day.pumpType),
+                                                  tension: vault.data.lastTension(for: .highTensionExtender)))
+                        Label("\(Int((seconds / 60).rounded())) min · start now, done ~\(context.date.addingTimeInterval(seconds).formatted(date: .omitted, time: .shortened))",
+                              systemImage: "flag.checkered")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             Spacer()
             if !complete {

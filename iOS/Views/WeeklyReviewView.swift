@@ -42,6 +42,8 @@ struct WeeklyReviewView: View {
                 Text(verdict(review))
             }
 
+            SkipVerdictSection(weekStart: start)   // MK26
+
             Section {
                 ForEach(review.muscles) { muscle in
                     muscleRow(muscle, isPriority: review.priorities.contains(muscle.id))
@@ -112,7 +114,7 @@ struct WeeklyReviewView: View {
             }
             Section {
                 NavigationLink {
-                    WeekPlanView(nextWeek: Calendar.current.component(.weekday, from: .now) == 7)   // MK25: Saturday plans the coming week
+                    WeekPlanView(nextWeek: Calendar.current.component(.weekday, from: .now) == 1)   // MK26: Sunday plans the coming week
                 } label: {
                     Label("Plan your week", systemImage: "calendar.badge.plus")
                 }
@@ -213,5 +215,76 @@ struct WeeklyRecapCard: View {
         let renderer = ImageRenderer(content: self)
         renderer.scale = 3
         return renderer.uiImage.map { Image(uiImage: $0) } ?? Image(systemName: "photo")
+    }
+}
+
+/// MK26: the week's skipped sessions with their reasons, and Sergeant Cluck's call on each: a good reason, or you
+/// lacking. Apple Intelligence judges when the iPhone has it, Splitday's rules otherwise. Judged again only when
+/// the skips or reasons change (a reason added after the verdict gets a new one).
+struct SkipVerdictSection: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    let weekStart: Date
+    @State private var verdict: SkipVerdict?
+    @State private var judging = false
+    @State private var asking: SkipItem?
+
+    var body: some View {
+        let items = store.skipItems(weekOf: weekStart)
+        let key = SkipJudge.key(items)
+        if !items.isEmpty {
+            Section {
+                if let verdict, verdict.key == key {
+                    HStack(alignment: .top, spacing: 12) {
+                        CluckView(mood: verdict.lacking == 0 ? .proud : verdict.lacking == verdict.calls.count ? .furious : .annoyed, animated: false)
+                            .frame(width: 48, height: 48)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verdict.headline).font(.headline)
+                            Text(verdict.summary).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                } else if judging {
+                    ProgressView("Sergeant Cluck is judging…")
+                }
+                ForEach(items) { item in
+                    let call = verdict?.key == key ? verdict?.calls.first(where: { Calendar.current.isDate($0.day, inSameDayAs: item.day) }) : nil
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text("\(item.day.formatted(.dateTime.weekday(.wide))) · \(item.session)").font(.subheadline.weight(.semibold))
+                            Spacer()
+                            if let call {
+                                Label(call.fair ? "Fair" : "Lacking", systemImage: call.fair ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(call.fair ? Color.green : Color.red)
+                            }
+                        }
+                        Text(item.reason.map { "\"\($0)\"" } ?? "No reason given").font(.caption).foregroundStyle(.secondary)
+                        if let call { Text(call.why).font(.caption) }
+                        if item.reason == nil {
+                            Button("Say why") { asking = item }.font(.caption.bold()).buttonStyle(.borderless)
+                        }
+                    }
+                }
+            } header: {
+                Text("Skipped sessions")
+            } footer: {
+                if verdict?.key == key, verdict?.byAppleIntelligence == true {
+                    Text("Judged by Apple Intelligence, on this iPhone.")
+                } else {
+                    Text("Judged by Splitday's rules. \(AskCoach.unavailableReason ?? "")")
+                }
+            }
+            .task(id: key) {
+                verdict = store.skipVerdict(weekOf: weekStart)
+                guard verdict?.key != key else { return }
+                judging = true
+                verdict = await store.judgeSkips(weekOf: weekStart)
+                judging = false
+            }
+            .sheet(item: $asking) { item in
+                SkipReasonSheet(question: "Why did you miss \(item.day.formatted(.dateTime.weekday(.wide)))'s \(item.session.lowercased())?") {
+                    store.recordSkipReason($0, on: item.day, session: item.session)
+                }
+            }
+        }
     }
 }

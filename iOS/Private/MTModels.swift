@@ -189,6 +189,16 @@ struct MTActiveInterval: Codable, Hashable {
         return max(0, end.timeIntervalSince(now))
     }
 
+    /// MK26: when the whole program finishes at this pace. Paused: as if you resumed now.
+    func finishTime(at now: Date) -> Date {
+        now.addingTimeInterval(remaining(at: now) + phases.dropFirst(index + 1).reduce(0) { $0 + $1.seconds })
+    }
+
+    /// MK26: how long a program takes from the start, rests included (for "done ~9:42pm" before you start).
+    static func totalSeconds(_ steps: [MTPresetStep]) -> Double {
+        build(name: "", steps: steps, now: .now).phases.reduce(0) { $0 + $1.seconds }
+    }
+
     static func build(name: String, steps: [MTPresetStep], now: Date) -> MTActiveInterval {
         var phases: [MTPhase] = []
         for (stepIndex, step) in steps.enumerated() {

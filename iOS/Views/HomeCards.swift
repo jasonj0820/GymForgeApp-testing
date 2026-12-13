@@ -330,6 +330,7 @@ struct HomeHeroCard: View {
 /// The week at a glance: sessions against your goal, the day row, other goals, Sergeant Cluck.
 struct HomeWeekCard: View {
     @EnvironmentObject private var store: PhoneAppStore
+    @State private var askRestReason = false   // MK26
 
     var body: some View {
         let stats = store.consistency
@@ -370,13 +371,14 @@ struct HomeWeekCard: View {
             }
 
             if store.profile.cluckEnabled {
-                CluckBanner(snapshot: store.cluckSnapshot) { store.snoozeCluckToday() }
+                CluckBanner(snapshot: store.cluckSnapshot) { store.skipToday(reason: $0) }   // MK26: asks why first
             }
 
             HStack(spacing: 8) {
                 if !loggedToday {
                     Button {
-                        store.toggleRestDay()
+                        // MK26: resting on a day with a session planned is a skip: why?
+                        if !store.isRestDay(.now) && store.trainingDayToday { askRestReason = true } else { store.toggleRestDay() }
                     } label: {
                         Label(store.isRestDay(.now) ? "Undo rest day" : "Rest day today",
                               systemImage: store.isRestDay(.now) ? "arrow.uturn.backward" : "moon.zzz")
@@ -394,6 +396,9 @@ struct HomeWeekCard: View {
             NightOutLink()   // MK24.5
         }
         .card()
+        .sheet(isPresented: $askRestReason) {
+            SkipReasonSheet(question: "Resting instead of \(store.sessionTitle(on: .now).lowercased()) today. Why?") { store.restToday(reason: $0) }
+        }
     }
 
     private func chip(_ text: String, icon: String?, color: Color) -> some View {
@@ -667,7 +672,7 @@ struct ReadinessCard: View {
 // MARK: - MK24.4: "Going out?"
 
 /// Under today's session: going out tonight? Opens the night-out planner on today: skip the session, or move
-/// it to a free day this week (Saturday at the latest), one set less for every muscle.
+/// it to a free day this week (Sunday at the latest), one set less for every muscle.
 /// On a day that took a moved session: undo instead.
 struct GoingOutRow: View {
     @EnvironmentObject private var store: PhoneAppStore
@@ -692,18 +697,18 @@ struct GoingOutRow: View {
     }
 }
 
-/// MK25: Thursday on the fixed split: train Friday's chest today and take Friday off instead.
+/// MK25: the rest day before chest on the fixed split (MK26: Friday): train Saturday's chest today and take Saturday off instead.
 struct RestSwapRow: View {
     @EnvironmentObject private var store: PhoneAppStore
 
     var body: some View {
         let cal = Calendar.current
-        if store.fixedSplitOn, cal.component(.weekday, from: .now) == 5,
+        if store.fixedSplitOn, cal.component(.weekday, from: .now) == 6,
            !store.workoutLogs.contains(where: { $0.countsAsTraining && cal.isDateInToday($0.startedAt) }),
-           let friday = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)), store.goingOut(on: friday) == nil,
+           let saturday = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)), store.goingOut(on: saturday) == nil,
            let chest = store.splitRoutine(.chest) {
             Button { Task { await store.startWorkout(chest) } } label: {
-                Label("Train chest today, rest Friday instead", systemImage: "arrow.left.arrow.right")
+                Label("Train chest today, rest Saturday instead", systemImage: "arrow.left.arrow.right")
             }
             .font(.caption)
         }
@@ -754,9 +759,9 @@ struct NightOutLink: View {
     }
 }
 
-/// Pick the night. Splitday shows the session you'd miss and suggests what to do with it: going out Friday
-/// moves chest to Thursday, one set less for every muscle; Sunday's or Monday's is skipped (Friday / Saturday
-/// make up for it). Nights already planned can be undone here.
+/// Pick the night. Splitday shows the session you'd miss and suggests what to do with it: going out Saturday
+/// moves chest to Friday, one set less for every muscle; Monday's or Tuesday's is skipped (Saturday / Sunday
+/// make up for it, MK26). Nights already planned can be undone here.
 struct NightOutPlanner: View {
     @EnvironmentObject private var store: PhoneAppStore
     @Environment(\.dismiss) private var dismiss
@@ -786,7 +791,7 @@ struct NightOutPlanner: View {
                 } header: {
                     Text("Which night?")
                 } footer: {
-                    Text("The session you'd miss goes to a free day that week (Saturday at the latest, the end of the week) with one set less for every muscle, or it's skipped and comes off that week's goal. Sergeant Cluck stays at ease on the night.")
+                    Text("The session you'd miss goes to a free day that week (Sunday at the latest, the end of the week) with one set less for every muscle, or it's skipped and comes off that week's goal. Sergeant Cluck stays at ease on the night.")
                 }
             }
             .navigationTitle("Going out")
@@ -929,7 +934,7 @@ struct NightOutDetail: View {
 
     /// "this week's goal (5 → 4 sessions)", or "that week's goal" for a night next week.
     private var goalWords: String {
-        guard let week = Calendar.current.sundayFirst.dateInterval(of: .weekOfYear, for: .now), week.contains(night) else { return "that week's goal" }
+        guard let week = Calendar.current.mondayFirst.dateInterval(of: .weekOfYear, for: .now), week.contains(night) else { return "that week's goal" }
         let goal = store.thisWeekGoal
         return goal > 0 ? "this week's goal (\(goal) → \(goal - 1) sessions)" : "this week's goal"
     }
@@ -1140,7 +1145,7 @@ struct LockInStartSheet: View {
                 } header: {
                     Text("Every week")
                 } footer: {
-                    Text("Weeks run Sunday to Saturday. Each day is marked, and each week's targets too. A miss stays a miss and nothing resets. Behind on sessions, or missing abs, cardio or More training on Friday and Saturday, Splitday and Sergeant Cluck push harder (noon and 3pm nudges too); the training itself doesn't change. You get a summary at the end.")
+                    Text("Weeks run Monday to Sunday. Each day is marked, and each week's targets too. A miss stays a miss and nothing resets. Behind on sessions, or missing abs, cardio or More training on Saturday and Sunday, Splitday and Sergeant Cluck push harder (noon and 3pm nudges too); the training itself doesn't change. You get a summary at the end.")
                 }
             }
             .navigationTitle("Lock in")
@@ -1282,5 +1287,82 @@ struct LockInSummaryView: View {
         let change = last.value - first.value
         let sign = change >= 0 ? "+" : "−"
         return "\(GFFormat.kg(first.value)) → \(GFFormat.kg(last.value)) kg (\(sign)\(GFFormat.kg(abs(change))))"
+    }
+}
+
+// MARK: - MK26: why a session was skipped
+
+/// "Why?" when a planned gym session is skipped: a quick pick or your own words. Sergeant Cluck judges the week's
+/// skips on Sunday night (Weekly review): a good reason, or you lacking.
+struct SkipReasonSheet: View {
+    let question: String
+    let onSave: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(question).font(.headline)
+                }
+                Section("Pick one") {
+                    ForEach(SkipJudge.quickReasons, id: \.self) { reason in
+                        Button(reason) { save(reason) }
+                    }
+                }
+                Section {
+                    TextField("In your own words", text: $text, axis: .vertical)
+                        .lineLimit(1...4)
+                    Button("Save") { save(text) }
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } footer: {
+                    Text("Sergeant Cluck judges the week's skips on Sunday night\(AskCoach.unavailableReason == nil ? " with Apple Intelligence" : ""): a good reason, or you lacking. It's in the weekly review.")
+                }
+                Section {
+                    Button(SkipJudge.noReason, role: .destructive) { save(SkipJudge.noReason) }
+                }
+            }
+            .navigationTitle("Why?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save(_ reason: String) {
+        onSave(reason.trimmingCharacters(in: .whitespacesAndNewlines))
+        dismiss()
+    }
+}
+
+/// On Today: the oldest session missed in the last 7 days that hasn't been explained yet.
+struct SkippedSessionPrompt: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @State private var asking: SkipItem?
+
+    var body: some View {
+        if let item = store.unansweredSkip {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Missed \(GoingOutText.weekday(item.day))'s session", systemImage: "questionmark.bubble.fill")
+                    .font(.headline)
+                Text("\(item.session) didn't happen. Why? Sergeant Cluck judges the week's skips on Sunday night.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { asking = item } label: {
+                    Label("Tell him why", systemImage: "square.and.pencil").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .card()
+            .sheet(item: $asking) { item in
+                SkipReasonSheet(question: "Why did you miss \(GoingOutText.weekday(item.day))'s \(item.session.lowercased())?") {
+                    store.recordSkipReason($0, on: item.day, session: item.session)
+                }
+            }
+        }
     }
 }

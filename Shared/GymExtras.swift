@@ -58,6 +58,10 @@ public struct GymExtras: Codable, Equatable {
     public var equivalents: [String: WeightEquivalent]
     /// MK25.3: training at home: workouts use the equivalents.
     public var trainingAtHome: Bool
+    /// MK26: why planned sessions were skipped, in your words.
+    public var skipReasons: [SkipReason]
+    /// MK26: the end-of-week call on each week's skips.
+    public var skipVerdicts: [SkipVerdict]
 
     public init(restDays: [Date] = [], painFlags: [PainFlag] = [], nutrition: [NutritionDay] = [],
                 tape: [TapeEntry] = [], nutritionPhase: NutritionPhase? = nil, phases: [PhaseRecord] = [],
@@ -94,6 +98,8 @@ public struct GymExtras: Codable, Equatable {
         self.lockIns = []
         self.equivalents = [:]
         self.trainingAtHome = false
+        self.skipReasons = []
+        self.skipVerdicts = []
     }
 
     enum CodingKeys: String, CodingKey {
@@ -102,6 +108,7 @@ public struct GymExtras: Codable, Equatable {
         case checkIns, dayNotes, liftGoals, busyWeeks
         case foodLog, savedMeals, recipes, prepPlan, water, caffeine, dayTags, goalWeight, hoops
         case sessionMoves, lockIns, equivalents, trainingAtHome
+        case skipReasons, skipVerdicts
     }
 
     public init(from decoder: Decoder) throws {
@@ -138,6 +145,13 @@ public struct GymExtras: Codable, Equatable {
         lockIns = try c.decodeIfPresent([LockIn].self, forKey: .lockIns) ?? []
         equivalents = try c.decodeIfPresent([String: WeightEquivalent].self, forKey: .equivalents) ?? [:]
         trainingAtHome = try c.decodeIfPresent(Bool.self, forKey: .trainingAtHome) ?? false
+        skipReasons = try c.decodeIfPresent([SkipReason].self, forKey: .skipReasons) ?? []
+        skipVerdicts = try c.decodeIfPresent([SkipVerdict].self, forKey: .skipVerdicts) ?? []
+    }
+
+    /// MK26: the reason given for skipping `date`'s session, if any.
+    public func skipReason(on date: Date, calendar: Calendar = .current) -> SkipReason? {
+        skipReasons.last { calendar.isDate($0.day, inSameDayAs: date) }
     }
 
     /// MK20.2: the weigh-in logged on the same day as `date`, if any.
@@ -557,7 +571,7 @@ public struct LockIn: Codable, Equatable, Identifiable {
     /// MK25: weekly targets on top of the gym sessions: More training (days), an abs session, a cardio session.
     public static let moreTrainingPerWeek = 5
 
-    /// MK25: one lock-in week (Sunday to Saturday, only the days inside the lock-in).
+    /// MK25: one lock-in week (MK26: Monday to Sunday, only the days inside the lock-in).
     public struct Week: Equatable {
         public var start: Date
         public var sessions: Int
@@ -581,7 +595,7 @@ public struct LockIn: Codable, Equatable, Identifiable {
         public var allMet: Bool { gymMet && moreTrainingMet && abs && cardio }
     }
 
-    /// MK25: Friday and Saturday, what the week still needs besides gym sessions ("abs", "cardio",
+    /// MK25: the week's last two days (MK26: Saturday and Sunday), what the week still needs besides gym sessions ("abs", "cardio",
     /// "More training 3 of 5" while 5 is still reachable). `daysLeft` counts today.
     public static func stillToDo(_ week: Week, daysLeft: Int) -> [String] {
         var missing: [String] = []
@@ -628,7 +642,7 @@ public struct LockIn: Codable, Equatable, Identifiable {
         public var date: Date
         public var isToday: Bool
         public var trained: Bool
-        /// A session was planned (the fixed split's Mon/Tue/Wed/Fri/Sat, a planned routine, a moved session).
+        /// A session was planned (the fixed split's Mon/Tue/Wed/Sat/Sun, a planned routine, a moved session).
         public var trainingDay: Bool
         /// Sick or travel day.
         public var excused: Bool
@@ -692,8 +706,8 @@ public struct LockIn: Codable, Equatable, Identifiable {
     }
 
     /// Push harder on getting to the gym (the training doesn't change) when this week is behind 4 sessions — at most
-    /// one spare day left (Saturday is the last) for the ones still needed — or last week ended under 4 and nothing's
-    /// done yet this week. `daysLeft`: days from today to Saturday that can still hold a session.
+    /// one spare day left (Sunday is the last) for the ones still needed — or last week ended under 4 and nothing's
+    /// done yet this week. `daysLeft`: days from today to Sunday that can still hold a session.
     public static func behind(sessions: Int, daysLeft: Int, lastWeek: Int?) -> Bool {
         let needed = sessionsPerWeek - sessions
         guard needed > 0 else { return false }
@@ -724,4 +738,186 @@ public struct WeightEquivalent: Codable, Hashable {
     }
     /// This machine ÷ usual (0 when not set up).
     public var ratio: Double { usualKg > 0 && hereKg > 0 ? hereKg / usualKg : 0 }
+}
+
+// MARK: - MK26: skip reasons and the end-of-week verdict
+
+/// Why a planned gym session didn't happen, in your words.
+public struct SkipReason: Codable, Equatable {
+    /// The day skipped (start of day).
+    public var day: Date
+    /// What was planned ("Back + rear delts").
+    public var session: String
+    public var reason: String
+
+    public init(day: Date, session: String, reason: String) {
+        self.day = day
+        self.session = session
+        self.reason = reason
+    }
+}
+
+/// One skipped session in a week, as the judge sees it.
+public struct SkipItem: Equatable, Identifiable {
+    public var id: Date { day }
+    public var day: Date
+    public var session: String
+    /// nil = you never said why.
+    public var reason: String?
+    /// Skipped from the night-out planner.
+    public var nightOut: Bool
+
+    public init(day: Date, session: String, reason: String?, nightOut: Bool = false) {
+        self.day = day
+        self.session = session
+        self.reason = reason
+        self.nightOut = nightOut
+    }
+}
+
+/// Sergeant Cluck's end-of-week call: each skip a good reason or you lacking, and his verdict on the week.
+public struct SkipVerdict: Codable, Equatable {
+    public struct Call: Codable, Equatable {
+        public var day: Date
+        public var fair: Bool
+        public var why: String
+
+        public init(day: Date, fair: Bool, why: String) {
+            self.day = day
+            self.fair = fair
+            self.why = why
+        }
+    }
+
+    public var weekStart: Date
+    public var calls: [Call]
+    public var summary: String
+    public var byAppleIntelligence: Bool
+    /// What was judged (days and reasons): a new skip or a changed reason gets judged again.
+    public var key: String
+
+    public init(weekStart: Date, calls: [Call], summary: String, byAppleIntelligence: Bool, key: String) {
+        self.weekStart = weekStart
+        self.calls = calls
+        self.summary = summary
+        self.byAppleIntelligence = byAppleIntelligence
+        self.key = key
+    }
+
+    public var lacking: Int { calls.filter { !$0.fair }.count }
+
+    /// "Good reasons", "Slacking", "Mixed: 1 of 3 fair".
+    public var headline: String {
+        if lacking == 0 { return "Good reasons" }
+        if lacking == calls.count { return "Slacking" }
+        return "Mixed: \(calls.count - lacking) of \(calls.count) fair"
+    }
+}
+
+/// MK26: judging the week's skips. Apple Intelligence does it when it can (`instructions`, `prompt`, `parse`);
+/// the rules here are the fallback, and fill in any skip the model's answer leaves out.
+public enum SkipJudge {
+    /// The quick picks on the "Why?" sheet.
+    public static let quickReasons = ["Sick", "Injured", "Work", "Uni or exams", "Family", "Travelling", "Too tired",
+                                      "Couldn't be bothered", "Forgot"]
+    public static let noReason = "No real reason"
+
+    private static let solid = ["sick", "ill", "flu", "fever", "covid", "vomit", "injur", "pain", "hurt", "doctor", "hospital",
+                                "physio", "dentist", "appointment", "exam", "test", "funeral", "emergency", "family",
+                                "travel", "flight", "trip", "wedding"]
+    private static let lacking = ["tired", "lazy", "bothered", "motivat", "feel like", "felt like", "forgot", "overslept",
+                                  "slept in", "game", "gaming", "netflix", "youtube", "tiktok", "bored", "meh", "hungover",
+                                  "hangover", "no reason", "no real reason", "nah", "couldn't be", "didn't want"]
+    private static let obligations = ["work", "shift", "uni", "assignment", "deadline", "study", "class", "lecture", "car",
+                                      "closed", "power", "storm", "flood", "kid", "mum", "dad", "partner", "move", "moving"]
+
+    /// The rules' call on one skip. `nightsOutBefore`: skipped nights out earlier the same week.
+    public static func rule(_ item: SkipItem, nightsOutBefore: Int) -> SkipVerdict.Call {
+        func call(_ fair: Bool, _ why: String) -> SkipVerdict.Call { SkipVerdict.Call(day: item.day, fair: fair, why: why) }
+        if item.nightOut {
+            return nightsOutBefore == 0 ? call(true, "Your one planned night out this week.")
+                : call(false, "A second night out the same week. That one's on you.")
+        }
+        guard let reason = item.reason?.lowercased().replacingOccurrences(of: "’", with: "'"),
+              !reason.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return call(false, "No reason given.")
+        }
+        // Whole words by their start ("ill", "illness"; not "still"); phrases anywhere.
+        let words = reason.split { !$0.isLetter && $0 != "'" }.map(String.init)
+        func has(_ keys: [String]) -> Bool {
+            keys.contains { key in key.contains(" ") ? reason.contains(key) : words.contains { $0.hasPrefix(key) } }
+        }
+        if has(solid) { return call(true, "A real reason. Rest up and get back to it.") }
+        if has(lacking) { return call(false, "That's not a reason, soldier. That's an excuse.") }
+        if has(obligations) { return call(true, "Life got in the way. Fair, once.") }
+        return call(true, "Taking your word for it.")
+    }
+
+    public static func judgeByRules(_ items: [SkipItem]) -> [SkipVerdict.Call] {
+        var nightsOut = 0
+        return items.map { item in
+            defer { if item.nightOut { nightsOut += 1 } }
+            return rule(item, nightsOutBefore: nightsOut)
+        }
+    }
+
+    /// Sergeant Cluck's line on the week, from the calls.
+    public static func summary(_ calls: [SkipVerdict.Call]) -> String {
+        let lazy = calls.filter { !$0.fair }.count
+        if calls.isEmpty { return "No skipped sessions this week. Outstanding." }
+        if lazy == 0 { return "\(calls.count == 1 ? "One skip" : "\(calls.count) skips"), all with good reasons. Accepted. Now get back in there." }
+        if lazy == calls.count { return "\(lazy == 1 ? "One skip" : "\(lazy) skips") and not one real reason. You were lacking, soldier. Fix it this week." }
+        return "\(calls.count - lazy) fair, \(lazy) lacking. The fair ones I'll let go. The rest: no repeats this week."
+    }
+
+    /// What was judged: a new skip or a changed reason means a new verdict.
+    public static func key(_ items: [SkipItem]) -> String {
+        items.map { "\(Int($0.day.timeIntervalSince1970))|\($0.nightOut ? "out" : ($0.reason ?? "-"))" }.joined(separator: ";")
+    }
+
+    /// For Apple's on-device model.
+    public static let instructions = """
+    You are Sergeant Cluck, the strict but fair drill-sergeant chicken in a gym app. At the end of the week you judge \
+    each skipped gym session: was it a good reason, or was the lifter lacking? Good reasons: illness, injury, exams or \
+    real deadlines, work shifts, family matters, travel, emergencies, and one planned night out a week. Lacking: tired \
+    without a cause, no motivation, forgot, couldn't be bothered, games or TV, a second night out, or no reason at all. \
+    Reply with one line per skip, exactly: number | fair | why  or  number | lacking | why  (why is at most 12 words). \
+    Then one last line: verdict | one or two sentences on the whole week in Sergeant Cluck's voice. Never give medical advice.
+    """
+
+    public static func prompt(_ items: [SkipItem], calendar: Calendar = .current) -> String {
+        let lines = items.enumerated().map { index, item in
+            let day = calendar.weekdaySymbols[calendar.component(.weekday, from: item.day) - 1]
+            let why = item.nightOut ? "night out (planned)" : (item.reason ?? "no reason given")
+            return "\(index + 1). \(day), \(item.session): \(why)"
+        }
+        return "Skipped sessions this week:\n" + lines.joined(separator: "\n")
+    }
+
+    /// Reads the model's answer. A skip it left out (or an unreadable line) gets the rules' call; no verdict line
+    /// gets the rules' summary. nil when nothing at all could be read.
+    public static func parse(_ answer: String, items: [SkipItem]) -> (calls: [SkipVerdict.Call], summary: String)? {
+        var read: [Int: SkipVerdict.Call] = [:]
+        var verdict: String?
+        for raw in answer.split(whereSeparator: \.isNewline) {
+            let parts = raw.split(separator: "|", maxSplits: 2).map { $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "*-."))) }
+            guard parts.count >= 2 else { continue }
+            if parts[0].lowercased() == "verdict" {
+                verdict = parts[1...].joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                continue
+            }
+            guard let number = Int(parts[0]), items.indices.contains(number - 1) else { continue }
+            let word = parts[1].lowercased()
+            let fair: Bool
+            if ["fair", "good", "good reason", "ok", "valid"].contains(word) { fair = true }
+            else if ["lacking", "lazy", "slacking", "not fair", "bad", "excuse"].contains(word) { fair = false }
+            else { continue }
+            let why = parts.count > 2 && !parts[2].isEmpty ? parts[2] : (fair ? "Fair." : "Lacking.")
+            read[number - 1] = SkipVerdict.Call(day: items[number - 1].day, fair: fair, why: why)
+        }
+        guard !read.isEmpty else { return nil }
+        let rules = judgeByRules(items)
+        let calls = items.indices.map { read[$0] ?? rules[$0] }
+        return (calls, verdict.flatMap { $0.isEmpty ? nil : $0 } ?? summary(calls))
+    }
 }

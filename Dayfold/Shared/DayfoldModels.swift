@@ -283,9 +283,9 @@ enum ScheduleEngine {
     /// Abs once a week on a rest day: shown on the first rest day of the week, kept (done) once you've
     /// ticked it, and back the next week. `restDay` = no session planned or logged today.
     static func absTask(completions: [String: DayfoldCompletion], restDay: Bool, now: Date, calendar: Calendar = .current) -> RoutineTask? {
-        var sundayFirst = calendar
-        sundayFirst.firstWeekday = 1   // MK25: Splitday's weeks run Sunday to Saturday
-        guard let week = sundayFirst.dateInterval(of: .weekOfYear, for: now) else { return nil }
+        var mondayFirst = calendar
+        mondayFirst.firstWeekday = 2   // MK26: Splitday's weeks run Monday to Sunday
+        guard let week = mondayFirst.dateInterval(of: .weekOfYear, for: now) else { return nil }
         let doneDay = completions.values.first { $0.taskID == RoutineTask.absID && $0.done && week.contains($0.occurrence) }?.occurrence
         guard let day = doneDay ?? (restDay ? calendar.startOfDay(for: now) : nil) else { return nil }
         return RoutineTask(id: RoutineTask.absID, title: "Abs · 10 min (rest-day core)", routine: .weekly,

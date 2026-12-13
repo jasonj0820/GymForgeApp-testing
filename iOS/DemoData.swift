@@ -14,8 +14,8 @@ enum Demo {
         var random = Seeded(seed: 20261115)
         let routines = SeedData.starterRoutines
         let chest = routines[0], back = routines[1], legs = routines[2]
-        // weekday (1 = Sunday) → routine: Mon chest, Tue back, Wed legs, Fri chest, Sat back.
-        let split: [Int: WorkoutRoutine] = [2: chest, 3: back, 4: legs, 6: chest, 7: back]
+        // weekday (1 = Sunday) → routine (MK26): Mon chest, Tue back, Wed legs, Sat chest, Sun back.
+        let split: [Int: WorkoutRoutine] = [2: chest, 3: back, 4: legs, 7: chest, 1: back]
         // Starting weight, and kg gained per session done.
         let plan: [String: (start: Double, gain: Double)] = [
             "Incline Machine Press": (50, 0.45), "Chest Press": (60, 0.5), "Cable Fly": (15, 0.12),
