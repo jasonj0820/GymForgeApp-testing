@@ -697,18 +697,18 @@ struct GoingOutRow: View {
     }
 }
 
-/// MK25: the rest day before chest on the fixed split (MK26: Friday): train Saturday's chest today and take Saturday off instead.
+/// MK25: the rest day before chest on the fixed split (MK27: Thursday): train Friday's chest today and take Friday off instead.
 struct RestSwapRow: View {
     @EnvironmentObject private var store: PhoneAppStore
 
     var body: some View {
         let cal = Calendar.current
-        if store.fixedSplitOn, cal.component(.weekday, from: .now) == 6,
+        if store.fixedSplitOn, cal.component(.weekday, from: .now) == 5,
            !store.workoutLogs.contains(where: { $0.countsAsTraining && cal.isDateInToday($0.startedAt) }),
-           let saturday = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)), store.goingOut(on: saturday) == nil,
+           let friday = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)), store.goingOut(on: friday) == nil,
            let chest = store.splitRoutine(.chest) {
             Button { Task { await store.startWorkout(chest) } } label: {
-                Label("Train chest today, rest Saturday instead", systemImage: "arrow.left.arrow.right")
+                Label("Train chest today, rest Friday instead", systemImage: "arrow.left.arrow.right")
             }
             .font(.caption)
         }
@@ -759,9 +759,9 @@ struct NightOutLink: View {
     }
 }
 
-/// Pick the night. Splitday shows the session you'd miss and suggests what to do with it: going out Saturday
-/// moves chest to Friday, one set less for every muscle; Monday's or Tuesday's is skipped (Saturday / Sunday
-/// make up for it, MK26). Nights already planned can be undone here.
+/// Pick the night. Splitday shows the session you'd miss and suggests what to do with it: going out Friday
+/// moves chest to Thursday, one set less for every muscle; Monday's or Tuesday's is skipped (Friday / Saturday
+/// make up for it, MK27). Nights already planned can be undone here.
 struct NightOutPlanner: View {
     @EnvironmentObject private var store: PhoneAppStore
     @Environment(\.dismiss) private var dismiss

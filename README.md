@@ -1,4 +1,11 @@
-# Splitday MK26.1 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK27 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK27 — six days a week (home gym)
+- **The split**: Mon chest · Tue back · Wed heavy legs · Thu rest · Fri chest · Sat back · Sun light legs. Thursday is the only rest day: legs if Wednesday was missed, or Friday's chest (then Friday's off). Missed Monday chest → Friday's chest gets the extra set; missed Tuesday back → Saturday's back.
+- **Sunday light legs**: a new routine, **Legs (light)**, added once to your routines (edit it like any other; a legs routine with "light" in its name is the light day): Bulgarian split squat, single-leg RDL, step-ups, Smith hip thrust, single-leg calf raise, single-leg balance. Barefoot, up fast and down slow for the explosive part — **no jumping**.
+- **Abs on chest and back days**: each ends with one abs exercise — hanging leg raises after chest, cable crunches after back (the grip's done by then) — unless the routine already has one. Six sets of abs in a week count as the week's abs (lock-in target, Thursday's abs suggestion).
+- Weekends (Sat back, Sun light legs) still finish with the 10–20 min run. No legs, heavy or light, the day before basketball (or before it the same day).
+- Going out: Friday's chest → Thursday; Saturday's back → Thursday if it's free; Wednesday's legs → Thursday; Monday's, Tuesday's and Sunday's are skipped. Plan week fills Mon–Wed and Fri–Sun, leaving Thursday open.
 
 ## MK26.1 — lock-in protein as a percentage
 - Protein in a lock-in is no longer pass/fail: each day keeps the percentage of the target you got (rounded down, so 159 of 160 g is 99%). Short of the target shows half-filled orange, not a red ✗, and doesn't make it a missed day (it isn't a perfect day either).

@@ -170,6 +170,7 @@ extension PhoneAppStore {
             if day.protectLowerBack { routine = FixedSplit.protectingLowerBack(routine) }
             if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4/24.5: moved for a night out, one set less per muscle
             if day.beforeBasketball { routine = FixedSplit.easierBeforeBasketball(routine) }   // MK25.2
+            routine = FixedSplit.withAbs(routine, slot: slot)   // MK27: chest and back days end with one abs exercise
             // MK25: Saturday and Sunday are the longer sessions, finished with a 10–20 min run.
             if [1, 7].contains(Calendar.current.component(.weekday, from: .now)) { routine = FixedSplit.withWeekendRun(routine) }
             return routine
@@ -353,14 +354,12 @@ extension PhoneAppStore {
     /// and rest on the others if you want. Days already planned, and days gone, are left alone.
     func autoPlan(days: [Date], trainingWeekdays: Set<Int>, restOthers: Bool, calendar: Calendar = .current) {
         let today = calendar.startOfDay(for: .now)
-        // MK25: fixed days — Sun/Fri chest, Mon/Sat back, Tue legs, Thursday rest; Wednesday stays open (buffer or makeup legs).
+        // MK27: fixed days — Mon/Fri chest, Tue/Sat back, Wed legs, Sun light legs; Thursday stays open (rest, the
+        // legs make-up, or Friday's chest).
         if fixedSplitOn, FixedSplit.Slot.allCases.allSatisfy({ splitRoutine($0) != nil }) {
             for day in days.sorted() where calendar.startOfDay(for: day) >= today && dayChoice(on: day) == .unplanned {
-                let weekday = calendar.component(.weekday, from: day)
-                if let slot = FixedSplit.plannedSlot(weekday: weekday), let routine = splitRoutine(slot) {
+                if let slot = FixedSplit.plannedSlot(weekday: calendar.component(.weekday, from: day)), let routine = splitRoutine(slot) {
                     setDay(day, to: .routine(routine.id))
-                } else if weekday == 6, restOthers {   // MK26: Friday's the rest day
-                    setDay(day, to: .rest)
                 }
             }
             return
@@ -634,8 +633,8 @@ extension PhoneAppStore {
                                sleepHours: sleepNightsAll.last { cal.isDate($0.date, inSameDayAs: date) }?.hoursAsleep)
     }
 
-    /// A session was planned that day: a moved one, a planned routine, or the fixed split's day (MK26: Mon, Tue, Wed,
-    /// Sat, Sun; Saturday not after chest on Friday; a make-up day isn't an extra one). MK26: the skip question uses it too.
+    /// A session was planned that day: a moved one, a planned routine, or the fixed split's day (MK27: every day but
+    /// Thursday; Friday not after chest on Thursday; a make-up day isn't an extra one). MK26: the skip question uses it too.
     func plannedTrainingDay(_ date: Date) -> Bool {
         if movedIn(on: date) != nil { return true }
         switch dayChoice(on: date) {
@@ -699,8 +698,11 @@ extension PhoneAppStore {
         if dayfold?.snapshot.completions.values.contains(where: {
             $0.taskID == RoutineTask.absID && $0.done && $0.occurrence >= Calendar.current.startOfDay(for: from) && $0.occurrence < to
         }) == true { return true }
-        return workoutLogs.contains { log in
-            guard log.startedAt >= from, log.startedAt < to else { return false }
+        let logs = workoutLogs.filter { $0.startedAt >= from && $0.startedAt < to }
+        // MK27: the abs exercise at the end of chest and back days adds up: 6+ sets in the week count too.
+        let coreSets = logs.reduce(0) { $0 + $1.exercises.filter { !$0.isCardio && $0.category == .core }.reduce(0) { $0 + $1.sets.count } }
+        if coreSets >= 6 { return true }
+        return logs.contains { log in
             if log.routineID == FixedSplit.absSessionID { return true }
             let lifting = log.exercises.filter { !$0.isCardio }
             let core = lifting.filter { $0.category == .core }.reduce(0) { $0 + $1.sets.count }

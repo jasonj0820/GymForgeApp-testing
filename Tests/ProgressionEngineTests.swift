@@ -170,7 +170,7 @@ struct GymForgeChecks {
         // Watch sync codec
         if let packed = try? SyncCodec.pack(.snapshot, AppSnapshot(routines: SeedData.starterRoutines, workoutLogs: logs, weeklyGoal: 4)),
            let unpacked = try? SyncCodec.unpack(packed), let snap = try? unpacked.decode(AppSnapshot.self) {
-            check(snap.routines.count == 3 && unpacked.type == .snapshot, "compressed sync payload round-trips")
+            check(snap.routines.count == SeedData.starterRoutines.count && unpacked.type == .snapshot, "compressed sync payload round-trips")
         } else {
             check(false, "compressed sync payload round-trips")
         }
@@ -653,22 +653,36 @@ struct GymForgeChecks {
                 FixedSplit.day(day(offset, hour: 7), done: done.map { (day($0.0, hour: 18), $0.1) }, court: nil, calendar: cal)
             }
             check(cal.component(.weekday, from: sun) == 2, "split fixture starts on a Monday")
+            // MK27: six days.
             check(plan(0, []).kind == .train(.chest) && plan(1, []).kind == .train(.back) && plan(2, []).kind == .train(.legs)
-                  && plan(4, []).kind == .rest && plan(5, [(0, .chest)]).kind == .train(.chest) && plan(6, [(1, .back)]).kind == .train(.back),
-                  "Mon chest · Tue back · Wed legs · Fri rest · Sat chest · Sun back")
+                  && plan(3, [(2, .legs)]).kind == .rest && plan(4, [(0, .chest)]).kind == .train(.chest)
+                  && plan(5, [(1, .back)]).kind == .train(.back) && plan(6, []).kind == .train(.legsLight),
+                  "Mon chest · Tue back · Wed legs · Thu rest · Fri chest · Sat back · Sun light legs")
             check(plan(1, []).kind == .train(.back), "missed Monday isn't shifted: Tuesday is still back")
-            check(plan(3, [(2, .legs)]).kind == .rest, "legs done Wednesday → Thursday is a buffer day")
             check(plan(3, [(0, .chest), (1, .back)]).kind == .train(.legs), "Wednesday missed → legs move to Thursday")
-            check(plan(6, [(0, .chest), (2, .legs)]).compensate, "Tuesday back missed → Sunday back gets the extra sets")
-            let fri = plan(5, [(1, .back), (2, .legs)])
-            check(fri.kind == .train(.chest) && fri.compensate, "Monday chest missed → Saturday chest compensates")
-            check(!plan(5, [(0, .chest)]).compensate, "Monday chest done → normal Saturday chest")
-            check(plan(4, [(0, .chest), (4, .chest)]).kind == .train(.chest) && plan(5, [(0, .chest), (4, .chest)]).kind == .rest,
-                  "chest done Friday → Saturday's the rest day")
+            check(plan(6, [(6, .legsLight)]).kind == .train(.legsLight) && plan(6, [(2, .legs)]).kind == .train(.legsLight),
+                  "light legs on Sunday whether or not Wednesday's heavy legs were done")
+            check(plan(5, [(0, .chest), (2, .legs)]).compensate, "Tuesday back missed → Saturday back gets the extra sets")
+            let fri = plan(4, [(1, .back), (2, .legs)])
+            check(fri.kind == .train(.chest) && fri.compensate, "Monday chest missed → Friday chest compensates")
+            check(!plan(4, [(0, .chest)]).compensate, "Monday chest done → normal Friday chest")
+            check(plan(3, [(0, .chest), (2, .legs), (3, .chest)]).kind == .train(.chest) && plan(4, [(0, .chest), (2, .legs), (3, .chest)]).kind == .rest,
+                  "chest done Thursday → Friday's the rest day")
+            check(!plan(6, []).notes.contains { $0.contains("abs") } && plan(0, []).notes.contains { $0.contains("abs") },
+                  "chest and back days say they end with abs; light legs doesn't")
 
             let chest = SeedData.chestRoutine, back = SeedData.backRoutine
-            check(FixedSplit.slot(of: chest) == .chest && FixedSplit.slot(of: back) == .back && FixedSplit.slot(of: SeedData.legRoutine) == .legs,
-                  "routines map to slots by their exercises")
+            check(FixedSplit.slot(of: chest) == .chest && FixedSplit.slot(of: back) == .back && FixedSplit.slot(of: SeedData.legRoutine) == .legs
+                  && FixedSplit.slot(of: SeedData.lightLegRoutine) == .legsLight,
+                  "routines map to slots by their exercises; a legs routine named light is Sunday's")
+            // MK27: one abs exercise at the end of chest and back days, before any cardio; not twice, not on legs.
+            let chestAbs = FixedSplit.withAbs(FixedSplit.withWeekendRun(chest), slot: .chest)
+            check(chestAbs.exercises.map(\.exercise.name).suffix(2) == ["Hanging Leg Raise", "Treadmill Run"],
+                  "chest: hanging leg raise, then the run — got \(chestAbs.exercises.map(\.exercise.name))")
+            check(FixedSplit.withAbs(back, slot: .back).exercises.last?.exercise.name == "Cable Crunch"
+                  && FixedSplit.withAbs(chestAbs, slot: .chest).exercises.count == chestAbs.exercises.count
+                  && FixedSplit.withAbs(SeedData.legRoutine, slot: .legs).exercises.count == SeedData.legRoutine.exercises.count,
+                  "back: cable crunch; never added twice; legs untouched")
             let boosted = FixedSplit.compensated(chest, slot: .chest)
             check(boosted.exercises.prefix(2).allSatisfy { $0.exercise.defaultSets == 4 } && boosted.exercises[2].exercise.defaultSets == 3
                   && boosted.exercises.allSatisfy { $0.exercise.notes?.contains("0 RIR") == true || $0.exercise.isCardio },
@@ -912,35 +926,36 @@ struct GymForgeChecks {
               "Mon chest, Tue back, Wed legs")
         check(split(11, [(at(10), .legs)]).kind == .rest, "Thursday is a buffer once legs are done")
         check(split(11, []).kind == .train(.legs), "Wednesday missed → legs on Thursday")
-        check(split(12, [(at(10), .legs)]).kind == .rest && split(13, [(at(8), .chest)]).kind == .train(.chest),
-              "Friday rest, Saturday chest (no basketball question)")
+        check(split(12, [(at(8), .chest)]).kind == .train(.chest) && split(13, [(at(9), .back)]).kind == .train(.back)
+              && split(14, [(at(10), .legs)]).kind == .train(.legsLight),
+              "MK27: Friday chest (no basketball question), Saturday back, Sunday light legs")
 
         // MK24.4: "Going out?" — skip a day's session or move it (week of Mon 9 Nov).
         func dayStart(_ day: Int) -> Date { brisbane.startOfDay(for: at(day)) }
         func planned(_ day: Int, _ done: [(date: Date, slot: FixedSplit.Slot)], _ moves: [SessionMove]) -> FixedSplit.Day {
             FixedSplit.day(at(day, 12, 0), done: done, court: nil, moves: moves, calendar: brisbane)
         }
-        let outSaturday = [SessionMove(day: dayStart(13), movedTo: dayStart(12), slot: .chest)]
-        let movedFri = planned(12, [(at(10), .legs)], outSaturday)
-        check(movedFri.kind == .train(.chest) && movedFri.lighter && movedFri.title.contains("from Sat"),
-              "going out Saturday → Friday does Saturday's chest, lighter")
-        let outSat = planned(13, [(at(12), .chest)], outSaturday)
-        check(outSat.kind == .rest && outSat.title.contains("Fri"), "…and Saturday is a night off (no basketball question)")
+        let outFriday = [SessionMove(day: dayStart(12), movedTo: dayStart(11), slot: .chest)]
+        let movedThu = planned(11, [(at(10), .legs)], outFriday)
+        check(movedThu.kind == .train(.chest) && movedThu.lighter && movedThu.title.contains("from Fri"),
+              "going out Friday → Thursday does Friday's chest, lighter")
+        let outFri = planned(12, [(at(11), .chest)], outFriday)
+        check(outFri.kind == .rest && outFri.title.contains("Thu"), "…and Friday is a night off (no basketball question)")
         let skipTuesday = [SessionMove(day: dayStart(9), slot: .back)]
         check(planned(9, [], skipTuesday).kind == .rest, "a skipped day is rest")
-        check(planned(14, [(at(8), .chest)], skipTuesday).compensate, "Tuesday skipped → Sunday's back gets the extra sets")
+        check(planned(13, [(at(8), .chest)], skipTuesday).compensate, "Tuesday skipped → Saturday's back gets the extra sets")
         let mondayMorning = at(8, 8, 0)   // MK26: the week's first morning, Monday's
-        check(FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: [], calendar: brisbane) == [dayStart(11), dayStart(12)],
-              "Saturday's session can go to Thursday or Friday, the free days")
-        check(FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: [], calendar: brisbane) == [dayStart(11), dayStart(12)],
+        check(FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: [], calendar: brisbane) == [dayStart(11)],
+              "MK27: Saturday's session can go to Thursday, the one free day")
+        check(FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: [], calendar: brisbane) == [dayStart(11)],
               "Sunday's can go earlier too")
-        check(FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: skipTuesday, calendar: brisbane) == [dayStart(11), dayStart(12)],
+        check(FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: skipTuesday, calendar: brisbane) == [dayStart(11)],
               "a night out (Tuesday skipped) doesn't take another day's session")
-        check(FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: outSaturday, calendar: brisbane) == [dayStart(11)],
-              "Friday holds Saturday's session and Saturday's a night out: Thursday's left for Sunday's")
-        check(FixedSplit.moveTargets(for: at(13), now: at(11, 8, 0), done: [(at(8), .chest), (at(9), .back)], moves: [], calendar: brisbane) == [dayStart(12)],
-              "Wednesday's legs missed → Thursday holds legs; Friday's still free")
-        check(FixedSplit.moveTargets(for: at(14), now: at(12, 19, 0), done: [(at(10), .legs), (at(12, 17, 0), .chest)], moves: [], calendar: brisbane).isEmpty,
+        check(FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: outFriday, calendar: brisbane).isEmpty,
+              "Thursday holds Friday's chest: nowhere left for Saturday's")
+        check(FixedSplit.moveTargets(for: at(13), now: at(11, 8, 0), done: [(at(8), .chest), (at(9), .back)], moves: [], calendar: brisbane).isEmpty,
+              "Wednesday's legs missed → Thursday holds legs; nothing else is free")
+        check(FixedSplit.moveTargets(for: at(14), now: at(11, 19, 0), done: [(at(10), .legs), (at(11, 17, 0), .chest)], moves: [], calendar: brisbane).isEmpty,
               "already trained today → today can't take another session")
         // MK24.5: one set less for every muscle, off that muscle's last exercise.
         let lightChest = FixedSplit.lighter(SeedData.chestRoutine)
@@ -970,15 +985,16 @@ struct GymForgeChecks {
         func advice(_ day: Int, _ targets: [Date]) -> NightOutAdvice.Action {
             FixedSplit.nightOutAdvice(for: dayStart(day), targets: targets, calendar: brisbane).action
         }
-        check(advice(13, [dayStart(11), dayStart(12)]) == .move(dayStart(12)), "going out Saturday → move chest to Friday")
-        check(advice(14, [dayStart(11), dayStart(12)]) == .move(dayStart(12)), "going out Sunday → back to Friday")
-        check(advice(10, [dayStart(11), dayStart(12)]) == .move(dayStart(11)), "going out Wednesday → legs to Thursday (the make-up day)")
-        check(advice(8, [dayStart(12)]) == .skip && advice(9, [dayStart(12)]) == .skip,
-              "Monday's chest / Tuesday's back: skip, Saturday / Sunday make up for it")
-        check(advice(13, []) == .skip, "nowhere free → skip")
-        check(advice(14, [dayStart(9), dayStart(13)]) == .move(dayStart(13)), "no Friday free → the closest day before")
-        check(advice(14, FixedSplit.moveTargets(for: at(14), now: mondayMorning, done: [], moves: outSaturday, calendar: brisbane)) == .move(dayStart(11)),
-              "out Saturday and Sunday: Sunday's back goes to Thursday")
+        check(advice(12, [dayStart(11)]) == .move(dayStart(11)), "going out Friday → move chest to Thursday")
+        check(advice(13, [dayStart(11)]) == .move(dayStart(11)), "going out Saturday → back to Thursday")
+        check(advice(10, [dayStart(11)]) == .move(dayStart(11)), "going out Wednesday → legs to Thursday (the make-up day)")
+        check(advice(8, [dayStart(11)]) == .skip && advice(9, [dayStart(11)]) == .skip,
+              "Monday's chest / Tuesday's back: skip, Friday / Saturday make up for it")
+        check(advice(14, [dayStart(11)]) == .skip, "going out Sunday: the light legs are just skipped")
+        check(advice(12, []) == .skip, "nowhere free → skip")
+        check(advice(13, [dayStart(9), dayStart(12)]) == .move(dayStart(12)), "no Thursday free → the closest day before")
+        check(advice(13, FixedSplit.moveTargets(for: at(13), now: mondayMorning, done: [], moves: outFriday, calendar: brisbane)) == .skip,
+              "out Friday (chest on Thursday) and Saturday: Saturday's back is skipped")
         check(NightOutAdvice.closest(for: dayStart(10), targets: [dayStart(12), dayStart(13)], calendar: brisbane).action == .move(dayStart(12)),
               "nothing free before → the first free day after")
         let thursdayAhead = FixedSplit.day(at(11, 12, 0), done: [], court: nil, now: mondayMorning, calendar: brisbane)
@@ -987,8 +1003,8 @@ struct GymForgeChecks {
         check(planned(11, [(at(8), .chest), (at(9), .back)], skipWednesday).kind == .rest,
               "Wednesday's legs skipped for a night out → no make-up on Thursday")
         check(FixedSplit.moveTargets(for: at(13), now: at(11, 8, 0), done: [(at(8), .chest), (at(9), .back)], moves: skipWednesday,
-                                     calendar: brisbane) == [dayStart(11), dayStart(12)],
-              "…so Thursday is free for Saturday's chest")
+                                     calendar: brisbane) == [dayStart(11)],
+              "…so Thursday is free for Saturday's back")
         let absRoutine = FixedSplit.absSession
         check(absRoutine.id == FixedSplit.absSessionID && FixedSplit.slot(of: absRoutine) == nil && absRoutine.exercises.allSatisfy { $0.exercise.category == .core },
               "the abs session: abs only, not a split slot")
@@ -1009,10 +1025,10 @@ struct GymForgeChecks {
         let nightState = CluckEngine.evaluate(nightOut, at: noonToday)
         check(nightState.mood == .chill && nightState.goingOut && nightState.goal == 4 && nightState.title == "Night off",
               "going out: Cluck at ease, one session off the goal")
-        let saturday = split(13, [])
-        check(saturday.kind == .train(.chest) && saturday.compensate, "Monday missed → Saturday chest with an extra set")
-        let sunday = split(14, [(at(8), .chest), (at(10), .legs)])
-        check(sunday.kind == .train(.back) && sunday.compensate, "Tuesday missed → Sunday back with an extra set")
+        let fridayChest = split(12, [(at(9), .back), (at(10), .legs)])
+        check(fridayChest.kind == .train(.chest) && fridayChest.compensate, "Monday missed → Friday chest with an extra set")
+        let saturdayBack = split(13, [(at(8), .chest), (at(10), .legs)])
+        check(saturdayBack.kind == .train(.back) && saturdayBack.compensate, "Tuesday missed → Saturday back with an extra set")
         check(split(15, [(at(8), .chest), (at(9), .back), (at(10), .legs)]).kind == .train(.chest), "a new week starts clean on Monday")
         // MK25.2: basketball planned later today or tomorrow → no legs, an easier session.
         func hoops(_ day: Int, _ done: [(Date, FixedSplit.Slot)], _ basketball: [Int]) -> FixedSplit.Day {
@@ -1029,6 +1045,7 @@ struct GymForgeChecks {
         check(!hoops(9, [(at(8), .chest)], [12]).beforeBasketball, "basketball later in the week doesn't change Tuesday")
         check(hoops(10, [(at(8), .chest), (at(9), .back), (at(10, 7, 0), .legs)], [11]).kind == .train(.legs),
               "legs already done this morning stay done")
+        check(hoops(14, [(at(10), .legs)], [15]).kind == .rest, "MK27: basketball Monday → no light legs on Sunday either")
         let easyChest = FixedSplit.easierBeforeBasketball(SeedData.chestRoutine)
         check(easyChest.exercises.map(\.exercise.name) == ["Incline Machine Press", "Chest Press", "Cable Fly"]
               && easyChest.exercises.map(\.exercise.defaultSets) == [3, 3, 2],

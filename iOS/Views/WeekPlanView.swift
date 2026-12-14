@@ -62,7 +62,7 @@ struct WeekPlanView: View {
                     Label("Plan a night out", systemImage: "party.popper")
                 }
             } footer: {
-                Text("Pick the night and Splitday suggests where the session you'd miss goes: going out Saturday moves chest to Friday, one set less for every muscle. Sunday is the latest, the end of the week; Monday's and Tuesday's are skipped, and Saturday or Sunday makes up for them. Each day's menu has it too.")
+                Text("Pick the night and Splitday suggests where the session you'd miss goes: going out Friday moves chest to Thursday, one set less for every muscle. Sunday is the latest, the end of the week; Monday's and Tuesday's are skipped, and Friday or Saturday makes up for them; Sunday's light legs are just skipped. Each day's menu has it too.")
             }
 
             Section {

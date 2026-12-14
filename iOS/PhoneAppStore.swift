@@ -110,6 +110,7 @@ final class PhoneAppStore: ObservableObject {
             routines = SeedData.starterRoutines
             save()
         }
+        addLightLegsRoutine()   // MK27
 
         // Nested ObservableObjects: forward their changes so views refresh.
         watchBridge.objectWillChange
@@ -606,6 +607,16 @@ final class PhoneAppStore: ObservableObject {
 
     func setNutritionPhase(_ phase: NutritionPhase) {
         setPhase(phase)
+    }
+
+    /// MK27, one-time: Sunday's light legs routine for the six-day split (unless there's one already).
+    private func addLightLegsRoutine() {
+        let key = "migration.lightLegs27"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        guard !routines.contains(where: { FixedSplit.slot(of: $0) == .legsLight }) else { return }
+        routines.append(SeedData.lightLegRoutine)
+        persistAndSync()
     }
 
     /// One-time: assisted pull-ups / chin-ups use 6–10 reps (the weight is assistance, so less = harder).

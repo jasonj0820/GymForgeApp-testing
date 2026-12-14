@@ -38,7 +38,8 @@ extension PhoneAppStore {
             || extras.hoops.shots.contains { cal.isDate($0.date, inSameDayAs: date) }
     }
 
-    /// MK25: a rest day on the fixed split (MK26: Thursday's buffer, Friday) with no abs session yet this week:
+    /// MK25: a rest day on the fixed split (MK27: Thursday) with no abs session yet this week (the abs at the end of
+    /// chest and back days count once they add up to 6 sets):
     /// the abs session, its own session. It doesn't count toward the week's gym sessions.
     func restDayAbs(next: WorkoutRoutine?) -> HomeToday? {
         let cal = Calendar.current

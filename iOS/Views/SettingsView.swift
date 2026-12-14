@@ -148,7 +148,7 @@ struct SettingsTrainingPage: View {
             } header: {
                 Text("Weekly split")
             } footer: {
-                Text("Mon chest · Tue back · Wed legs · Thu buffer (legs if Wednesday was missed) · Fri rest (or chest, then Saturday's the rest day) · Sat chest · Sun back. Weekends add a 10–20 min run; rest days suggest the abs session. Missed days are skipped, never shifted. Off = rotate your routines on any days.")
+                Text("Six days: Mon chest · Tue back · Wed heavy legs · Thu rest (legs if Wednesday was missed, or chest, then Friday's the rest day) · Fri chest · Sat back · Sun light legs (single-leg and ankle work, no jumping). Chest and back days end with one abs exercise; weekends add a 10–20 min run. No legs the day before basketball. Missed days are skipped, never shifted. Off = rotate your routines on any days.")
             }
 
             Section {
