@@ -828,7 +828,16 @@ struct GymForgeChecks {
         check(perfectDay.perfect && !perfectDay.missed, "a day with the session, 165 g, 2750 kcal and 8.6 h is perfect")
         let badDay = lockIn.mark(.init(date: now10, isToday: false, trained: false, trainingDay: true,
                                        proteinG: 120, calories: 3200, sleepHours: 7))
-        check(badDay.marks == [.miss, .miss, .miss, .miss], "skipped session, low protein, over calories, short sleep: all marked")
+        check(badDay.marks == [.miss, .partial, .miss, .miss] && badDay.proteinPercent == 75,
+              "skipped session, over calories, short sleep: missed; 120 of 160 g protein: 75%, not a fail")
+        // MK26.1: protein as a percentage of the target.
+        let shortProtein = lockIn.mark(.init(date: now10, isToday: false, trained: true, trainingDay: true,
+                                             proteinG: 159.4, calories: 2800, sleepHours: 9))
+        check(shortProtein.proteinPercent == 99 && !shortProtein.missed && !shortProtein.perfect,
+              "159.4 g of 160: 99% (rounded down), not a missed day, not perfect either")
+        check(LockIn.proteinAchieved([perfectDay, badDay]) == 87, "achieved: 100% (165 g counts as 100) and 75% → 87%")
+        check(LockIn.proteinAchieved([lockIn.mark(.init(date: now10, isToday: true, trained: false, trainingDay: true, proteinG: 40))]) == nil,
+              "today alone isn't finished yet")
         let restDay = lockIn.mark(.init(date: now10, isToday: false, trained: false, trainingDay: false, proteinG: 160, calories: 2600))
         check(restDay.gym == .off && restDay.calories == .hit && restDay.sleep == .noData && !restDay.missed,
               "rest day: gym doesn't count; 2600 is within 10%; no sleep data isn't a miss")

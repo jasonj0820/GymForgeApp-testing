@@ -1042,7 +1042,7 @@ struct LockInCard: View {
         ProgressView(value: Double(number), total: Double(total)).tint(.orange)
         HStack(spacing: 6) {
             chip("Gym", today.gym, today.gym == .off ? "Rest" : today.gym == .hit ? "Done" : "To do")
-            chip("Protein", today.protein, "\(Int(food.proteinG))/\(Int(lock.proteinG)) g")
+            chip("Protein", today.protein, "\(today.proteinPercent)% · \(Int(food.proteinG)) g")   // MK26.1
             if let target = lock.calories {
                 chip("Calories", today.calories, "\(Int(food.calories ?? 0))/\(Int(target))")
             }
@@ -1092,6 +1092,7 @@ enum LockInMarks {
         case .pending: return "circle"
         case .off: return "minus.circle"
         case .noData: return "questionmark.circle"
+        case .partial: return "circle.lefthalf.filled"
         }
     }
 
@@ -1099,7 +1100,7 @@ enum LockInMarks {
         switch mark {
         case .hit: return .green
         case .miss: return .red
-        case .pending: return .orange
+        case .pending, .partial: return .orange
         case .off, .noData: return .secondary
         }
     }
@@ -1145,7 +1146,7 @@ struct LockInStartSheet: View {
                 } header: {
                     Text("Every week")
                 } footer: {
-                    Text("Weeks run Monday to Sunday. Each day is marked, and each week's targets too. A miss stays a miss and nothing resets. Behind on sessions, or missing abs, cardio or More training on Saturday and Sunday, Splitday and Sergeant Cluck push harder (noon and 3pm nudges too); the training itself doesn't change. You get a summary at the end.")
+                    Text("Weeks run Monday to Sunday. Each day is marked, and each week's targets too. Protein is kept as the percentage of the target you got. A miss stays a miss and nothing resets. Behind on sessions, or missing abs, cardio or More training on Saturday and Sunday, Splitday and Sergeant Cluck push harder (noon and 3pm nudges too); the training itself doesn't change. You get a summary at the end.")
                 }
             }
             .navigationTitle("Lock in")
@@ -1211,9 +1212,17 @@ struct LockInSummaryView: View {
                     }
                     line("Training days missed", days.filter { $0.gym == .miss }.count)
                 }
-                Section("Protein") {
-                    hits(days.map(\.protein), unit: "days at \(Int(lockIn.proteinG)) g+")
+                Section {
+                    // MK26.1: how much of the target you got, not pass/fail.
+                    if let achieved = LockIn.proteinAchieved(days) {
+                        LabeledContent("Achieved", value: "\(achieved)%")
+                    }
+                    hits(days.map(\.protein), unit: "days at 100%")
                     average(closed.map(\.input.proteinG), format: { "\(Int($0)) g" })
+                } header: {
+                    Text("Protein · \(Int(lockIn.proteinG)) g a day")
+                } footer: {
+                    Text("Each day counts up to 100%, so a big day doesn't cover a short one.")
                 }
                 if let target = lockIn.calories {
                     Section("Calories") {
@@ -1260,9 +1269,9 @@ struct LockInSummaryView: View {
         LabeledContent(title, value: "\(count)")
     }
 
-    /// "18 of 21 days at 160 g+" (only finished days count, plus today once it's hit or missed).
+    /// "18 of 21 days at 100%" (only finished days count, plus today once it's hit or missed).
     private func hits(_ marks: [LockIn.Mark], unit: String) -> some View {
-        let counted = marks.filter { $0 == .hit || $0 == .miss }
+        let counted = marks.filter { $0 == .hit || $0 == .miss || $0 == .partial }
         return Text(counted.isEmpty ? "No data yet" : "\(counted.filter { $0 == .hit }.count) of \(counted.count) \(unit)")
     }
 

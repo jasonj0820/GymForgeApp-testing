@@ -1,4 +1,8 @@
-# Splitday MK26 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK26.1 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK26.1 — lock-in protein as a percentage
+- Protein in a lock-in is no longer pass/fail: each day keeps the percentage of the target you got (rounded down, so 159 of 160 g is 99%). Short of the target shows half-filled orange, not a red ✗, and doesn't make it a missed day (it isn't a perfect day either).
+- Today's lock-in chip shows "92% · 148 g". The summary shows protein **Achieved** across the lock-in (each day counts up to 100%, so a 200 g day doesn't cover a 100 g one), days at 100%, and the average in grams.
 
 ## MK26 — Monday weeks again, skip reasons judged on Sunday, More Training finish time
 - **Weeks run Monday to Sunday everywhere** again (Today's week row M T W T F S S, Plan week, weekly goal, Sergeant Cluck, lock-in, stats, calendars, sleep schedule order). The weekly review on Sunday night covers the week ending that day; the Sunday reset plans next week. (`Calendar.mondayFirst` / `monday(of:)` in Widgets/Cluck.swift.)

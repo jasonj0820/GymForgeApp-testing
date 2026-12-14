@@ -669,7 +669,8 @@ public struct LockIn: Codable, Equatable, Identifiable {
     }
 
     /// `off`: doesn't count that day (rest day, the week's night out, sick). `pending`: today, still open.
-    public enum Mark: Equatable { case hit, miss, pending, off, noData }
+    /// `partial` (MK26.1, protein only): short of the target, kept as a percentage, not a fail.
+    public enum Mark: Equatable { case hit, miss, pending, off, noData, partial }
 
     public struct Day: Equatable {
         public var date: Date
@@ -677,10 +678,20 @@ public struct LockIn: Codable, Equatable, Identifiable {
         public var protein: Mark
         public var calories: Mark
         public var sleep: Mark
+        /// MK26.1: protein eaten as a percentage of the target (rounded down, so 99% is never shown for a hit).
+        public var proteinPercent: Int = 0
         public var marks: [Mark] { [gym, protein, calories, sleep] }
         public var missed: Bool { marks.contains(.miss) }
         /// Every target that counted was hit.
-        public var perfect: Bool { !marks.contains { $0 == .miss || $0 == .pending || $0 == .noData } }
+        public var perfect: Bool { !marks.contains { $0 == .miss || $0 == .pending || $0 == .noData || $0 == .partial } }
+    }
+
+    /// MK26.1: protein achieved across finished days, each day counting up to 100% (a big day doesn't cover a short
+    /// one). nil before the first finished day.
+    public static func proteinAchieved(_ days: [Day]) -> Int? {
+        let finished = days.filter { $0.protein != .pending }
+        guard !finished.isEmpty else { return nil }
+        return finished.map { min($0.proteinPercent, 100) }.reduce(0, +) / finished.count
     }
 
     public func mark(_ input: DayInput) -> Day {
@@ -690,7 +701,7 @@ public struct LockIn: Codable, Equatable, Identifiable {
         else if input.excused || input.nightOut == .pass { gym = .off }
         else if input.nightOut == .over { gym = .miss }
         else { gym = input.trainingDay ? open : .off }
-        let protein: Mark = input.proteinG >= proteinG ? .hit : open
+        let protein: Mark = input.proteinG >= proteinG ? .hit : input.isToday ? .pending : .partial
         var kcal: Mark = .off
         if let target = calories {
             if let eaten = input.calories {
@@ -702,7 +713,8 @@ public struct LockIn: Codable, Equatable, Identifiable {
             }
         }
         let sleep: Mark = input.sleepHours.map { $0 >= sleepHours ? .hit : .miss } ?? (input.isToday ? .pending : .noData)
-        return Day(date: input.date, gym: gym, protein: protein, calories: kcal, sleep: sleep)
+        let percent = proteinG > 0 ? Int((input.proteinG / proteinG * 100).rounded(.down)) : 0
+        return Day(date: input.date, gym: gym, protein: protein, calories: kcal, sleep: sleep, proteinPercent: percent)
     }
 
     /// Push harder on getting to the gym (the training doesn't change) when this week is behind 4 sessions — at most
