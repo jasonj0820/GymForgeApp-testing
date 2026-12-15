@@ -111,6 +111,7 @@ final class PhoneAppStore: ObservableObject {
             save()
         }
         addLightLegsRoutine()   // MK27
+        addHomeSplitRoutines()   // MK27.1
 
         // Nested ObservableObjects: forward their changes so views refresh.
         watchBridge.objectWillChange
@@ -607,6 +608,19 @@ final class PhoneAppStore: ObservableObject {
 
     func setNutritionPhase(_ phase: NutritionPhase) {
         setPhase(phase)
+    }
+
+    /// MK27.1, one-time: the home gym's Chest 1 / Back 1 / Chest 2 / Back 2 (any you already have by name are kept).
+    /// Numbered routines win over the old ones on the split, so those can stay or go.
+    private func addHomeSplitRoutines() {
+        let key = "migration.homeSplit27_1"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        let names = Set(routines.map { $0.name.lowercased() })
+        let missing = SeedData.homeSplitRoutines.filter { !names.contains($0.name.lowercased()) }
+        guard !missing.isEmpty else { return }
+        routines.append(contentsOf: missing)
+        persistAndSync()
     }
 
     /// MK27, one-time: Sunday's light legs routine for the six-day split (unless there's one already).

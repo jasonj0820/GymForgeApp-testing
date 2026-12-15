@@ -706,7 +706,7 @@ struct RestSwapRow: View {
         if store.fixedSplitOn, cal.component(.weekday, from: .now) == 5,
            !store.workoutLogs.contains(where: { $0.countsAsTraining && cal.isDateInToday($0.startedAt) }),
            let friday = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)), store.goingOut(on: friday) == nil,
-           let chest = store.splitRoutine(.chest) {
+           let chest = store.splitRoutine(.chest, on: friday) {   // MK27.1: Friday's, so Chest 2
             Button { Task { await store.startWorkout(chest) } } label: {
                 Label("Train chest today, rest Friday instead", systemImage: "arrow.left.arrow.right")
             }

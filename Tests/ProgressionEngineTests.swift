@@ -675,6 +675,20 @@ struct GymForgeChecks {
             check(FixedSplit.slot(of: chest) == .chest && FixedSplit.slot(of: back) == .back && FixedSplit.slot(of: SeedData.legRoutine) == .legs
                   && FixedSplit.slot(of: SeedData.lightLegRoutine) == .legsLight,
                   "routines map to slots by their exercises; a legs routine named light is Sunday's")
+            // MK27.1: home gym — Chest 1 / Back 1 early in the week, Chest 2 / Back 2 from Thursday.
+            check(SeedData.homeSplitRoutines.map { FixedSplit.slot(of: $0) } == [.chest, .back, .chest, .back],
+                  "Chest 1/2 are chest, Back 1/2 are back (Chest 2's shoulder work doesn't tip it)")
+            let mine = [SeedData.chestRoutine, SeedData.backRoutine] + SeedData.homeSplitRoutines
+            func pick(_ slot: FixedSplit.Slot, _ offset: Int) -> String? { FixedSplit.routine(slot, on: day(offset), from: mine, calendar: cal)?.name }
+            check(pick(.chest, 0) == "Chest 1" && pick(.back, 1) == "Back 1" && pick(.chest, 4) == "Chest 2" && pick(.back, 5) == "Back 2"
+                  && pick(.chest, 3) == "Chest 2",
+                  "Mon Chest 1, Tue Back 1, Fri Chest 2, Sat Back 2; Thursday's swap is Friday's Chest 2 (old Chest Day / Back Day ignored)")
+            check(FixedSplit.routine(.chest, on: day(4), from: [SeedData.chestRoutine], calendar: cal)?.name == "Chest Day",
+                  "no numbered routines: the one chest routine, as before")
+            let sets = SeedData.homeSplitRoutines.flatMap(\.exercises).reduce(into: [ExerciseCategory: Int]()) { $0[$1.exercise.category, default: 0] += $1.exercise.defaultSets }
+            check(sets[.chest] == 14 && sets[.back] == 14 && sets[.biceps] == 8 && sets[.triceps] == 6,
+                  "the agreed week: 14 chest, 14 back, 8 biceps, 6 triceps — got \(sets)")
+
             // MK27: one abs exercise at the end of chest and back days, before any cardio; not twice, not on legs.
             let chestAbs = FixedSplit.withAbs(FixedSplit.withWeekendRun(chest), slot: .chest)
             check(chestAbs.exercises.map(\.exercise.name).suffix(2) == ["Hanging Leg Raise", "Treadmill Run"],

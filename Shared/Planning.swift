@@ -897,6 +897,15 @@ public enum FixedSplit {
         return slot == .legs && routine.name.lowercased().contains("light") ? .legsLight : slot
     }
 
+    /// MK27.1: the routine for a slot on a day. With numbered routines ("Chest 1", "Chest 2"), the week's first chest /
+    /// back day (Mon / Tue) gets 1 and the later one (Thursday on: Fri / Sat, or a session moved to Thursday) gets 2.
+    /// No match: the first routine for the slot, as before.
+    public static func routine(_ slot: Slot, on date: Date, from routines: [WorkoutRoutine], calendar: Calendar = .current) -> WorkoutRoutine? {
+        let matching = routines.filter { !$0.exercises.isEmpty && self.slot(of: $0) == slot }
+        let number = splitDay(date, calendar: calendar) >= 4 ? "2" : "1"
+        return matching.first { $0.name.trimmingCharacters(in: .whitespaces).hasSuffix(" " + number) } ?? matching.first
+    }
+
     private static func categorySlot(of routine: WorkoutRoutine) -> Slot? {
         var counts: [Slot: Int] = [:]
         for item in routine.exercises {

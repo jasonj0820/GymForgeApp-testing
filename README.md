@@ -1,4 +1,10 @@
-# Splitday MK27 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK27.1 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK27.1 — home gym routines: Chest 1 / Chest 2, Back 1 / Back 2
+- Four routines for the Smith machine and cables are added once to your routines (any you already have by the same name are kept): **Chest 1** (Mon) Smith flat bench 4 · incline Smith press 4 · cable lateral raise 3 · tricep pushdown 3. **Back 1** (Tue) lat pulldown 4 · seated cable row 4 · cable curl 3 · hammer curl 2. **Chest 2** (Fri) incline Smith press 3 · cable fly 3 · Smith seated shoulder press 3 · cable lateral raise 3 · overhead rope triceps extension 3. **Back 2** (Sat) lat pulldown 3 (swap: band-assisted pull-ups) · Smith bent-over row 3 · face pull 3 · hammer curl 3, then the run.
+- The split picks by day: "… 1" for Monday / Tuesday, "… 2" from Thursday on (Friday, Saturday, Thursday's chest swap, a session moved to Thursday). Without numbered routines it's the first routine for the slot, as before; the old Chest Day / Back Day can stay or be deleted.
+- Each chest and back day still ends with its abs exercise. A week: 14 sets chest, 14 back, 6 side delts, 3 rear delts (plus rows), 6 triceps, 8 biceps.
+- Smith lifts go up 5 kg at a time (the smallest plates are a pair of 2.5s); all Smith presses and the row use 6–10 reps.
 
 ## MK27 — six days a week (home gym)
 - **The split**: Mon chest · Tue back · Wed heavy legs · Thu rest · Fri chest · Sat back · Sun light legs. Thursday is the only rest day: legs if Wednesday was missed, or Friday's chest (then Friday's off). Missed Monday chest → Friday's chest gets the extra set; missed Tuesday back → Saturday's back.

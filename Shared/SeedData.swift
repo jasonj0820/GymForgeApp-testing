@@ -54,4 +54,51 @@ public enum SeedData {
         ExerciseDefinition(name: "Single-Leg Balance", category: .other, repMin: 30, repMax: 60, defaultSets: 2, restSeconds: 30, weightIncrementKg: 0,
                            notes: "Reps are seconds per leg, barefoot. Too easy: eyes closed, or reach down to the floor.")
     ])
+
+    // MK27.1: the home gym (Smith machine + cables). Chest 1 / Back 1 early in the week, Chest 2 / Back 2 later.
+    // Smith lifts go up 5 kg at a time (the smallest plates are a pair of 2.5s).
+    private static func smith(_ name: String, sets: Int, category: ExerciseCategory = .chest, notes: String? = nil,
+                              alternatives: [ExerciseDefinition]? = nil) -> ExerciseDefinition {
+        ExerciseDefinition(name: name, category: category, repMin: 6, repMax: 10, defaultSets: sets, restSeconds: 150, weightIncrementKg: 5,
+                           notes: notes, alternatives: alternatives)
+    }
+
+    private static func cable(_ name: String, _ category: ExerciseCategory, sets: Int, reps: ClosedRange<Int> = 10...15,
+                              notes: String? = nil, alternatives: [ExerciseDefinition]? = nil) -> ExerciseDefinition {
+        ExerciseDefinition(name: name, category: category, repMin: reps.lowerBound, repMax: reps.upperBound, defaultSets: sets,
+                           restSeconds: reps.lowerBound >= 10 ? 75 : 120, weightIncrementKg: 2.5, notes: notes, alternatives: alternatives)
+    }
+
+    public static let homeChest1: WorkoutRoutine = routine("Chest 1", [
+        smith("Smith Machine Bench Press", sets: 4, notes: "Flat bench. The week's heavy press."),
+        smith("Incline Smith Press", sets: 4, notes: "Bench at about 30°."),
+        cable("Cable Lateral Raise", .shoulders, sets: 3, reps: 12...20, notes: "One arm at a time, cable from the low pulley behind you."),
+        cable("Tricep Pushdown", .triceps, sets: 3)
+    ])
+
+    public static let homeBack1: WorkoutRoutine = routine("Back 1", [
+        cable("Lat Pulldown", .back, sets: 4, reps: 8...12),
+        cable("Seated Cable Row", .back, sets: 4, reps: 8...12),
+        cable("Cable Curl", .biceps, sets: 3),
+        cable("Hammer Curl", .biceps, sets: 2, notes: "Rope on the low cable.")
+    ])
+
+    public static let homeChest2: WorkoutRoutine = routine("Chest 2", [
+        smith("Incline Smith Press", sets: 3, notes: "Bench at about 30°. First up today, so go heavy."),
+        cable("Cable Fly", .chest, sets: 3),
+        smith("Smith Seated Shoulder Press", sets: 3, category: .shoulders, notes: "Bench upright, bar just in front of your face."),
+        cable("Cable Lateral Raise", .shoulders, sets: 3, reps: 12...20, notes: "One arm at a time, cable from the low pulley behind you."),
+        cable("Overhead Triceps Extension", .triceps, sets: 3, notes: "Rope, facing away from the cable.")
+    ])
+
+    public static let homeBack2: WorkoutRoutine = routine("Back 2", [
+        cable("Lat Pulldown", .back, sets: 3, reps: 8...12,
+              alternatives: [ExerciseDefinition(name: "Assisted Pull-up", category: .back, repMin: 6, repMax: 10, defaultSets: 3,
+                                                restSeconds: 120, weightIncrementKg: 0, notes: "With the resistance band, once you have it.")]),
+        smith("Smith Bent-Over Row", sets: 3, category: .back, notes: "Hinge to about 45°, pull to your lower ribs."),
+        cable("Face Pull", .shoulders, sets: 3, reps: 12...20, notes: "Rope at face height, pull apart to your ears."),
+        cable("Hammer Curl", .biceps, sets: 3, notes: "Rope on the low cable.")
+    ])
+
+    public static var homeSplitRoutines: [WorkoutRoutine] { [homeChest1, homeBack1, homeChest2, homeBack2] }
 }

@@ -103,8 +103,9 @@ extension PhoneAppStore {
         set { objectWillChange.send(); UserDefaults.standard.set(newValue, forKey: "split.fixed") }
     }
 
-    func splitRoutine(_ slot: FixedSplit.Slot) -> WorkoutRoutine? {
-        routines.first { !$0.exercises.isEmpty && FixedSplit.slot(of: $0) == slot }
+    /// MK27.1: by day — "Chest 1" / "Back 1" early in the week, "Chest 2" / "Back 2" from Thursday.
+    func splitRoutine(_ slot: FixedSplit.Slot, on date: Date = .now) -> WorkoutRoutine? {
+        FixedSplit.routine(slot, on: date, from: routines)
     }
 
     /// What you trained, as split slots (basketball and runs don't count).
@@ -148,9 +149,9 @@ extension PhoneAppStore {
             guard let date = calendar.date(byAdding: .day, value: offset, to: .now) else { continue }
             switch FixedSplit.day(date, done: done, court: nil, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: calendar).kind {
             case .train(let slot):
-                if let routine = splitRoutine(slot) { return routine }
+                if let routine = splitRoutine(slot, on: date) { return routine }
             case .askCourt, .microChest:
-                if let routine = splitRoutine(.chest) { return routine }
+                if let routine = splitRoutine(.chest, on: date) { return routine }
             case .basketball, .rest:
                 continue
             }
@@ -207,8 +208,8 @@ extension PhoneAppStore {
         if fixedSplitOn {
             let court = cal.isDateInToday(date) ? courtToday : nil
             switch FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: cal).kind {
-            case .train(let slot): return (slot, splitRoutine(slot)?.id)
-            case .askCourt, .microChest: return (.chest, splitRoutine(.chest)?.id)
+            case .train(let slot): return (slot, splitRoutine(slot, on: date)?.id)
+            case .askCourt, .microChest: return (.chest, splitRoutine(.chest, on: date)?.id)
             case .basketball, .rest: return nil
             }
         }
@@ -300,7 +301,7 @@ extension PhoneAppStore {
         let targets = goingOutTargets(for: date)
         let advice = fixedSplitOn ? FixedSplit.nightOutAdvice(for: date, targets: targets)
                                   : NightOutAdvice.closest(for: date, targets: targets)
-        let routine = session.slot.flatMap { splitRoutine($0) } ?? session.routineID.flatMap { id in routines.first { $0.id == id } }
+        let routine = session.slot.flatMap { splitRoutine($0, on: date) } ?? session.routineID.flatMap { id in routines.first { $0.id == id } }
         return NightOutPlan(night: Calendar.current.startOfDay(for: date),
                             title: session.slot?.title ?? routine?.name ?? "Your session",
                             targets: targets, advice: advice,
@@ -358,7 +359,7 @@ extension PhoneAppStore {
         // legs make-up, or Friday's chest).
         if fixedSplitOn, FixedSplit.Slot.allCases.allSatisfy({ splitRoutine($0) != nil }) {
             for day in days.sorted() where calendar.startOfDay(for: day) >= today && dayChoice(on: day) == .unplanned {
-                if let slot = FixedSplit.plannedSlot(weekday: calendar.component(.weekday, from: day)), let routine = splitRoutine(slot) {
+                if let slot = FixedSplit.plannedSlot(weekday: calendar.component(.weekday, from: day)), let routine = splitRoutine(slot, on: day) {
                     setDay(day, to: .routine(routine.id))
                 }
             }

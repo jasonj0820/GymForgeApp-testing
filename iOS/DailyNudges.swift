@@ -18,8 +18,8 @@ extension PhoneAppStore {
         guard fixedSplitOn else { return nil }
         let court = cal.isDateInToday(date) ? courtToday : nil
         switch FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: cal).kind {
-        case .train(let slot): return splitRoutine(slot)?.name
-        case .askCourt: return (splitRoutine(.chest)?.name ?? "Chest") + " or full court"
+        case .train(let slot): return splitRoutine(slot, on: date)?.name
+        case .askCourt: return (splitRoutine(.chest, on: date)?.name ?? "Chest") + " or full court"
         case .microChest: return "Micro chest"
         case .basketball: return "Basketball"
         case .rest: return nil
