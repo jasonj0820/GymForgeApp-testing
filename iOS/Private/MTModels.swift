@@ -225,6 +225,21 @@ struct MTActiveInterval: Codable, Hashable {
     }
 }
 
+/// MK28.1: which alarms to take away and which to set, after a change.
+enum MTAlarms {
+    /// `set`: what iOS has, those that have gone off included. They're all set ahead, because iOS doesn't always tell the
+    /// app when one is stopped. A step that simply ran out changes none of the later times, so it keeps ringing; pausing,
+    /// skipping or stopping starts afresh.
+    /// shortcut: 10 ahead, raise it if a program ever has more steps and rests than that.
+    static func plan(wanted: [Date], set: [Date], now: Date) -> (cancel: [Date], add: [Date]) {
+        let wanted = Array(wanted.prefix(10))
+        let ahead = set.filter { $0 > now }
+        guard wanted.starts(with: ahead), wanted.isEmpty == ahead.isEmpty else { return (set, wanted) }
+        // Two ringing at once are both silent (iOS), so only the latest may go on.
+        return (set.filter { $0 <= now }.dropLast(), Array(wanted.dropFirst(ahead.count)))
+    }
+}
+
 // MARK: - Measurements, photos, check-ins
 
 enum MTUnit: String, Codable, CaseIterable, Identifiable {
@@ -483,13 +498,14 @@ struct MTData: Codable {
     var timerRunning: Bool { isBusy || activeStamina != nil }
 
     /// MK28.1: every time a timer here is still to run out: each step and rest, a time limit, a stamina goal or cool-down.
+    /// In whole seconds, like the saved file: opening the app again mustn't move them.
     func timerEnds(after now: Date) -> [Date] {
         var ends = activeInterval?.phaseEnds() ?? []
         if let active = activeSession, let minutes = settings.limit(for: active.type) {
             ends.append(active.start.addingTimeInterval(Double(minutes * 60)))
         }
         if let end = activeStamina?.nextEnd { ends.append(end) }
-        return ends.filter { $0 > now }.sorted()
+        return ends.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) }.filter { $0 > now }.sorted()
     }
 
     /// Last pressure/tension used for a type (pre-fills the next session).
@@ -732,7 +748,7 @@ struct MTActiveStamina: Codable, Hashable {
     var isCoolingDown: Bool { cooldownUntil != nil }
 
     /// MK28.1: when the cool-down is over, or the goal is reached.
-    var nextEnd: Date? { cooldownUntil ?? runningSince?.addingTimeInterval(goalSeconds - accumulated) }
+    var nextEnd: Date? { cooldownUntil ?? runningSince?.addingTimeInterval((goalSeconds - accumulated).rounded(.down)) }
 }
 
 enum MTStamina {

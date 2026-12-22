@@ -3,7 +3,7 @@ on: {push: {branches: [alarm-test]}}
 jobs:
   alarm:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - run: zsh AlarmTest/run.sh

@@ -5,6 +5,7 @@ final class AlarmTests: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "com.jason.gymforge")
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     var name_ = ""
+    static var asked = false
 
     override func setUp() { continueAfterFailure = true }
 
@@ -26,11 +27,12 @@ final class AlarmTests: XCTestCase {
         app.launchArguments = ["-alarmtest", seconds]
         app.launch()
         let allow = springboard.alerts.buttons["Allow"]
-        if allow.waitForExistence(timeout: 6) {
-            keep("permission")
+        for _ in 0..<2 where allow.waitForExistence(timeout: Self.asked ? 1 : 8) {
+            log("asks: " + springboard.alerts.firstMatch.label)
             allow.tap()
-            log("allowed alarms")
+            Thread.sleep(forTimeInterval: 1)
         }
+        Self.asked = true
     }
 
     func stopControl() -> XCUIElement? {
@@ -69,47 +71,84 @@ final class AlarmTests: XCTestCase {
     }
 
     func testA_open() {
-        start("A-open", "15,40")
-        ringAndStop("first", within: 30)
+        start("A-open", "20,25,25")
+        ringAndStop("first", within: 40)
         ringAndStop("second", within: 40)
+        ringAndStop("third", within: 40)
     }
 
     func testB_otherApp() {
-        start("B-home", "15,45")
-        Thread.sleep(forTimeInterval: 4)
+        start("B-home", "20,30,30")
+        Thread.sleep(forTimeInterval: 5)
         XCUIDevice.shared.press(.home)
-        ringAndStop("first", within: 30)
+        ringAndStop("first", within: 40)
+        Thread.sleep(forTimeInterval: 10); keep("10s-after-stopping")
         ringAndStop("second", within: 45)
+        ringAndStop("third", within: 45)
     }
 
     func testC_closed() {
-        start("C-closed", "18,50")
-        Thread.sleep(forTimeInterval: 4)
+        start("C-closed", "20,30,30")
+        Thread.sleep(forTimeInterval: 5)
         app.terminate()
         log("app closed")
-        ringAndStop("first", within: 30)
-        ringAndStop("second", within: 50)
+        ringAndStop("first", within: 40)
+        Thread.sleep(forTimeInterval: 10); keep("10s-after-stopping")
+        ringAndStop("second", within: 45)
+        ringAndStop("third", within: 45)
     }
 
     func testD_locked() {
-        start("D-locked", "18,50")
-        Thread.sleep(forTimeInterval: 4)
+        start("D-locked", "20,30,30")
+        Thread.sleep(forTimeInterval: 5)
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
         log("locked")
         ringAndStop("first", within: 40)
-        ringAndStop("second", within: 50)
+        Thread.sleep(forTimeInterval: 10); keep("10s-after-stopping")
+        ringAndStop("second", within: 45)
+        ringAndStop("third", within: 45)
         XCUIDevice.shared.press(.home)
     }
 
+    /// The app is open and nobody stops the first one: does it ring on while the app moves to the next step?
     func testE_silencedInApp() {
-        start("E-silence", "12")
+        start("E-silence", "15,60")
         let end = Date().addingTimeInterval(30)
         while Date() < end, stopControl() == nil { Thread.sleep(forTimeInterval: 0.5) }
         log(stopControl() == nil ? "DIDN'T RING" : "rings")
+        Thread.sleep(forTimeInterval: 6)
+        log(stopControl() == nil ? "STOPPED BY ITSELF" : "still rings 6 s later")
+        keep("ringing")
         app.buttons["Silence"].tap()
         Thread.sleep(forTimeInterval: 3)
         log(stopControl() == nil ? "silenced from the app" : "STILL RINGING after Silence")
         keep("after")
         XCTAssertNil(stopControl())
+    }
+
+    /// Nobody stops the first one and the app is closed.
+    func testF_ignored() {
+        start("F-ignored", "15,30,30")
+        Thread.sleep(forTimeInterval: 5)
+        app.terminate()
+        let end = Date().addingTimeInterval(30)
+        while Date() < end, stopControl() == nil { Thread.sleep(forTimeInterval: 0.5) }
+        log(stopControl() == nil ? "DIDN'T RING" : "first rings, left alone")
+        Thread.sleep(forTimeInterval: 12); keep("backup")
+        Thread.sleep(forTimeInterval: 22); keep("second-on-top")
+        ringAndStop("whichever", within: 10)
+        ringAndStop("next", within: 45)
+    }
+
+    /// A step of the daily routine, like Retainer.
+    func testG_stepTimer() {
+        start("G-step", "step")
+        Thread.sleep(forTimeInterval: 8)
+        app.terminate()
+        log("app closed")
+        XCUIDevice.shared.press(.home)
+        keep("counting")
+        ringAndStop("step", within: 80)
+        Thread.sleep(forTimeInterval: 14); keep("14s-after-stopping")
     }
 }

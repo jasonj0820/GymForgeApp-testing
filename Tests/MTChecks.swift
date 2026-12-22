@@ -245,6 +245,33 @@ struct MTChecks {
         stamina.activeStamina?.runningSince = nil
         stamina.activeStamina?.cooldownUntil = t0.addingTimeInterval(700)
         check(stamina.timerEnds(after: t0.addingTimeInterval(640)) == [t0.addingTimeInterval(700)], "cooling down: it rings when that's over")
+        // MK28.1: the saved file drops fractions of a second. The alarms mustn't move when it's read back.
+        var before = MTData()
+        before.activeInterval = MTActiveInterval.build(name: "Test", steps: finishSteps, now: t0.addingTimeInterval(0.7))
+        before.activeStamina = MTActiveStamina(start: t0, goalSeconds: 1200, accumulated: 300.4, runningSince: t0.addingTimeInterval(400.9))
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        encoder.dateEncodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .iso8601
+        let after = try? decoder.decode(MTData.self, from: encoder.encode(before))
+        check(after?.activeInterval?.phaseStartedAt == t0 && after?.timerEnds(after: t0) == before.timerEnds(after: t0),
+              "locked and opened again: the same alarms")
+        check(before.timerEnds(after: t0)[0] <= t0.addingTimeInterval(1300), "…never later than the timer itself")
+        // MK28.1: which alarms change. `ends`: the 8 of the program above, at 40, 45, 46, 51, 52, 57, 58 and 63 minutes.
+        func plan(_ wanted: [Date], _ set: [Date], after minutes: Double) -> (cancel: [Date], add: [Date]) {
+            MTAlarms.plan(wanted: wanted, set: set, now: t0.addingTimeInterval(minutes * 60))
+        }
+        func same(_ a: (cancel: [Date], add: [Date]), _ cancel: [Date], _ add: [Date]) -> Bool { a.cancel == cancel && a.add == add }
+        check(same(plan(ends, [], after: 0), [], ends), "started: all set ahead")
+        check(same(plan(Array(ends.dropFirst()), ends, after: 40.1), [], []), "a step ran out: its alarm keeps ringing, the rest stay")
+        check(same(plan(Array(ends.dropFirst(2)), ends, after: 45.1), [ends[0]], []), "one nobody stopped makes way for the next")
+        check(same(plan([], ends, after: 40.1), ends, []), "paused or stopped: all gone, the ringing one too")
+        let later = ends.map { $0.addingTimeInterval(60) }
+        check(same(plan(later, ends, after: 10), ends, later), "a minute more: all moved")
+        check(same(plan([], [ends[7]], after: 63.1), [], []), "the program is over: the last one keeps ringing")
+        check(same(plan(later, [ends[7]], after: 64), [ends[7]], later), "a new timer silences the last one's alarm")
+        let many = (1...14).map { t0.addingTimeInterval(Double($0) * 60) }
+        check(same(plan(many, [], after: 0), [], Array(many.prefix(10))), "ten at a time")
+        check(same(plan(Array(many.dropFirst()), Array(many.prefix(10)), after: 1.1), [], [many[10]]), "…and one more each time one goes off")
         print("PASS: More Training checks")
     }
 }

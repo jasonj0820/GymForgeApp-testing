@@ -1,4 +1,6 @@
 import SwiftUI
+import UserNotifications
+import Combine
 
 @main
 struct GymForgeApp: App {
@@ -15,7 +17,10 @@ struct GymForgeApp: App {
 
     init() {
         // MK20.6: the More Training widget's buttons run here (LiveActivityIntent → app process).
-        MTWidgetControl.handler = { MTLiveTimer.handleWidget($0) }
+        MTWidgetControl.handler = {
+            MTLiveTimer.handleWidget($0)
+            await TimerAlarm.settled()   // MK28.1
+        }
         // MK24: the workout Live Activity's Done button logs the planned set here.
         WorkoutWidgetControl.handler = { PhoneAppStore.shared.completeSetFromLockScreen() }
         // MK24 (111, 117): the routine widget's ticks and the routine reminders' Done buttons.
@@ -23,16 +28,18 @@ struct GymForgeApp: App {
         RoutineStepReminders.registerCategories()
         // MK28: step timers. The alarm's buttons and its Lock Screen card run here, and a finished timer ticks its step.
         TimerAlarmControl.handler = { action, id in
+            AlarmTest.log("button '\(action.rawValue)' of \(id.uuidString.suffix(3)) reached the app")
             StepTimers.shared.press(action, alarmID: id)
             // MK28.1: the workout's rest alarm, and More Training's.
             if id == ReminderScheduler.restAlarmID { ReminderScheduler.cancelRestEnd() }
-            if MTVault.alarmIDs.contains(id) { await MTVault.shared.alarmStopped() }
+            if MTVault.isAlarm(id) { MTVault.shared.alarmStopped() }
+            await TimerAlarm.settled()
         }
         StepTimers.shared.onDone = { PhoneAppStore.shared.tickRoutineStep($0.taskID, now: $0.started) }
         StepTimers.shared.onChange = { RoutineStepReminders.reschedule(store: PhoneAppStore.shared) }
         TimerAlarm.observe {
             StepTimers.shared.sync()
-            AlarmTest.log("iOS says: " + (TimerAlarm.states() ?? [:]).map { "\($0.key.uuidString.suffix(2)) \($0.value)" }.sorted().joined(separator: ", "))
+            AlarmTest.log("iOS says: " + (TimerAlarm.states() ?? [:]).map { "\($0.key.uuidString.suffix(3)) \($0.value)" }.sorted().joined(separator: ", "))
         }
         AlarmTest.log("app process started")
         SharedGroup.migrateIfNeeded()   // MK20.7: sideloaded installs get a renamed App Group
@@ -131,16 +138,35 @@ enum AlarmTest {
 }
 
 struct AlarmTestView: View {
+    @ObservedObject private var vault = MTVault.shared
+    @State private var last = ""
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
     var body: some View {
         VStack(spacing: 40) {
-            Text("Alarm test")
-            Button("Silence") { MTVault.shared.testAlarms([]) }
+            Text("Alarm test, step \(vault.data.activeInterval?.index ?? -1)")
+            Button("Silence") { AlarmTest.log("pausing"); vault.pauseInterval() }
+        }
+        .onReceive(tick) { _ in
+            vault.advanceInterval()   // as the timer screen does
+            Task {
+                let center = UNUserNotificationCenter.current()
+                let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.contains(".mt.int") || $0.contains("timer") }
+                let now = "step \(vault.data.activeInterval?.index ?? -1), notifications: \(ids.count) waiting, \(await center.deliveredNotifications().count) delivered"
+                if now != last { last = now; AlarmTest.log(now) }
+            }
         }
         .task {
             try? await Task.sleep(for: .seconds(1))
-            AlarmTest.log("allowed: \(await TimerAlarm.allowed())")
-            let seconds = (CommandLine.arguments.last ?? "").split(separator: ",").compactMap { Double($0) }
-            MTVault.shared.testAlarms(seconds)
+            UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+            let what = CommandLine.arguments.last ?? ""
+            if what == "step" {
+                _ = await ReminderScheduler.requestPermission()
+                await StepTimers.shared.start(RoutineTask(title: "Retainer", routine: .daily), minutes: 1)?.value
+                AlarmTest.log("step timer started, rings: \(StepTimers.shared.timers.map(\.rings))")
+            } else {
+                await vault.testStart(what.split(separator: ",").compactMap { Double($0) })
+            }
         }
     }
 }
