@@ -99,6 +99,7 @@ enum RoutineStepReminders {
         for offset in 0..<3 where requests.count < cap {
             guard let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)), !dayfold.isPaused(day) else { continue }
             for task in snapshot.configuration.tasks where task.enabled && requests.count < cap {
+                if offset == 0, StepTimers.shared.timer(for: task.id) != nil { continue }   // MK28: its timer is already running
                 guard let minutes = task.reminderMinutes,
                       let fire = calendar.date(byAdding: .minute, value: minutes, to: day), fire > now,
                       let row = ScheduleEngine.occurrence(task, on: day, completions: snapshot.completions, calendar: calendar),

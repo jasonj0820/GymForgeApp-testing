@@ -566,15 +566,15 @@ struct HomeFuelCard: View {
                     .tint(day.proteinG >= target ? .green : .accentColor)
             }
             HStack(spacing: 8) {
-                Button("+20 g") { store.addProtein(20) }
-                Button("+40 g") { store.addProtein(40) }
+                Button("+20 g") { store.addProtein(20) }.tint(.primary)
+                Button("+40 g") { store.addProtein(40) }.tint(.primary)
                 Spacer(minLength: 0)
                 Button {
                     store.toggleCreatine()
                 } label: {
                     Label("Creatine", systemImage: day.creatine ? "checkmark.circle.fill" : "circle")
                 }
-                .tint(day.creatine ? .green : .gray)
+                .tint(day.creatine ? Color.green : Color.primary)
             }
             .buttonStyle(.bordered)
             .font(.subheadline.weight(.semibold))
@@ -1224,19 +1224,11 @@ struct SkippedSessionPrompt: View {
 
     var body: some View {
         if let item = store.unansweredSkip {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Missed \(GoingOutText.weekday(item.day))'s session", systemImage: "questionmark.bubble.fill")
-                    .font(.headline)
-                Text("\(item.session) didn't happen. Why? Sergeant Cluck judges the week's skips on Sunday night.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button { asking = item } label: {
-                    Label("Tell him why", systemImage: "square.and.pencil").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
+            Button { asking = item } label: {
+                LinkRow(icon: "questionmark.bubble.fill", title: "Missed \(item.session) on \(GoingOutText.weekday(item.day))",
+                        detail: "Tell Sergeant Cluck why. He judges the week's skips on Sunday night.", tint: .orange)
             }
-            .card()
+            .linkCard()
             .sheet(item: $asking) { item in
                 SkipReasonSheet(question: "Why did you miss \(item.session) on \(GoingOutText.weekday(item.day))?") {
                     store.recordSkipReason($0, on: item.day, session: item.session)

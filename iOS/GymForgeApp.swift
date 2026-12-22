@@ -24,6 +24,7 @@ struct GymForgeApp: App {
         // MK28: step timers. The alarm's buttons and its Lock Screen card run here, and a finished timer ticks its step.
         TimerAlarmControl.handler = { StepTimers.shared.press($0, alarmID: $1) }
         StepTimers.shared.onDone = { PhoneAppStore.shared.tickRoutineStep($0.taskID, now: $0.started) }
+        StepTimers.shared.onChange = { RoutineStepReminders.reschedule(store: PhoneAppStore.shared) }
         TimerAlarm.observe { StepTimers.shared.sync() }
         SharedGroup.migrateIfNeeded()   // MK20.7: sideloaded installs get a renamed App Group
     }

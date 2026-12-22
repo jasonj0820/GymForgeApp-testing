@@ -13,6 +13,8 @@ final class StepTimers: ObservableObject {
     }
     /// Ticks the step. Set by the app at launch.
     var onDone: (StepTimer) -> Void = { _ in }
+    /// One started or went away: the step's own reminder doesn't come while it's running.
+    var onChange: () -> Void = {}
     private var nextCheck: Task<Void, Never>?
 
     private init() {
@@ -30,6 +32,7 @@ final class StepTimers: ObservableObject {
         timers.append(timer)
         planNotification(timer)
         checkAtNextEnd()
+        onChange()
         Haptics.tap()
         return ring(timer)
     }
@@ -64,6 +67,7 @@ final class StepTimers: ObservableObject {
         if timer.rings { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.notificationID(timer)]) }
         timers.removeAll { $0.id == timer.id }
         checkAtNextEnd()
+        onChange()
     }
 
     func finish(_ timer: StepTimer) {

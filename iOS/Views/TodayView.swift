@@ -160,11 +160,7 @@ struct TodayView: View {
                 LockInCard()   // MK24.7
                 // MK24: no sleep or heart-rate data for today, and no check-in yet: ask in three taps.
                 if store.readiness == nil, Calendar.current.component(.hour, from: .now) < 15, !checkInDismissed {
-                    ReadinessCheckInCard()
-                        .overlay(alignment: .topTrailing) {
-                            Button { checkInDismissed = true } label: { Image(systemName: "xmark").font(.caption.bold()) }
-                                .buttonStyle(.borderless).padding(14).accessibilityLabel("Not today")
-                        }
+                    ReadinessCheckInCard(onDismiss: { checkInDismissed = true })
                 }
                 SundayResetCard()
                 HomeRoutineCard(showWeighIn: $showWeighIn)

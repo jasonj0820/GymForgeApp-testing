@@ -207,10 +207,31 @@ struct ReadinessCheckInCard: View {
     @State private var soreness = 1
     @State private var energy = 2
     var onSave: (() -> Void)? = nil
+    /// On Today: one line until you tap it, and it can be put away for the day.
+    var onDismiss: (() -> Void)? = nil
+    @State private var opened = false
 
     var body: some View {
+        if onDismiss != nil, !opened {
+            Button { withAnimation { opened = true } } label: {
+                LinkRow(icon: "heart.text.square", title: "How do you feel?", detail: "Three taps set today's recovery score.")
+            }
+            .linkCard()
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("How do you feel?", systemImage: "heart.text.square").font(.headline)
+            HStack {
+                Label("How do you feel?", systemImage: "heart.text.square").font(.headline)
+                Spacer()
+                if let onDismiss {
+                    Button(action: onDismiss) { Image(systemName: "xmark").font(.caption.bold()) }
+                        .buttonStyle(.borderless).accessibilityLabel("Not today")
+                }
+            }
             // MK24.2: the Shortcut is set up, so last night can come straight from Apple Health instead.
             if HealthBridge.last != nil {
                 HealthPullButton(purpose: .sleep)
