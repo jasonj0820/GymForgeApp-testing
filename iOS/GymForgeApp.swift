@@ -30,7 +30,11 @@ struct GymForgeApp: App {
         }
         StepTimers.shared.onDone = { PhoneAppStore.shared.tickRoutineStep($0.taskID, now: $0.started) }
         StepTimers.shared.onChange = { RoutineStepReminders.reschedule(store: PhoneAppStore.shared) }
-        TimerAlarm.observe { StepTimers.shared.sync() }
+        TimerAlarm.observe {
+            StepTimers.shared.sync()
+            AlarmTest.log("iOS says: " + (TimerAlarm.states() ?? [:]).map { "\($0.key.uuidString.suffix(2)) \($0.value)" }.sorted().joined(separator: ", "))
+        }
+        AlarmTest.log("app process started")
         SharedGroup.migrateIfNeeded()   // MK20.7: sideloaded installs get a renamed App Group
     }
 
@@ -39,7 +43,9 @@ struct GymForgeApp: App {
             // MK22: one app. The routine (formerly the separate Dayfold half) lives on Today.
             // MK23: in demo mode (`-demo YES -screen …`) one screen opens directly, with made-up data.
             Group {
-                if Demo.isOn, let screen = Demo.screen {
+                if AlarmTest.isOn {
+                    AlarmTestView()
+                } else if Demo.isOn, let screen = Demo.screen {
                     DemoRoot(screen: screen)
                 } else {
                     RootTabView()
@@ -59,7 +65,7 @@ struct GymForgeApp: App {
             .task {
                 // One permission prompt at a time: Health first, then notifications,
                 // then (re)plan every notification now that they're allowed.
-                guard !Demo.isOn else { return }   // demo: no prompts, no notifications
+                guard !Demo.isOn, !AlarmTest.isOn else { return }   // demo: no prompts, no notifications
                 await store.requestHealthAccess()
                 await store.appBecameActive()
                 dayfoldBecameActive()
@@ -111,6 +117,30 @@ struct GymForgeApp: App {
             NotificationCenter.default.post(name: .dayfoldOpenRoutine, object: url.lastPathComponent)
         default:
             break
+        }
+    }
+}
+
+enum AlarmTest {
+    static let isOn = CommandLine.arguments.contains("-alarmtest")
+    static func log(_ text: String) {
+        let path = "/tmp/alarmtest/log.txt"
+        let line = Date.now.formatted(.dateTime.hour().minute().second().secondFraction(.fractional(1))) + "  app   " + text + "\n"
+        if let file = FileHandle(forWritingAtPath: path) { file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close() }
+    }
+}
+
+struct AlarmTestView: View {
+    var body: some View {
+        VStack(spacing: 40) {
+            Text("Alarm test")
+            Button("Silence") { MTVault.shared.testAlarms([]) }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            AlarmTest.log("allowed: \(await TimerAlarm.allowed())")
+            let seconds = (CommandLine.arguments.last ?? "").split(separator: ",").compactMap { Double($0) }
+            MTVault.shared.testAlarms(seconds)
         }
     }
 }

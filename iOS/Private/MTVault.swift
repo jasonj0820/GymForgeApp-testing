@@ -461,7 +461,14 @@ final class MTVault: ObservableObject {
     }
 
     /// Stopped with any button, on any screen, even with the app closed: sets the next one and moves the Lock Screen card on.
+    func testAlarms(_ seconds: [Double]) {
+        AlarmTest.log("chain: \(seconds)")
+        setAlarms(seconds.map { Date.now.addingTimeInterval($0) })
+    }
+
     func alarmStopped() async {
+        AlarmTest.log("stop button reached the app")
+        defer { AlarmTest.log("stop handled") }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.alertID] + Self.staminaAlertIDs)
         setNextAlarm()
         if isUnlocked { advanceInterval() } else { _ = applyWhileLocked { advanceInterval() } }

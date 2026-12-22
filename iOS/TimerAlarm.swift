@@ -150,8 +150,10 @@ enum TimerAlarm {
     private static func schedule(_ id: UUID, _ configuration: AlarmManager.AlarmConfiguration<TimerAlarmMetadata>) async -> Bool {
         do {
             _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+            AlarmTest.log("set \(id.uuidString.suffix(2))")
             return true
         } catch {
+            AlarmTest.log("couldn't set \(id.uuidString.suffix(2)): \(error)")
             AppLog.error("Timer", "The alarm couldn't be set, so the timer ends with a notification: \(error.localizedDescription)")
             return false
         }

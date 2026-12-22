@@ -1,0 +1,12 @@
+name: Alarm test
+on: {push: {branches: [alarm-test]}}
+jobs:
+  alarm:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: zsh AlarmTest/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: alarm-test, path: /tmp/alarmtest, if-no-files-found: ignore, retention-days: 1}
