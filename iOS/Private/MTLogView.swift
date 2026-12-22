@@ -435,7 +435,7 @@ struct MTLogView: View {
                         Button(level.title) { vault.startStretcher(level: level) }
                     }
                 } label: {
-                    Label("Put on — choose level", systemImage: "play.fill").frame(maxWidth: .infinity)
+                    Text("Put on — choose level").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             } else {
@@ -450,7 +450,7 @@ struct MTLogView: View {
                 Button {
                     vault.pauseStretcher()
                 } label: {
-                    Label("Take off — pause", systemImage: "pause.fill").frame(maxWidth: .infinity)
+                    Text("Take off — pause").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.orange)

@@ -262,7 +262,10 @@ struct SettingsSoundsPage: View {
             } header: {
                 Text("Rest timer")
             } footer: {
-                Text("Train announcement: a three-note chime, then a voice reads out what's next (\"The next exercise is Lat Pulldown. 8 reps.\") over your music, while Splitday is open. With the iPhone locked you get the chime only, or an alarm that rings (even on silent) until you stop it or log the next set. On the Watch, rest ends early (with the Rest finished buzz) once your heart rate falls below this — but never before half the planned rest.")
+                Text("Train announcement: a three-note chime, then a voice reads out what's next (\"The next exercise is Lat Pulldown. 8 reps.\") over your music, while Splitday is open. With the iPhone locked you get the chime only, or an alarm that rings (even on silent) until you stop it or log the next set.")
+                if store.profile.autoRest {
+                    Text("On the Watch, rest ends early (with the Rest finished buzz) once your heart rate falls below this, but never before half the planned rest.")
+                }
             }
 
             Section {

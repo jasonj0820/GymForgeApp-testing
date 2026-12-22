@@ -214,8 +214,7 @@ struct RoutineBuilderView: View {
                     store.addBuiltRoutines(built)
                     added = true
                 } label: {
-                    Label(added ? "Added" : "Add these \(built.count) routines", systemImage: added ? "checkmark" : "plus")
-                        .frame(maxWidth: .infinity)
+                    Text(added ? "Added" : "Add these \(built.count) routines").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(added)

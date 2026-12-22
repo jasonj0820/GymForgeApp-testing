@@ -221,7 +221,8 @@ final class ScheduleTests: XCTestCase {
         timer.resume(at: start.addingTimeInterval(6000))
         XCTAssertEqual(timer.end, start.addingTimeInterval(9300))
         XCTAssertTrue(timer.isUp(at: start.addingTimeInterval(9300)))
-        timer.add(300, at: start.addingTimeInterval(9400))   // "5 more min" once it's over counts from now
+        timer.again(300, at: start.addingTimeInterval(9400))   // "5 more min" once it's over counts from now
+        timer.again(300, at: start.addingTimeInterval(9400))   // …and hearing about it twice changes nothing
         XCTAssertEqual(timer.left(at: start.addingTimeInterval(9400)), 300)
     }
     func testMinutesInTitle() {

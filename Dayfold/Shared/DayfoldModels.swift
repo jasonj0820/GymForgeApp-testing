@@ -217,6 +217,12 @@ struct StepTimer: Codable, Identifiable, Equatable {
         paused = nil
     }
 
+    /// "5 more min" on a ringing alarm: that long from now.
+    mutating func again(_ seconds: TimeInterval, at now: Date) {
+        paused = nil
+        end = now.addingTimeInterval(seconds)
+    }
+
     /// More time: while it runs, while it's paused, or once it's over.
     mutating func add(_ extra: TimeInterval, at now: Date) {
         let left = left(at: now) + extra

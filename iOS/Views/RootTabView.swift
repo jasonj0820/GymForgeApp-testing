@@ -153,6 +153,27 @@ extension View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface()
     }
+    /// A List row whose line starts at its left edge (iOS starts it at the row's first label).
+    func fullSeparator() -> some View { alignmentGuide(.listRowSeparatorLeading) { $0[.leading] } }
+}
+
+/// MK28: the buttons that aren't a card's main one: light grey, dark text, all one height.
+struct QuietButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlSize) private var controlSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 12)
+            .frame(minHeight: controlSize == .small ? 28 : 34)
+            .background(Color.primary.opacity(configuration.isPressed ? 0.16 : 0.08), in: Capsule())
+            .contentShape(Capsule())
+            .foregroundStyle(Color.primary.opacity(isEnabled ? 1 : 0.35))
+    }
+}
+
+extension ButtonStyle where Self == QuietButtonStyle {
+    static var quiet: QuietButtonStyle { QuietButtonStyle() }
 }
 
 /// MK28: the one "icon, title, detail" row for links (there were four copies of it).

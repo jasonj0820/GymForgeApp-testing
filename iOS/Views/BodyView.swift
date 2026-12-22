@@ -208,14 +208,14 @@ struct SundayWeighInCard: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            Picker("Weigh in", selection: Binding(get: { daily ? 0 : weekday }, set: { value in
+            LabeledContent("How often") { Picker("How often", selection: Binding(get: { daily ? 0 : weekday }, set: { value in
                 daily = value == 0
                 if value > 0 { weekday = value }
                 WeighInReminder.reschedule(weighIns: store.extras.weighIns)
             })) {
                 Text("Every day (weekly average)").tag(0)
                 ForEach(1...7, id: \.self) { Text("Weekly on \(Calendar.current.weekdaySymbols[$0 - 1])").tag($0) }
-            }
+            } }
             .font(.subheadline)
             Toggle(daily ? "Remind me each morning at \(reminderTime)" : "Remind me \(dayName)s at \(reminderTime)", isOn: $remind)
                 .font(.subheadline)

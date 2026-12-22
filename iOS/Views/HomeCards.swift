@@ -113,8 +113,8 @@ struct HomeHeroCard: View {
     /// Everything that isn't the main action: side by side, grey, so the start button stands out.
     private func secondary<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 8, content: content)
-            .buttonStyle(.bordered)
-            .tint(.primary)
+            .menuStyle(.button)
+            .buttonStyle(.quiet)
             .font(.subheadline)
             .lineLimit(1)
     }
@@ -144,9 +144,8 @@ struct HomeHeroCard: View {
             }
             .buttonStyle(.plain)
             Button("Start now") { Task { await store.startWorkout(routine) } }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .controlSize(.small)
-                .tint(.primary)
                 .disabled(routine.exercises.isEmpty)
         }
         .padding(.top, 2)
@@ -161,9 +160,8 @@ struct HomeHeroCard: View {
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Button("Start") { cardioSetup = kind }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
                     .controlSize(.small)
-                    .tint(.primary)
                     .disabled(store.phoneRecorder.isActive)
             }
         }
@@ -433,8 +431,7 @@ struct HomeWeekCard: View {
             NavigationLink { WeekPlanView() } label: {
                 Label("Plan week", systemImage: "calendar").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
-            .tint(.primary)
+            .buttonStyle(.quiet)
             .font(.subheadline)
             // Nights out already planned (planning one is under Change today and in Plan week).
             ForEach(store.upcomingNightsOut, id: \.day) { move in
@@ -566,17 +563,17 @@ struct HomeFuelCard: View {
                     .tint(day.proteinG >= target ? .green : .accentColor)
             }
             HStack(spacing: 8) {
-                Button("+20 g") { store.addProtein(20) }.tint(.primary)
-                Button("+40 g") { store.addProtein(40) }.tint(.primary)
+                Button("+20 g") { store.addProtein(20) }
+                Button("+40 g") { store.addProtein(40) }
                 Spacer(minLength: 0)
                 Button {
                     store.toggleCreatine()
                 } label: {
                     Label("Creatine", systemImage: day.creatine ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(day.creatine ? Color.green : Color.primary)
                 }
-                .tint(day.creatine ? Color.green : Color.primary)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
             .font(.subheadline.weight(.semibold))
             if let kcal = day.calories, kcal > 0 {
                 Text("\(Int(kcal)) kcal logged today")
@@ -769,7 +766,7 @@ struct NightOutDetail: View {
                 Text(plan.advice.why).font(.subheadline).foregroundStyle(.secondary)
                 setChanges(plan.changes)
                 Button { choose(.move(target)) } label: {
-                    Label("Move to \(GoingOutText.label(target))", systemImage: "arrow.right.circle.fill").frame(maxWidth: .infinity)
+                    Text("Move to \(GoingOutText.label(target))").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             case .skip:
@@ -777,7 +774,7 @@ struct NightOutDetail: View {
                 Text(plan.advice.why).font(.subheadline).foregroundStyle(.secondary)
                 Text("It comes off \(goalWords).").font(.subheadline)
                 Button { choose(.skip) } label: {
-                    Label("Skip \(GoingOutText.whose(night)) session", systemImage: "party.popper.fill").frame(maxWidth: .infinity)
+                    Text("Skip \(GoingOutText.whose(night)) session").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -1130,9 +1127,13 @@ struct LockInSummaryView: View {
 
     /// ✓ met, ✗ missed (a finished full week), ○ still open.
     private func weekTarget(_ title: String, _ met: Bool, judged: Bool) -> some View {
-        Label(title, systemImage: met ? "checkmark.circle.fill" : judged ? "xmark.circle" : "circle")
-            .foregroundStyle(met ? Color.green : judged ? Color.red : Color.secondary)
-            .lineLimit(1)
+        HStack(spacing: 4) {   // not a Label: a List gives its icon a wide column
+            Image(systemName: met ? "checkmark.circle.fill" : judged ? "xmark.circle" : "circle")
+            Text(title)
+        }
+        .foregroundStyle(met ? Color.green : judged ? Color.red : Color.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 
     private func line(_ title: String, _ count: Int) -> some View {

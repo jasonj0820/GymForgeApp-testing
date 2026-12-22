@@ -110,6 +110,7 @@ struct WeekPlanView: View {
                     .lineLimit(1)
             }
         }
+        .fullSeparator()
     }
 
     @ViewBuilder
@@ -201,7 +202,7 @@ struct AutoPlanSheet: View {
                     store.autoPlan(days: days, trainingWeekdays: weekdays, restOthers: restOthers)
                     dismiss()
                 } label: {
-                    Label("Fill the week", systemImage: "wand.and.stars").frame(maxWidth: .infinity)
+                    Text("Fill the week").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(weekdays.isEmpty && !restOthers)

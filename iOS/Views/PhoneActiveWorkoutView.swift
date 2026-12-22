@@ -481,10 +481,9 @@ struct PhoneActiveWorkoutView: View {
                 }
                 Spacer()
                 Button("+30s") { store.addRest(seconds: 30) }
-                    .buttonStyle(.bordered)
                 Button("Skip") { store.skipRest() }
-                    .buttonStyle(.bordered)
             }
+            .buttonStyle(.quiet)
         }
     }
 
@@ -506,9 +505,9 @@ struct PhoneActiveWorkoutView: View {
         let plan = store.setPlan(for: item)
 
         Section {
-            exerciseHeader(state, item, done: done)
+            exerciseHeader(state, item, done: done).fullSeparator()
 
-            planRow(plan, exercise: exercise, done: done, index: index)
+            planRow(plan, exercise: exercise, done: done, index: index).fullSeparator()
 
             if exercise.isCardio {
                 cardioFields(item)
@@ -516,7 +515,7 @@ struct PhoneActiveWorkoutView: View {
                 if done.isEmpty {
                     warmupRow(state: state, item: item)
                 }
-                strengthFields(item)
+                strengthFields(item).fullSeparator()
                 sameWeightRow(state, item)   // MK24.6
                 equivalentRow(state, item)   // MK25.3
                 effortPicker
@@ -665,8 +664,8 @@ struct PhoneActiveWorkoutView: View {
                     Label("More", systemImage: "ellipsis").frame(maxWidth: .infinity)
                 }
             }
-            .buttonStyle(.bordered)
-            .tint(.primary)
+            .menuStyle(.button)
+            .buttonStyle(.quiet)
             .font(.subheadline)
             .lineLimit(1)
 

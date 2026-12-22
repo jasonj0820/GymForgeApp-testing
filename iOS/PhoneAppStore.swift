@@ -114,6 +114,7 @@ final class PhoneAppStore: ObservableObject {
         }
         addLightLegsRoutine()   // MK27
         addHomeSplitRoutines()   // MK27.1
+        dropSplitPlans()   // MK28
 
         // Nested ObservableObjects: forward their changes so views refresh.
         watchBridge.objectWillChange
@@ -605,6 +606,25 @@ final class PhoneAppStore: ObservableObject {
         guard !missing.isEmpty else { return }
         routines.append(contentsOf: missing)
         persistAndSync()
+    }
+
+    /// MK28, one-time: days "Auto-plan" filled with what the split has anyway. Today follows Plan week now, so a leftover
+    /// "Chest Day" from an older plan would take the place of the split's "Chest 1". Picking the other numbered one
+    /// ("Chest 2" on a Monday) was your choice: it stays.
+    private func dropSplitPlans() {
+        let key = "migration.splitPlans28"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        guard fixedSplitOn else { return }
+        let today = Calendar.current.startOfDay(for: .now)
+        let before = extras.dayPlans.count
+        extras.dayPlans.removeAll { plan in
+            guard plan.kind == .workout, plan.day >= today, movedIn(on: plan.day) == nil,
+                  let routine = routines.first(where: { $0.id == plan.routineID }), let slot = FixedSplit.slot(of: routine) else { return false }
+            return slot == FixedSplit.plannedSlot(weekday: Calendar.current.component(.weekday, from: plan.day))
+                && (routine.id == splitRoutine(slot, on: plan.day)?.id || routine.name.last?.isNumber != true)
+        }
+        if extras.dayPlans.count != before { persistAndSync() }
     }
 
     /// MK27, one-time: Sunday's light legs routine for the six-day split (unless there's one already).

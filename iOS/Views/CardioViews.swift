@@ -26,8 +26,8 @@ struct CardioSection: View {
                     Label("Basketball", systemImage: "basketball").frame(maxWidth: .infinity)
                 }
             }
-            .buttonStyle(.bordered)
-            .tint(.primary)
+            .buttonStyle(.quiet)
+            .fullSeparator()
             .disabled(store.activeWorkout != nil || store.phoneRecorder.isActive)
             .sheet(item: $setup) { kind in
                 NavigationStack { ActivityStartSheet(kind: kind) }
@@ -102,8 +102,7 @@ struct ActivityStartSheet: View {
                     }
                     dismiss()
                 } label: {
-                    Label(onWatch ? "Start on Apple Watch" : "Start on iPhone", systemImage: onWatch ? "applewatch" : "iphone")
-                        .frame(maxWidth: .infinity)
+                    Text(onWatch ? "Start on Apple Watch" : "Start on iPhone").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             } footer: {

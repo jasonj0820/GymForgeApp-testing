@@ -22,6 +22,7 @@ struct WeeklyReviewView: View {
                         .buttonStyle(.borderless)
                         .disabled(offset >= 0)
                 }
+                .fullSeparator()
                 LabeledContent("Sessions", value: "\(review.sessions) / \(review.goal)")
                 if review.excusedDays > 0 {
                     LabeledContent("Sick / travel days", value: "\(review.excusedDays) (goal lowered)")

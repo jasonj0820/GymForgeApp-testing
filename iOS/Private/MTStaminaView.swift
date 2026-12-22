@@ -76,7 +76,7 @@ struct MTStaminaView: View {
             Button {
                 vault.startStamina(goalMinutes: vault.data.settings.staminaGoal, withPorn: selectedMode)
             } label: {
-                Label("Start", systemImage: "play.fill").frame(maxWidth: .infinity)
+                Text("Start").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(.blue)
@@ -180,7 +180,7 @@ struct MTStaminaView: View {
                 Button {
                     vault.staminaResume()
                 } label: {
-                    Label("Resume", systemImage: "play.fill").frame(maxWidth: .infinity)
+                    Text("Resume").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.blue)

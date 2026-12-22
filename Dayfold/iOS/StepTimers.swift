@@ -49,8 +49,8 @@ final class StepTimers: ObservableObject {
 
     /// Five more minutes, while it's running or once it's up.
     func addTime(_ timer: StepTimer) {
-        if TimerAlarm.states()[timer.alarmID] == .ringing, TimerAlarm.ringAgain(timer.alarmID) {
-            change(timer) { $0.add(TimerAlarm.again, at: .now) }
+        if TimerAlarm.states()?[timer.alarmID] == .ringing, TimerAlarm.ringAgain(timer.alarmID) {
+            change(timer) { $0.again(TimerAlarm.again, at: .now) }
             return
         }
         // A running alarm can't be made longer: a new one takes over.
@@ -83,13 +83,13 @@ final class StepTimers: ObservableObject {
         case .done: finish(timer)
         case .pause: pause(timer)
         case .resume: resume(timer)
-        case .again: change(timer) { $0.add(TimerAlarm.again, at: .now) }   // iOS has restarted the countdown itself
+        case .again: change(timer) { $0.again(TimerAlarm.again, at: .now) }   // iOS has restarted the countdown itself
         }
     }
 
     /// Lines the saved timers up with what really happened: buttons pressed while the app was closed, time that ran out.
     func sync(now: Date = .now) {
-        let alarms = TimerAlarm.states()
+        guard let alarms = TimerAlarm.states() else { return }
         for timer in timers {
             switch alarms[timer.alarmID] {
             case .ringing?:
@@ -100,7 +100,7 @@ final class StepTimers: ObservableObject {
             case .counting?:
                 if timer.paused != nil { change(timer) { $0.resume(at: now) } }
                 // "5 more min" on the alarm (a few seconds late is just the alarm starting to ring).
-                if timer.isUp(at: now.addingTimeInterval(-10)) { change(timer) { $0.add(TimerAlarm.again, at: now) } }
+                if timer.isUp(at: now.addingTimeInterval(-10)) { change(timer) { $0.again(TimerAlarm.again, at: now) } }
             case nil:
                 if timer.isUp(at: now) { finish(timer) }
                 // Its alarm is gone before its time, and no button of ours did that: set it again.
@@ -206,8 +206,9 @@ struct StepTimerCard: View {
                 }
             }
             HStack(spacing: 8) {
-                Button { StepTimers.shared.finish(timer) } label: { Label("Done", systemImage: "checkmark").frame(maxWidth: .infinity) }
-                    .tint(up ? Color.green : Color.primary)
+                Button { StepTimers.shared.finish(timer) } label: {
+                    Label("Done", systemImage: "checkmark").foregroundStyle(up ? Color.green : Color.primary).frame(maxWidth: .infinity)
+                }
                 if !up {
                     Button {
                         if timer.paused == nil { StepTimers.shared.pause(timer) } else { StepTimers.shared.resume(timer) }
@@ -220,8 +221,7 @@ struct StepTimerCard: View {
                 Button { StepTimers.shared.cancel(timer) } label: { Image(systemName: "xmark") }
                     .accessibilityLabel("Cancel the timer")
             }
-            .buttonStyle(.bordered)
-            .tint(.primary)
+            .buttonStyle(.quiet)
             .font(.subheadline)
             .lineLimit(1)
         }
@@ -270,8 +270,8 @@ struct StepTimerButton: View {
             Button { timers.start(task, minutes: minutes) } label: {
                 Label(minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes) min", systemImage: "timer").font(.caption.weight(.semibold))
             }
-            .buttonStyle(.bordered)
-            .tint(.primary)
+            .buttonStyle(.quiet)
+            .controlSize(.small)
             .accessibilityLabel("Start a \(minutes)-minute timer")
         }
     }

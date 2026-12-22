@@ -208,7 +208,7 @@ struct PhoneActivityFinishView: View {
                 Button {
                     store.savePhoneActivity(finished)
                 } label: {
-                    Label("Save", systemImage: "checkmark").frame(maxWidth: .infinity)
+                    Text("Save").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 Button("Discard", role: .destructive) { confirmDiscard = true }
@@ -296,7 +296,7 @@ struct ManualCardioLogView: View {
                     store.logManualActivity(session)
                     dismiss()
                 } label: {
-                    Label("Save", systemImage: "checkmark").frame(maxWidth: .infinity)
+                    Text("Save").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             } footer: {

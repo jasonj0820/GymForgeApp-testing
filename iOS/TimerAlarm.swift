@@ -111,11 +111,11 @@ enum TimerAlarm {
         #endif
     }
 
-    /// What iOS says about every alarm of ours that isn't finished.
-    static func states() -> [UUID: State] {
+    /// What iOS says about every alarm of ours that isn't finished (none where there are no alarms). nil: it couldn't say.
+    static func states() -> [UUID: State]? {
         #if canImport(AlarmKit)
         if #available(iOS 26.1, *), !Demo.isOn {
-            let alarms = (try? AlarmManager.shared.alarms) ?? []
+            guard let alarms = try? AlarmManager.shared.alarms else { return nil }
             return Dictionary(alarms.map { alarm -> (UUID, State) in
                 switch alarm.state {
                 case .alerting: return (alarm.id, .ringing)

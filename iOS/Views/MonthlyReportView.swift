@@ -67,8 +67,9 @@ struct MonthlyReportView: View {
             stat("Volume", GFFormat.volume(report.totalVolumeKg),
                  sub: report.volumeChange.map { "\($0 >= 0 ? "+" : "−")\(GFFormat.percent(abs($0))) vs \(report.comparedWith)" }
                     ?? "\(report.totalSets) sets · \(report.totalReps) reps")
-            stat("Time trained", GFFormat.minutes(report.totalTime), sub: "avg \(GFFormat.minutes(report.averageDuration))")
-            stat("PRs", "\(report.prs.count)", sub: report.activeCalories > 0 ? "\(Int(report.activeCalories)) active kcal" : " ")
+            stat("Time trained", GFFormat.minutes(report.totalTime),
+                 sub: "avg \(GFFormat.minutes(report.averageDuration))" + (report.activeCalories > 0 ? " · \(Int(report.activeCalories)) kcal" : ""))
+            stat("PRs", "\(report.prs.count)", sub: "listed below")
             if report.cardioSeconds > 0 {
                 stat("Cardio", GFFormat.minutes(report.cardioSeconds), sub: report.cardioKm > 0 ? "\(GFFormat.km(report.cardioKm)) km" : " ")
             }
@@ -84,6 +85,7 @@ struct MonthlyReportView: View {
             Text(value).font(.title3.bold()).monospacedDigit()
             Text(sub).font(.caption2).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)   // one height per row
         .card()
     }
 
@@ -274,9 +276,7 @@ struct MonthlyRecapCard: View {
                 row("Body fat", "percent", fatLine(end: end))
             }
             row("Lifts", "dumbbell.fill", liftsLine)
-            row("Consistency", "calendar",
-                "\(report.workouts) of \(report.plannedWorkouts) sessions (\(GFFormat.percent(report.adherence))) · \(report.trainingDays.count) days trained"
-                + (report.previousWorkouts > 0 ? " · \(report.workouts - report.previousWorkouts >= 0 ? "+" : "")\(report.workouts - report.previousWorkouts) vs \(report.comparedWith)" : ""))
+            row("Consistency", "calendar", consistencyLine)
             if report.bodyWeightEnd == nil {
                 Text("No weigh-ins near the start and end of the month, so body weight and fat aren't in this recap.")
                     .font(.caption)
@@ -284,6 +284,15 @@ struct MonthlyRecapCard: View {
             }
         }
         .card()
+    }
+
+    /// "13 of 15 sessions (87%) · +3 vs the same days last month · 15 active days" (runs and basketball make a day active).
+    private var consistencyLine: String {
+        var parts = ["\(report.workouts) of \(report.plannedWorkouts) sessions (\(GFFormat.percent(report.adherence)))"]
+        let change = report.workouts - report.previousWorkouts
+        if report.previousWorkouts > 0 { parts.append("\(change >= 0 ? "+" : "")\(change) vs \(report.comparedWith)") }
+        parts.append("\(report.trainingDays.count) active days")
+        return parts.joined(separator: " · ")
     }
 
     /// "18.2 → 17.4% · fat −0.9 kg · lean +0.3 kg".

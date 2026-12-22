@@ -297,6 +297,25 @@ struct DemoRoot: View {
             }
         }
         .defaultScrollAnchor(atEnd ? .bottom : nil)
+        .task {
+            // A List ignores the anchor: scroll it ourselves (again as its rows get their real heights).
+            for _ in 0..<(atEnd ? 6 : 0) {
+                try? await Task.sleep(for: .milliseconds(600))
+                Self.scrollListToEnd()
+            }
+        }
+    }
+
+    private static func scrollListToEnd() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+        var views: [UIView] = windows
+        while let view = views.popLast() {
+            if let list = view as? UICollectionView, list.window != nil {
+                let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+                if end > 0 { list.setContentOffset(CGPoint(x: 0, y: end), animated: false) }
+            }
+            views += view.subviews
+        }
     }
 
     @ViewBuilder
