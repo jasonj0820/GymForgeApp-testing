@@ -27,8 +27,16 @@ struct WeekPlanView: View {
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: monday) }
     }
 
-    var body: some View {
+    private var goalText: String {
         let excused = days.filter { store.extras.isExcused($0) }.count
+        var text = "Weekly goal \(store.weeklyGoal)"
+        if excused > 0 { text += " − \(excused) sick/travel = \(max(store.weeklyGoal - excused, 0))" }
+        text += " gym sessions. "
+        text += store.fixedSplitOn ? "The split sets the days; tap one to change it. Your changes are orange. " : "Tap a day to plan it. "
+        return text + "A run or basketball goes on top of the session, and the gym gets easier before basketball."
+    }
+
+    var body: some View {
         List {
             Section {
                 Picker("Week", selection: $weekOffset) {
@@ -40,9 +48,7 @@ struct WeekPlanView: View {
                     dayRow(day)
                 }
             } footer: {
-                Text("Weekly goal \(store.weeklyGoal)" + (excused > 0 ? " − \(excused) sick/travel = \(max(store.weeklyGoal - excused, 0))" : "") + " gym sessions. "
-                     + (store.fixedSplitOn ? "The split sets the days; tap one to change it. Your changes are orange. " : "Tap a day to plan it. ")
-                     + "A run or basketball goes on top of the session, and the gym gets easier before basketball.")
+                Text(goalText)
             }
 
             Section {
@@ -146,13 +152,14 @@ struct WeekPlanView: View {
         switch store.dayOn(day) {
         case .sick: look = ("Sick", "cross.case.fill", .red)
         case .travel: look = ("Travel", "airplane", .teal)
-        case .rest: look = store.goingOut(on: day) != nil ? ("Going out", "party.popper", .indigo) : ("Rest", "moon.zzz.fill", .secondary)
+        case .rest where store.goingOut(on: day) != nil: look = ("Going out", "party.popper", .indigo)
+        case .rest: look = ("Rest", "moon.zzz.fill", .secondary)
         case .open: look = ("Plan", "plus.circle", .secondary)
         case .run: look = (names, "figure.run", .orange)
         case .basketball: look = (names, "basketball", .orange)
         case .gym(_, _, let chosen):
             let changed = chosen || store.movedIn(on: day) != nil || store.extras.cardioPlanned(on: day) != nil
-            look = (names, "dumbbell.fill", changed ? .orange : .primary)
+            look = (names, "dumbbell.fill", changed ? Color.orange : Color.primary)
         }
         if missed { look = ("Missed " + names, "xmark.circle.fill", .red) }
         return Label(look.text, systemImage: look.icon)

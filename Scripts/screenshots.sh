@@ -22,7 +22,7 @@ xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Debug \
   -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
   build > build/sim-build.log 2>&1
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/GymForge.app"
-if [[ ! -d "$APP" ]]; then
+if [[ ! -d "$APP" ]] || grep -q "BUILD FAILED" build/sim-build.log; then
   echo "Simulator build failed:" >&2
   grep -E "error:|\*\* BUILD" build/sim-build.log | head -40 >&2
   exit 1

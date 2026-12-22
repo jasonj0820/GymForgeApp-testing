@@ -33,11 +33,12 @@ xcodebuild \
   -destination 'generic/platform=iOS' \
   -archivePath "$ARCHIVE" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-  archive "${SIGN_FLAGS[@]}" | { if command -v xcpretty >/dev/null; then xcpretty; else cat; fi; } || true
+  archive "${SIGN_FLAGS[@]}" 2>&1 | tee build/archive.log | { if command -v xcpretty >/dev/null; then xcpretty; else cat; fi; } || true
 
 APP="$ARCHIVE/Products/Applications/GymForge.app"
 if [[ ! -d "$APP" ]]; then
-  echo "Archive failed — open GymForge.xcodeproj and run Product → Archive to see the error." >&2
+  echo "Archive failed:" >&2
+  grep -E "error:" build/archive.log | sort -u | head -40 >&2
   exit 1
 fi
 
