@@ -5,7 +5,6 @@ import Foundation
 /// written in your coach style.
 struct SessionPlan {
     var headline: [String]
-    var estimatedMinutes: Int
     var totalSets: Int
     var exercises: [ExercisePreview]
     var isDeload: Bool
@@ -69,7 +68,6 @@ enum SessionCoach {
         var previews: [ExercisePreview] = []
         var readyToProgress = 0
         var totalSets = 0
-        var seconds: Double = 0
 
         for (index, item) in state.routine.exercises.enumerated() {
             let exercise = item.exercise
@@ -87,11 +85,9 @@ enum SessionCoach {
                 title = "\(exercise.cardioMinutes) min"
                 detail = recommendation.message
                 lines.append(line(.cardio, style))
-                seconds += Double(exercise.cardioMinutes * 60)
             } else {
                 let sets = exercise.defaultSets
                 totalSets += sets
-                seconds += Double(sets) * 45 + Double(max(sets - 1, 0) * exercise.restSeconds) + 60
                 let range = "\(exercise.repMin)–\(exercise.repMax) reps"
                 if previous == nil || prefill.weightKg <= 0 {
                     title = "\(sets) × \(range)"
@@ -190,7 +186,6 @@ enum SessionCoach {
 
         return SessionPlan(
             headline: headline,
-            estimatedMinutes: max(Int((seconds / 60).rounded()), 1),
             totalSets: totalSets,
             exercises: previews,
             isDeload: deload,

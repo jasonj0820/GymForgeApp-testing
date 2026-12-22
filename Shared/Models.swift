@@ -427,7 +427,7 @@ public enum SessionTag: String, Codable, CaseIterable, Identifiable, Hashable {
     public var title: String {
         switch self {
         case .limitedTime: return "Short on time"
-        case .equipmentUnavailable: return "Equipment unavailable"
+        case .equipmentUnavailable: return "Equipment taken"
         case .intentionallyEasier: return "Easier on purpose"
         case .unusualFatigue: return "Unusually tired"
         case .sick: return "Feeling sick"

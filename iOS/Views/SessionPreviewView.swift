@@ -90,7 +90,7 @@ struct SessionPreviewView: View {
     private func summary(_ plan: SessionPlan, routine: WorkoutRoutine) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                chip("≈ \(plan.estimatedMinutes) min", "clock")
+                chip("≈ \(store.timeBudgetPreview(routine, minutes: nil).minutes) min", "clock")
                 if plan.totalSets > 0 { chip("\(plan.totalSets) sets", "square.stack.3d.up") }
                 chip("\(plan.exercises.count) exercises", "dumbbell")
             }

@@ -1009,6 +1009,10 @@ struct GymForgeChecks {
             out.dayPlans = [plan(11, .workout, legs.id)]
             check(on(11, out, done: [(at(10), .legs)]) == .gym(slot: .legs, routineID: legs.id, chosen: true),
                   "another workout picked on the day it moved to wins")
+            out.sessionMoves = [SessionMove(day: at(8, 0, 0), movedTo: at(11, 0, 0), slot: .chest, routineID: chest.id)]
+            out.dayPlans = [plan(11, .workout, chest.id)]
+            check(on(11, out, done: [(at(10), .legs)]) == .gym(slot: .chest, routineID: chest.id, chosen: false),
+                  "Monday's Chest 1 moved to Thursday is still the moved (lighter) session, not a pick of yours over Chest 2")
         }
 
         // MK24.4: "Going out?" — skip a day's session or move it (week of Mon 9 Nov).

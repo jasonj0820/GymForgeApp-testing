@@ -12,7 +12,7 @@ BUNDLE="com.jason.gymforge"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
 # Screen names understood by DemoRoot (iOS/Views/DiagnosticsView.swift). "-end" = bottom of the page.
-SCREENS=(today today-end workouts progress progress-end lift body body-end coach coach-end routine
+SCREENS=(today today-end rest done workouts progress progress-end lift body body-end coach coach-end routine
          settings settings-you settings-training settings-sounds settings-data settings-health notifications notifications-end diagnostics whatsnew
          history nutrition recovery plan review month preview timer workout workout-end sunday nightout nightouts grip lockin lockinsummary)
 

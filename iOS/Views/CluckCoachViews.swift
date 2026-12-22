@@ -129,14 +129,17 @@ struct SessionTagChips: View {
                 Button {
                     toggle(tag)
                 } label: {
-                    Label(tag.title, systemImage: selected.contains(tag) ? "checkmark.circle.fill" : tag.icon)
-                        .font(compact ? .footnote : .subheadline)
-                        .lineLimit(compact ? 1 : nil)
-                        .minimumScaleFactor(compact ? 0.8 : 1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        Image(systemName: selected.contains(tag) ? "checkmark.circle.fill" : tag.icon).frame(width: 22)
+                        Text(tag.title)
+                    }
+                    .font(compact ? .footnote : .subheadline)
+                    .lineLimit(compact ? 1 : nil)
+                    .minimumScaleFactor(compact ? 0.8 : 1)
+                    .foregroundStyle(selected.contains(tag) ? Color.orange : Color.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.bordered)
-                .tint(selected.contains(tag) ? .orange : .gray)
+                .buttonStyle(.quiet)
                 .accessibilityAddTraits(selected.contains(tag) ? .isSelected : [])
             }
         }

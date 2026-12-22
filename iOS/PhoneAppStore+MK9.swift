@@ -88,14 +88,16 @@ extension PhoneAppStore {
         dayChanged()
     }
 
-    /// Clears every plan in the week containing `date` ("plan each week from scratch").
+    /// Clears what you planned for the rest of the week containing `date`, nights out included.
     func clearWeekPlan(containing date: Date) {
         guard let week = Calendar.current.mondayFirst.dateInterval(of: .weekOfYear, for: date) else { return }
         // Days already gone stay as they were (clearing shouldn't change this week's goal after the fact).
-        let today = Calendar.current.startOfDay(for: .now)
-        extras.dayPlans.removeAll { $0.day >= week.start && $0.day < week.end && $0.day >= today }
-        extras.restDays.removeAll { $0 >= week.start && $0 < week.end && $0 >= Calendar.current.startOfDay(for: .now) }
-        extras.plannedRestDays.removeAll { $0 >= week.start && $0 < week.end && $0 >= Calendar.current.startOfDay(for: .now) }
+        let from = max(week.start, Calendar.current.startOfDay(for: .now))
+        func cleared(_ day: Date) -> Bool { day >= from && day < week.end }
+        extras.dayPlans.removeAll { cleared($0.day) }
+        extras.restDays.removeAll(where: cleared)
+        extras.plannedRestDays.removeAll(where: cleared)
+        extras.sessionMoves.removeAll { cleared($0.day) }
         dayChanged()
     }
 

@@ -264,6 +264,8 @@ struct DemoRoot: View {
     let screen: String
 
     static let tabs = ["today", "workouts", "routine", "progress", "body"]
+    /// Today, with something going on.
+    static let todays = ["workout", "grip", "lockin", "timer", "rest", "done"]
 
     /// Tonight if it's Friday, else the next Friday.
     static var comingFriday: Date {
@@ -277,11 +279,20 @@ struct DemoRoot: View {
         let atEnd = screen.hasSuffix("-end")
         let name = atEnd ? String(screen.dropLast(4)) : screen
         Group {
-            if Self.tabs.contains(name) || name == "workout" || name == "grip" || name == "lockin" || name == "timer" {
+            if Self.tabs.contains(name) || Self.todays.contains(name) {
                 RootTabView(startTab: Self.tabs.contains(name) ? name : "today")
                     .task {
                         if name == "lockin" { store.demoLockIn() }   // MK24.7
                         if name == "timer" { StepTimers.shared.start(.retainer(order: 0), minutes: 60) }   // MK28
+                        if name == "rest" { store.restToday(reason: nil) }
+                        if name == "done", var log = store.sortedLogs.first(where: \.countsAsTraining) {
+                            let length = log.duration
+                            log.id = UUID()
+                            log.isManual = true
+                            log.endedAt = .now
+                            log.startedAt = .now.addingTimeInterval(-length)
+                            store.saveCorrectedWorkout(log)
+                        }
                         if name == "workout" || name == "grip", let routine = store.routines.first { await store.startWorkout(routine) }
                         // MK24.6: a different grip today, to show "its own weight" and Same weight.
                         if name == "grip", let item = store.activeWorkout?.currentItem { store.setVariation("Wide grip", for: item) }

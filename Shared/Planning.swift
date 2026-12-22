@@ -578,8 +578,8 @@ public extension GymExtras {
         let moved = sessionMoves.last { $0.movedTo.map { calendar.isDate($0, inSameDayAs: date) } ?? false }
         let cardio = cardioPlanned(on: date, calendar: calendar)
         // Picking what the day has anyway isn't a change: it keeps the split's extras (abs, make-up sets, weekend run).
-        var own = moved?.routineID
-        if case .train(let slot)? = split?.kind { own = FixedSplit.routine(slot, on: date, from: routines, calendar: calendar)?.id }
+        var own = routines.first { $0.id == moved?.routineID }?.id
+        if own == nil, case .train(let slot)? = split?.kind { own = FixedSplit.routine(slot, on: date, from: routines, calendar: calendar)?.id }
         if let id = plan?.routineID, id != own, let routine = routines.first(where: { $0.id == id && !$0.exercises.isEmpty }) {
             return .gym(slot: FixedSplit.slot(of: routine), routineID: id, chosen: true)
         }

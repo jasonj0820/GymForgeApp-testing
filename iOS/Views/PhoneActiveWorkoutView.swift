@@ -703,11 +703,11 @@ struct PhoneActiveWorkoutView: View {
                 HStack(spacing: 8) {
                     Text("TODAY'S PLAN").font(.caption2.bold()).foregroundStyle(.secondary)
                     Spacer()
-                    Text("\(exercise.defaultSets) sets").font(.footnote.bold().monospacedDigit())
-                    Stepper("Sets today", value: Binding(get: { exercise.defaultSets },
-                                                         set: { store.setPlannedSets($0, at: exerciseIndex) }),
-                            in: max(1, done.count)...max(20, done.count))
-                        .labelsHidden()
+                    Stepper(value: Binding(get: { exercise.defaultSets }, set: { store.setPlannedSets($0, at: exerciseIndex) }),
+                            in: max(1, done.count)...max(20, done.count)) {
+                        Text("\(exercise.defaultSets) sets").font(.footnote.bold().monospacedDigit())
+                    }
+                    .fixedSize()
                 }
                 if !plan.targets.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
