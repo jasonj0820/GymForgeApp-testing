@@ -160,7 +160,7 @@ struct HealthPullButton: View {
         good = false
         switch host {
         case "health-error"?:
-            note = "Shortcuts couldn't run \"\(HealthShortcut.name)\". Check the name in Settings → Data and devices → Daily, through Shortcuts (under Apple Health)."
+            note = "Shortcuts couldn't run \"\(HealthShortcut.name)\". Check the name in Settings → Apple Health → Every day, through Shortcuts."
             return
         case "health-cancel"?:
             note = "The Shortcut stopped before it finished."

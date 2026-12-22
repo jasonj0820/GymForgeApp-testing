@@ -1,99 +1,55 @@
 import SwiftUI
 
-/// Monday–Sunday row on the Today screen (MK26). Trained days are a green circle with
-/// the session's short code (CH, B, U, L, CA); untrained days are an empty circle.
+/// Monday–Sunday row on the Today screen (MK26). Trained days are a green circle with the session's short code
+/// (CH, B, U, L, CA). MK28: the days ahead show what's planned (the split's sessions too) and its rest day is a moon,
+/// not a miss.
 struct GymWeekRow: View {
-    let logs: [WorkoutLog]
-    var restDays: [Date] = []
-    /// Planned workouts, sick and travel days.
-    var plans: [DayPlan] = []
+    @EnvironmentObject private var store: PhoneAppStore
     @State private var selectedDay: Date?
 
-    private func plan(on day: Date) -> DayPlan? { plans.last { calendar.isDate($0.day, inSameDayAs: day) } }
-
-    private var calendar: Calendar {
-        var cal = Calendar(identifier: .gregorian)
-        cal.firstWeekday = 2   // MK26: weeks start on Monday
-        cal.timeZone = .current
-        return cal
+    private enum Mark {
+        case trained(String), planned(String), rest, excused(String), missed, empty
     }
 
+    private var calendar: Calendar { Calendar.current.mondayFirst }
+
     private var days: [Date] {
-        let cal = calendar
-        let today = cal.startOfDay(for: .now)
-        let weekday = cal.component(.weekday, from: today)
-        let offset = (weekday + 5) % 7 // Monday = 0
-        guard let monday = cal.date(byAdding: .day, value: -offset, to: today) else { return [] }
-        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }
+        let monday = calendar.monday(of: .now)
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: monday) }
     }
 
     private func logs(on day: Date) -> [WorkoutLog] {
-        logs.filter { calendar.isDate($0.startedAt, inSameDayAs: day) }
+        store.workoutLogs.filter { calendar.isDate($0.startedAt, inSameDayAs: day) }
             .sorted { $0.startedAt < $1.startedAt }
     }
 
+    private func mark(_ day: Date) -> Mark {
+        let dayLogs = logs(on: day)
+        if !dayLogs.isEmpty { return .trained(Self.label(for: dayLogs)) }
+        let past = day < calendar.startOfDay(for: .now)
+        switch store.dayOn(day) {
+        case .sick: return .excused("cross.case.fill")
+        case .travel: return .excused("airplane")
+        case .rest: return .rest
+        case .open: return past ? .missed : .empty
+        case .gym, .run, .basketball:
+            guard !past else { return store.plannedTrainingDay(day) ? .missed : .empty }
+            return .planned(store.plannedNames(on: day).map(Self.code(forName:)).joined(separator: "+"))
+        }
+    }
+
     var body: some View {
-        let letters = ["M", "T", "W", "T", "F", "S", "S"]
         VStack(spacing: 6) {
             HStack(spacing: 0) {
-                ForEach(Array(days.enumerated()), id: \.offset) { index, day in
-                    let dayLogs = logs(on: day)
-                    let trained = !dayLogs.isEmpty
-                    let isToday = calendar.isDateInToday(day)
-                    let isRest = !trained && restDays.contains { calendar.isDate($0, inSameDayAs: day) }
-                    let dayPlan = plan(on: day)
-                    let isExcused = !trained && (dayPlan?.kind.isExcused ?? false)
-                    let isMissed = !trained && !isRest && !isExcused && day < calendar.startOfDay(for: .now)
-                    let plannedCode = (!trained && dayPlan?.kind == .workout) ? dayPlan?.routineName.map(Self.code(forName:)) : nil
-                    let isSelected = selectedDay.map { calendar.isDate($0, inSameDayAs: day) } ?? false
+                ForEach(days, id: \.self) { day in
+                    let isSelected = selectedDay == day
                     Button {
                         selectedDay = isSelected ? nil : day
                     } label: {
-                        VStack(spacing: 4) {
-                            Text(letters[index])
-                                .font(.caption2.bold())
-                                .foregroundStyle(isToday ? Color.accentColor : .secondary)
-                            ZStack {
-                                Circle().fill(trained ? Color.green : (isMissed ? Color.red : (isRest ? Color.gray : (isExcused ? Color.teal : Color.white))))
-                                Circle().stroke(isToday ? Color.accentColor : (isMissed || isRest || isExcused ? Color.clear : Color.gray.opacity(0.35)),
-                                                lineWidth: isToday || isSelected ? 2 : 1)
-                                if isExcused {
-                                    Image(systemName: dayPlan?.kind == .travel ? "airplane" : "cross.case.fill")
-                                        .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(.white)
-                                } else if let plannedCode, !isMissed {
-                                    // Planned, not done yet: the code in grey.
-                                    Text(plannedCode)
-                                        .font(.system(size: 12, weight: .heavy, design: .rounded))
-                                        .foregroundStyle(.secondary)
-                                } else if isMissed {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 14, weight: .heavy))
-                                        .foregroundStyle(.white)
-                                } else if isRest {
-                                    Image(systemName: "moon.zzz.fill")
-                                        .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                                if trained {
-                                    Text(Self.label(for: dayLogs))
-                                        .font(.system(size: Self.label(for: dayLogs).count > 2 ? 10 : 13,
-                                                      weight: .heavy, design: .rounded))
-                                        .minimumScaleFactor(0.6)
-                                        .lineLimit(1)
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 2)
-                                }
-                            }
-                            .frame(width: 36, height: 36)
-                            Text("\(calendar.component(.day, from: day))")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
+                        cell(day, mark(day), isSelected: isSelected)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(detailText(for: day))
                 }
             }
             if let day = selectedDay {
@@ -105,22 +61,64 @@ struct GymWeekRow: View {
         }
     }
 
+    private func cell(_ day: Date, _ mark: Mark, isSelected: Bool) -> some View {
+        let isToday = calendar.isDateInToday(day)
+        let fill: Color
+        let text: String?
+        let icon: String?
+        switch mark {
+        case .trained(let code): fill = .green; text = code; icon = nil
+        case .planned(let code): fill = Color(.systemBackground); text = code; icon = nil
+        case .rest: fill = .gray; text = nil; icon = "moon.zzz.fill"
+        case .excused(let symbol): fill = .teal; text = nil; icon = symbol
+        case .missed: fill = .red; text = nil; icon = "xmark"
+        case .empty: fill = Color(.systemBackground); text = nil; icon = nil
+        }
+        var open = false
+        switch mark {
+        case .planned, .empty: open = true
+        default: break
+        }
+        return VStack(spacing: 4) {
+            Text(day.formatted(.dateTime.weekday(.narrow)))
+                .font(.caption2.bold())
+                .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
+            ZStack {
+                Circle().fill(fill)
+                Circle().stroke(isToday ? Color.accentColor : (open ? Color.gray.opacity(0.35) : Color.clear), lineWidth: isToday || isSelected ? 2 : 1)
+                if let text {
+                    Text(text)
+                        .font(.system(size: text.count > 2 ? 10 : 13, weight: .heavy, design: .rounded))
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                        .foregroundStyle(open ? Color.secondary : Color.white)
+                        .padding(.horizontal, 2)
+                }
+                if let icon {
+                    Image(systemName: icon).font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                }
+            }
+            .frame(width: 36, height: 36)
+            Text("\(calendar.component(.day, from: day))")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+
     private func detailText(for day: Date) -> String {
         let name = day.formatted(.dateTime.weekday(.wide))
         let dayLogs = logs(on: day)
         if !dayLogs.isEmpty { return name + ": " + dayLogs.map(\.routineName).joined(separator: ", ") }
-        if restDays.contains(where: { calendar.isDate($0, inSameDayAs: day) }) {
-            return name + ": rest day (Sergeant Cluck disapproves)"
+        let past = day < calendar.startOfDay(for: .now)
+        switch store.dayOn(day) {
+        case .sick: return name + ": sick day (doesn't count against your week)"
+        case .travel: return name + ": travel day (doesn't count against your week)"
+        case .rest: return name + ": " + (store.goingOut(on: day).map { $0.skipped ? "night out, session skipped" : "night out, session moved" } ?? "rest day")
+        case .open: return name + (past ? ": nothing logged" : ": nothing planned yet")
+        case .gym, .run, .basketball: return name + (past ? ": didn't happen — " : ": ") + store.plannedNames(on: day).joined(separator: " + ")
         }
-        if let plan = plan(on: day) {
-            switch plan.kind {
-            case .ill: return name + ": sick day (doesn't count against your week)"
-            case .travel: return name + ": travel day (doesn't count against your week)"
-            case .workout:
-                return name + (day < calendar.startOfDay(for: .now) ? ": missed — planned " : ": planned — ") + (plan.routineName ?? "workout")
-            }
-        }
-        return name + (day < calendar.startOfDay(for: .now) ? ": missed" : ": nothing yet")
     }
 
     /// One code per day; a second session on the same day is joined with "+" (e.g. "CH+CA").

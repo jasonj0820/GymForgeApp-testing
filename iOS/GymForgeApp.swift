@@ -21,6 +21,10 @@ struct GymForgeApp: App {
         // MK24 (111, 117): the routine widget's ticks and the routine reminders' Done buttons.
         RoutineWidgetControl.handler = { PhoneAppStore.shared.tickRoutineStep($0) }
         RoutineStepReminders.registerCategories()
+        // MK28: step timers. The alarm's buttons and its Lock Screen card run here, and a finished timer ticks its step.
+        TimerAlarmControl.handler = { StepTimers.shared.press($0, alarmID: $1) }
+        StepTimers.shared.onDone = { PhoneAppStore.shared.tickRoutineStep($0.taskID, now: $0.started) }
+        TimerAlarm.observe { StepTimers.shared.sync() }
         SharedGroup.migrateIfNeeded()   // MK20.7: sideloaded installs get a renamed App Group
     }
 
@@ -75,6 +79,7 @@ struct GymForgeApp: App {
         dayfold.autoTickWeighIn(weightDates: store.healthKit.bodyWeight.map(\.date))
         dayfold.refresh()
         dayfold.notifications.refreshPermission()
+        StepTimers.shared.sync()   // MK28
     }
 
     /// gymforge://bedtime · wakeup · winddown · weighin · mt · dayfold (the routine) · gym (just opens the app)

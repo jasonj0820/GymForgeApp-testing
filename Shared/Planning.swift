@@ -513,11 +513,22 @@ public struct DayPlan: Codable, Equatable, Identifiable {
         self.routineID = routineID
         self.routineName = routineName
     }
+
+    public var cardio: ActivityKind? {
+        routineID == CardioIDs.run ? .run : routineID == CardioIDs.basketball ? .basketball : nil
+    }
 }
 
 public extension GymExtras {
+    /// The day's plan: sick, travel or a workout. MK28: a run or basketball sits next to it instead of replacing it.
     func dayPlan(on date: Date, calendar: Calendar = .current) -> DayPlan? {
-        dayPlans.last { calendar.isDate($0.day, inSameDayAs: date) }
+        let plans = dayPlans.filter { calendar.isDate($0.day, inSameDayAs: date) }
+        return plans.last { $0.cardio == nil } ?? plans.last
+    }
+
+    /// The run or basketball planned that day (Plan week), done or not.
+    func cardioPlanned(on date: Date, calendar: Calendar = .current) -> ActivityKind? {
+        dayPlans.last { $0.cardio != nil && calendar.isDate($0.day, inSameDayAs: date) }?.cardio
     }
 
     func isExcused(_ date: Date, calendar: Calendar = .current) -> Bool {
@@ -528,6 +539,57 @@ public extension GymExtras {
     func excusedDays(inWeekOf date: Date, calendar: Calendar = .current) -> Int {
         guard let week = calendar.mondayFirst.dateInterval(of: .weekOfYear, for: date) else { return 0 }
         return dayPlans.filter { $0.kind.isExcused && $0.day >= week.start && $0.day < week.end }.count
+    }
+}
+
+// MARK: - MK28: one answer to "what's on that day?"
+
+/// What a day holds. Today, Plan week, the week row, the morning brief, bedtime, the skip question and the routine
+/// all ask `GymExtras.dayOn`. Before MK28 eight functions each worked it out their own way and disagreed: a rest day
+/// or a workout picked for the day never reached Today, and the split never reached Plan week.
+public enum DayOn: Equatable {
+    case sick, travel
+    /// `chosen`: you marked it (or you're going out); otherwise it's the split's rest day.
+    case rest(chosen: Bool)
+    case run, basketball
+    /// `chosen`: a workout you picked instead of the split's own session.
+    case gym(slot: FixedSplit.Slot?, routineID: UUID?, chosen: Bool)
+    /// Rotating routines, with nothing planned.
+    case open
+
+    /// You changed this day; it isn't what the split (or an open day) has.
+    public var isYourChoice: Bool {
+        switch self {
+        case .sick, .travel, .rest(chosen: true), .gym(_, _, chosen: true): return true
+        default: return false
+        }
+    }
+}
+
+public extension GymExtras {
+    /// Your own choice for the day (rest, sick, another workout) wins; then a session moved here; then the split.
+    /// A planned run or basketball is an extra: a gym session on the split stays (easier before basketball).
+    /// `split`: the split's day, nil when it's off.
+    func dayOn(_ date: Date, split: FixedSplit.Day?, routines: [WorkoutRoutine], calendar: Calendar = .current) -> DayOn {
+        if isRestDay(date, calendar: calendar) { return .rest(chosen: true) }
+        let plan = dayPlan(on: date, calendar: calendar)
+        if plan?.kind == .ill { return .sick }
+        if plan?.kind == .travel { return .travel }
+        let moved = sessionMoves.last { $0.movedTo.map { calendar.isDate($0, inSameDayAs: date) } ?? false }
+        let cardio = cardioPlanned(on: date, calendar: calendar)
+        // Picking what the day has anyway isn't a change: it keeps the split's extras (abs, make-up sets, weekend run).
+        var own = moved?.routineID
+        if case .train(let slot)? = split?.kind { own = FixedSplit.routine(slot, on: date, from: routines, calendar: calendar)?.id }
+        if let id = plan?.routineID, id != own, let routine = routines.first(where: { $0.id == id && !$0.exercises.isEmpty }) {
+            return .gym(slot: FixedSplit.slot(of: routine), routineID: id, chosen: true)
+        }
+        if case .train(let slot)? = split?.kind { return .gym(slot: slot, routineID: own, chosen: false) }
+        if split == nil, let moved { return .gym(slot: moved.slot, routineID: moved.routineID, chosen: false) }
+        switch cardio {
+        case .run?: return .run
+        case .basketball?: return .basketball
+        default: return split == nil ? .open : .rest(chosen: false)
+        }
     }
 }
 
@@ -868,25 +930,20 @@ public enum FixedSplit {
         }
         public var isLegs: Bool { self == .legs || self == .legsLight }
     }
-    /// Friday's basketball, asked on the day.
-    public enum Court: String, Codable { case fullCourt, light, none }
-
     public struct Day: Equatable {
-        public enum Kind: Equatable { case train(Slot), microChest, basketball, rest, askCourt }
+        public enum Kind: Equatable { case train(Slot), rest }
         public var kind: Kind
         public var title: String
         public var notes: [String] = []
         /// The muscle's other session this week was missed: +1 set on the main lifts, last sets to failure.
         public var compensate = false
-        /// Legs moved to Thursday: Saturday back skips lower-back-heavy lifts.
-        public var protectLowerBack = false
         /// MK24.4: a session moved onto a rest day ("Going out?"): one set fewer on every exercise.
         public var lighter = false
         /// MK25.2: basketball is planned later today or tomorrow: an easier session, light on arms and shoulders.
         public var beforeBasketball = false
     }
 
-    /// Fixed routine ID for Friday's micro chest session, so it counts as chest in the week.
+    /// Friday's 25-min micro chest session, offered up to MK24. Old ones in your history still count as chest.
     public static let microChestID = UUID(uuidString: "5F117000-0000-4000-8000-000000000001")!
 
     /// Which slot a routine trains: the category most of its exercises belong to (MK27: a legs routine named
@@ -930,17 +987,16 @@ public enum FixedSplit {
         (calendar.component(.weekday, from: date) + 5) % 7 + 1
     }
 
-    /// Today's plan from what you've trained this week (MK26: Monday-start week). `court` is no longer asked
-    /// (MK25: Friday is chest; basketball counts as cardio), kept so old callers compile.
+    /// The day's plan from what you've trained this week (MK26: Monday-start week).
     /// MK24.4: `moves` are "Going out?" changes: a session skipped or moved to another day.
     /// MK24.5: `now` when looking at a day ahead: a Thursday before Wednesday is over stays a buffer day
     /// (Wednesday's legs are still to come), instead of reading as "Wednesday missed" (MK26 days).
     /// MK25.2: `basketball` is the days basketball is planned (Plan week). With basketball later that day or the
     /// next day, no legs, heavy or light (that day becomes rest; Thursday can still pick Wednesday's up) and any other session
     /// is the easier one (`easierBeforeBasketball`), without the extra compensation set.
-    public static func day(_ date: Date, done: [(date: Date, slot: Slot)], court: Court?, moves: [SessionMove] = [],
+    public static func day(_ date: Date, done: [(date: Date, slot: Slot)], moves: [SessionMove] = [],
                            now: Date? = nil, basketball: [Date] = [], calendar: Calendar = .current) -> Day {
-        var day = plannedDay(date, done: done, court: court, moves: moves, now: now, calendar: calendar)
+        var day = plannedDay(date, done: done, moves: moves, now: now, calendar: calendar)
         let today = calendar.startOfDay(for: date)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
         guard case .train(let slot) = day.kind,
@@ -956,7 +1012,7 @@ public enum FixedSplit {
         return day.with("Basketball \(when): an easier session, no arm or shoulder isolation work and one set less for every muscle.")
     }
 
-    static func plannedDay(_ date: Date, done: [(date: Date, slot: Slot)], court: Court?, moves: [SessionMove],
+    static func plannedDay(_ date: Date, done: [(date: Date, slot: Slot)], moves: [SessionMove],
                            now: Date?, calendar: Calendar) -> Day {
         let today = calendar.startOfDay(for: date)
         let weekday = splitDay(date, calendar: calendar)   // MK26: 1 = Monday … 7 = Sunday
@@ -1229,50 +1285,6 @@ public enum FixedSplit {
             copy.exercises[index].exercise.notes = joined(copy.exercises[index].exercise.notes, "Only session this week: last set to failure (0 RIR).")
         }
         return copy
-    }
-
-    /// Legs were on Thursday: bent-over rows / deadlifts become chest-supported rows / lat pulldowns
-    /// (dropped instead if the routine already has that one).
-    public static func protectingLowerBack(_ routine: WorkoutRoutine) -> WorkoutRoutine {
-        var copy = routine
-        let names = Set(copy.exercises.map { ExerciseLog.key(for: $0.exercise.name) })
-        var result: [RoutineExercise] = []
-        for var item in copy.exercises {
-            let name = item.exercise.name.lowercased()
-            let replacement: String
-            if ["deadlift", "rack pull", "good morning"].contains(where: { name.contains($0) }) {
-                replacement = "Lat Pulldown"
-            } else if ["bent-over", "bent over", "barbell row", "pendlay"].contains(where: { name.contains($0) }) {
-                replacement = "Chest-Supported Row"
-            } else {
-                result.append(item)
-                continue
-            }
-            guard !names.contains(ExerciseLog.key(for: replacement)) else { continue }
-            var exercise = item.exercise
-            exercise.id = UUID()   // its own history (matched by name), not the deadlift's weights
-            exercise.name = replacement
-            exercise.alternatives = nil
-            exercise.notes = "Swapped in for \(item.exercise.name): legs were on Thursday."
-            item.exercise = exercise
-            result.append(item)
-        }
-        copy.exercises = result
-        return copy
-    }
-
-    /// Friday micro-session from your chest routine: 4 sets of bench press, 3 of lateral raises.
-    public static func microChest(from chest: WorkoutRoutine) -> WorkoutRoutine? {
-        let all = chest.allExercises
-        guard var press = all.first(where: { $0.name.lowercased().contains("bench press") && !$0.name.lowercased().contains("incline") })
-                ?? all.first(where: { $0.category == .chest }) else { return nil }
-        press.defaultSets = 4
-        var items = [RoutineExercise(exercise: press, order: 0)]
-        if var raise = all.first(where: { $0.name.lowercased().contains("lateral raise") }) ?? all.first(where: { $0.category == .shoulders }) {
-            raise.defaultSets = 3
-            items.append(RoutineExercise(exercise: raise, order: 1))
-        }
-        return WorkoutRoutine(id: microChestID, name: "Micro chest (Friday)", exercises: items)
     }
 
     private static func joined(_ a: String?, _ b: String) -> String {

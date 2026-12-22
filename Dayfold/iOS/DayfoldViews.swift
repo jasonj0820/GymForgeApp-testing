@@ -167,6 +167,7 @@ struct RoutineScreen: View {
                     } else {
                         header(done: done, total: today.count, now: now)
                     }
+                    StepTimerCard()   // MK28
                     // MK24 (119): sick and travel days pause the routine.
                     if dayfold.isPaused(now) {
                         Label("Paused for today's sick or travel day. Nothing will chase you, and streaks don't break; tick anything you still do.",
@@ -322,25 +323,12 @@ struct TaskRow: View {
     var onSkip: (() -> Void)? = nil
     var onHistory: (() -> Void)? = nil
     let action: () -> Void
-    @ObservedObject private var timers = StepTimers.shared
 
     var body: some View {
         HStack(spacing: 8) {
             mainButton
             // MK24 (113, 114): the step's timer and link, next to it.
-            if !row.done, let minutes = row.task.timerMinutes {
-                Button {
-                    timers.toggle(row.task, minutes: minutes)
-                } label: {
-                    if let end = timers.ends[row.task.id], end > .now {
-                        Text(timerInterval: Date.now...end, countsDown: true).font(.caption.monospacedDigit().bold()).frame(width: 48)
-                    } else {
-                        Image(systemName: "timer").font(.body)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Timer, \(minutes) minutes")
-            }
+            if !row.done, let minutes = row.task.timerMinutes { StepTimerButton(task: row.task, minutes: minutes) }
             if !row.done, let link = row.task.link, let url = StepLinks.url(link) {
                 Button { UIApplication.shared.open(url) } label: { Image(systemName: "arrow.up.forward.app") }
                     .buttonStyle(.bordered)
@@ -403,33 +391,7 @@ struct TaskRow: View {
     }
 }
 
-// MARK: - MK24: step timers, links, history, one at a time
-
-/// Running step timers (a notification at the end, in case you've left the app).
-@MainActor
-final class StepTimers: ObservableObject {
-    static let shared = StepTimers()
-    @Published private(set) var ends: [UUID: Date] = [:]
-
-    func toggle(_ task: RoutineTask, minutes: Int) {
-        let id = "dayfold.timer.\(task.id.uuidString)"
-        if let end = ends[task.id], end > .now {
-            ends[task.id] = nil
-            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
-            return
-        }
-        let end = Date.now.addingTimeInterval(Double(minutes) * 60)
-        ends[task.id] = end
-        let content = UNMutableNotificationContent()
-        content.title = "\(task.title): time's up"
-        content.body = "Tap Done to tick it off."
-        content.sound = .default
-        content.categoryIdentifier = "dayfold.step"
-        content.userInfo = ["taskID": task.id.uuidString, "routine": task.routine.rawValue]
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(Double(minutes) * 60, 1), repeats: false)))
-    }
-}
+// MARK: - MK24: links, history, one at a time
 
 enum StepLinks {
     /// A web or app link as is; anything else is taken as the name of a Shortcut.
@@ -544,12 +506,7 @@ struct StepFocusView: View {
             if let row = queue.first {
                 VStack(spacing: 14) {
                     Text(row.task.title).font(.largeTitle.bold()).multilineTextAlignment(.center)
-                    if let minutes = row.task.timerMinutes {
-                        Button { StepTimers.shared.toggle(row.task, minutes: minutes) } label: {
-                            Label("\(minutes) min timer", systemImage: "timer").font(.title3)
-                        }
-                        .buttonStyle(.bordered)
-                    }
+                    if let minutes = row.task.timerMinutes { StepTimerButton(task: row.task, minutes: minutes) }
                     if let link = row.task.link, let url = StepLinks.url(link) {
                         Button { UIApplication.shared.open(url) } label: { Label("Open", systemImage: "arrow.up.forward.app") }
                             .buttonStyle(.bordered)

@@ -10,6 +10,10 @@ extension Notification.Name {
 /// Dayfold's reminders. GymForge's PhoneAppDelegate stays the notification delegate and forwards taps here.
 final class DayfoldNotifications: ObservableObject {
     static let prefix = "dayfold."
+    /// Everything of the routine's that this class doesn't plan: running timers, steps with their own time, "when I get
+    /// home". MK28: `rebuild` used to delete those too, so ticking any step (or opening the app) killed a running timer's end.
+    private static let others = ["dayfold.timer.", "dayfold.step.", "dayfold.home"]
+    private static func isOwn(_ id: String) -> Bool { id.hasPrefix(prefix) && !others.contains { id.hasPrefix($0) } }
     // iOS keeps 64 pending notifications per app; GymForge uses ~35 (wind-down, nags, Cluck, review) + 6 protein + 4 wake-up + 6 quotes.
     static let cap = 10
     /// MK24 (119): set by GymForge — sick and travel days.
@@ -53,9 +57,9 @@ final class DayfoldNotifications: ObservableObject {
         schedulingTask = Task { @MainActor in
             guard !Task.isCancelled else { return }
             // Only Dayfold's own requests: GymForge's reminders live in the same app.
-            let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.prefix) }
+            let pending = await center.pendingNotificationRequests().map(\.identifier).filter(Self.isOwn)
             center.removePendingNotificationRequests(withIdentifiers: pending)
-            let delivered = await center.deliveredNotifications().map(\.request.identifier).filter { $0.hasPrefix(Self.prefix) }
+            let delivered = await center.deliveredNotifications().map(\.request.identifier).filter(Self.isOwn)
             center.removeDeliveredNotifications(withIdentifiers: delivered)
             let authorization = await center.notificationSettings()
             guard !Task.isCancelled else { return }

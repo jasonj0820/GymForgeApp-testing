@@ -118,16 +118,19 @@ enum QuietHours {
     }
 }
 
-// MARK: - MK24 (143, 144): every notification on one page
+// MARK: - MK24 (143, 144): every notification on one page. MK28: the only one (the check and the workout reminder had
+// pages of their own).
 
 struct NotificationsHubView: View {
     @EnvironmentObject private var store: PhoneAppStore
+    @Environment(\.openURL) private var openURL
+    @State private var settings: UNNotificationSettings?
+    @State private var alarms = TimerAlarm.permission
+    @State private var sent = false
     @State private var pending: [UNNotificationRequest] = []
     @State private var quiet = QuietHours.load(QuietHours.quietKey)
     @State private var work = QuietHours.load(QuietHours.workKey)
     @State private var useCalendar = QuietHours.useCalendar
-    @AppStorage(DailyNudges.briefOnKey) private var briefOn = true
-    @AppStorage(DailyNudges.gymOnKey) private var gymOn = true
     @AppStorage("protein.nags") private var proteinOn = true
     @State private var quotesOn = QuoteSettings.notify
     @State private var weighInOn = WeighInReminder.enabled
@@ -137,23 +140,20 @@ struct NotificationsHubView: View {
 
     var body: some View {
         Form {
-            Section {
-                LabeledContent("Planned now", value: "\(pending.count) of iOS's 64")
-                ForEach(groups, id: \.0) { group in
-                    LabeledContent(group.0, value: "\(group.1)").font(.subheadline)
-                }
-            } footer: {
-                Text("When there are too many, the least important (quotes first, then Sergeant Cluck's motivation) are dropped so the ones that matter always fit.")
-            }
+            status
+            YourDaySettingsSection()
 
             Section {
-                row("Workout reminders", isOn: Binding(get: { store.profile.reminders }, set: { v in Task { await store.setReminders(enabled: v) } }),
-                    preview: ("Time to train", "You're one session behind this week."))
-                row("Morning brief", isOn: $briefOn, preview: DailyNudges.briefLines(store: store, on: .now))
-                row("Leave for the gym", isOn: $gymOn, preview: ("Time to head to the gym", "Push today. You usually start around 5:40 pm. Bag packed?"))
-                NavigationLink("Brief time, travel time and calendar") { Form { YourDaySettingsSection() }.navigationTitle("Your day") }
-            } header: {
-                Text("Training")
+                row(store.profile.cluckEnabled ? "Monthly report is ready" : "Workout reminders and monthly report",
+                    isOn: Binding(get: { store.profile.reminders }, set: { v in Task { await store.setReminders(enabled: v) } }),
+                    preview: store.profile.cluckEnabled ? ("Your report is ready", "Workouts, PRs, strength gained and body trends.")
+                        : ("Time to train", "You're one session behind this week."))
+                if store.profile.reminders, !store.profile.cluckEnabled {
+                    DatePicker("Workout reminder at", selection: reminderTime, displayedComponents: .hourAndMinute).font(.subheadline)
+                }
+            } footer: {
+                Text(store.profile.cluckEnabled ? "On the 1st. Sergeant Cluck does the reminding while he's on."
+                     : "When you're falling behind your weekly goal or have had 2+ days off, in your coach style, and on the 1st when last month's report is ready.")
             }
 
             Section {
@@ -174,30 +174,37 @@ struct NotificationsHubView: View {
             }
 
             Section {
-                Toggle("Sergeant Cluck", isOn: store.profileBinding(\.cluckEnabled))
-                ForEach(NotificationTimes.cluck) { slot in timeRow(slot) { store.rescheduleReminders() } }
-                Button("Preview") { preview("🪖 Sergeant Cluck", "Still no session today. The bar isn't going to lift itself.") }
+                if store.profile.cluckEnabled {
+                    ForEach(NotificationTimes.cluck) { slot in timeRow(slot) { store.rescheduleReminders() } }
+                    if let next = nextCluck {
+                        LabeledContent("Next", value: next.formatted(.dateTime.weekday(.abbreviated).hour().minute())).font(.subheadline)
+                    }
+                    Button("Preview") { preview("🪖 Sergeant Cluck", "Still no session today. The bar isn't going to lift itself.") }
+                } else {
+                    Text("Off. Turn him on in Settings → Training and coach.").font(.subheadline).foregroundStyle(.secondary)
+                }
             } header: {
                 Text("Sergeant Cluck")
             } footer: {
-                Text("Nudges on days you're behind your weekly goal, in order through the evening.")
+                Text("Nudges when you're down to 1 or 0 spare rest days, in order through the evening.")
             }
 
             Section {
                 row("Quotes", isOn: Binding(get: { quotesOn }, set: { quotesOn = $0; QuoteSettings.notify = $0; QuoteNotifier.reschedule() }),
                     preview: ("Discipline", "Motivation gets you started; habit keeps you going."))
                 ForEach(NotificationTimes.quotes) { slot in timeRow(slot) { QuoteNotifier.reschedule() } }
+                NavigationLink("Topics, tone and the quote widget") { MotivationSettingsView() }
             } header: {
                 Text("Quotes")
             }
 
             Section {
                 NavigationLink("Routine reminders and follow-ups") { DayfoldSettingsView() }
-                NavigationLink("Bedtime and wake-up (sleep schedule)") { RecoveryView() }
+                NavigationLink("Bedtime and wake-up") { SleepScheduleView() }
             } header: {
                 Text("Routine and sleep")
             } footer: {
-                Text("Steps can also have their own time or a \"when I get home\" reminder (Routine → Edit → a step → Extras).")
+                Text("Steps can also have their own time, a timer or a \"when I get home\" reminder (Routine → Edit → a step → Extras).")
             }
 
             Section {
@@ -230,14 +237,12 @@ struct NotificationsHubView: View {
         }
         .navigationTitle("Notifications")
         .task(id: tick) { await refresh() }
-        .onChange(of: briefOn) { _, _ in DailyNudges.reschedule(store: store) }
-        .onChange(of: gymOn) { _, _ in DailyNudges.reschedule(store: store) }
         .onChange(of: proteinOn) { _, _ in ProteinNotifier.reschedule(store: store) }
     }
 
     private var groups: [(String, Int)] {
         let names: [(String, String)] = [("dayfold.", "Routine"), ("gymforge.cluck", "Sergeant Cluck"), ("gymforge.protein", "Protein"),
-                                         ("gymforge.quote", "Quotes"), ("brief.", "Morning brief"), ("gymnudge.", "Leave for the gym"),
+                                         ("gymforge.quote", "Quotes"), ("brief.", "Morning brief"), ("gymnudge.", "Training nudge"),
                                          ("gymforge.weighin", "Weigh-in"), ("gymforge.sleep", "Bedtime"), ("gymforge.wake", "Wake-up")]
         var counts: [String: Int] = [:]
         for request in pending {
@@ -249,7 +254,92 @@ struct NotificationsHubView: View {
 
     private func refresh() async {
         try? await Task.sleep(nanoseconds: 600_000_000)
+        settings = await UNUserNotificationCenter.current().notificationSettings()
         pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        alarms = TimerAlarm.permission
+    }
+
+    /// Whether they can arrive at all, and what's coming.
+    private var status: some View {
+        Section {
+            LabeledContent("Notifications", value: permission)
+            if let settings, settings.authorizationStatus == .authorized {
+                let off = [("banners", settings.alertSetting), ("Lock Screen", settings.lockScreenSetting), ("sounds", settings.soundSetting)]
+                    .filter { $0.1 == .disabled }.map(\.0)
+                if !off.isEmpty {
+                    Label("Turned off in the iPhone's Settings: \(off.joined(separator: ", "))", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
+            }
+            LabeledContent("Timer alarms", value: alarmText)
+            switch settings?.authorizationStatus {
+            case .denied?:
+                Button("Open iPhone Settings") { open(UIApplication.openNotificationSettingsURLString) }
+            case .notDetermined?:
+                Button("Allow notifications") { Task { await store.ensureNotifications(); store.rescheduleReminders(); tick += 1 } }
+            default:
+                Button(sent ? "Sent: lock the iPhone, it comes in 5 seconds" : "Send a test") { sendTest() }
+            }
+            if alarms == .notAsked { Button("Allow timer alarms") { Task { _ = await TimerAlarm.allowed(); alarms = TimerAlarm.permission } } }
+            if alarms == .denied { Button("Allow timer alarms in iPhone Settings") { open(UIApplication.openSettingsURLString) } }
+            DisclosureGroup("\(pending.count) planned") {
+                ForEach(groups, id: \.0) { group in
+                    LabeledContent(group.0, value: "\(group.1)").font(.subheadline)
+                }
+                Button("Plan them all again") {
+                    Task {
+                        await store.appBecameActive()
+                        tick += 1
+                    }
+                }
+            }
+        } footer: {
+            Text("iOS holds 64 at a time; quotes and Sergeant Cluck's motivation make way first. In a Focus (Sleep, Work), Splitday has to be an allowed app. With the iPhone locked and your Watch on, they go to the Watch.")
+        }
+    }
+
+    private var permission: String {
+        switch settings?.authorizationStatus {
+        case .authorized?: return "Allowed"
+        case .provisional?: return "Delivered quietly"
+        case .ephemeral?: return "Temporary"
+        case .denied?: return "Not allowed"
+        case .notDetermined?: return "Not asked yet"
+        default: return "Checking…"
+        }
+    }
+
+    private var alarmText: String {
+        switch alarms {
+        case .allowed: return "Allowed"
+        case .denied: return "Not allowed"
+        case .notAsked: return "Asked with your first timer"
+        case .needsUpdate: return "Needs iOS 26.1"
+        }
+    }
+
+    /// Sergeant Cluck's next nag (his motivation and Sunday recap aren't nags).
+    private var nextCluck: Date? {
+        pending.filter { id in id.identifier.hasPrefix("gymforge.cluck.") && !["m.", "recap", "reply"].contains { id.identifier.hasPrefix("gymforge.cluck." + $0) } }
+            .compactMap(NotificationBudget.fireDate).min()
+    }
+
+    private func open(_ link: String) {
+        if let url = URL(string: link) { openURL(url) }
+    }
+
+    private func sendTest() {
+        preview("🪖 Sergeant Cluck", "Test received. Now go to the gym.", after: 5)
+        sent = true
+    }
+
+    private var reminderTime: Binding<Date> {
+        minutesBinding((store.profile.reminderHour ?? 17) * 60 + (store.profile.reminderMinute ?? 30)) { minutes in
+            var profile = store.profile
+            profile.reminderHour = minutes / 60
+            profile.reminderMinute = minutes % 60
+            store.setProfile(profile)
+        }
     }
 
     private func row(_ title: String, isOn: Binding<Bool>, preview sample: (title: String, body: String)) -> some View {
@@ -309,13 +399,13 @@ struct NotificationsHubView: View {
                 set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); set((c.hour ?? 0) * 60 + (c.minute ?? 0)) })
     }
 
-    private func preview(_ title: String, _ body: String) {
+    private func preview(_ title: String, _ body: String, after seconds: TimeInterval = 3) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "gymforge.preview.\(UUID().uuidString)", content: content,
-                                                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)))
+                                                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)))
         Haptics.tap()
     }
 }

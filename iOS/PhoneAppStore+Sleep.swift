@@ -34,11 +34,9 @@ extension PhoneAppStore {
 
     // MARK: Dayfold before-bed checklist
 
-    /// Tomorrow's planned session (Plan week), for "Pack gym bag" and the gym-night nudge.
+    /// Tomorrow's session, for "Pack gym bag" and the gym-night nudge.
     func gymSession(afterNightOf bed: Date) -> String? {
-        guard let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: evening(of: bed)),
-              let plan = extras.dayPlan(on: tomorrow), plan.kind == .workout else { return nil }
-        return plan.routineName ?? "Gym"
+        Calendar.current.date(byAdding: .day, value: 1, to: evening(of: bed)).flatMap { plannedSessionName(on: $0) }
     }
 
     func gymSessionTomorrow(now: Date = .now) -> String? {
@@ -64,6 +62,8 @@ extension PhoneAppStore {
         } else {
             syncSleepActivity(now: now)
         }
+        // MK28: ticked by hand (or from the Watch): its timer has nothing left to do.
+        for timer in StepTimers.shared.timers where todayRow(taskID: timer.taskID, now: timer.started)?.done == true { StepTimers.shared.cancel(timer) }
         scheduleWakeChecklist(now: now)   // ticking the morning list cancels its follow-up
         WeighInReminder.reschedule(weighIns: extras.weighIns)   // MK23: follows the routine's weigh-in step
         // MK24 (124): a creatine step ticked anywhere (the list, the widget, Siri) ticks the nutrition card too.
@@ -94,7 +94,8 @@ extension PhoneAppStore {
         return DailyRecap.make(proteinG: food.proteinG, target: proteinTargetG, creatine: food.creatine,
                                trained: workoutLogs.contains { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: evening) },
                                stepsDone: steps.filter(\.done).count, stepsTotal: steps.count,
-                               gymTomorrow: gymSession(afterNightOf: bedtime(forEvening: evening)))
+                               gymTomorrow: gymSession(afterNightOf: bedtime(forEvening: evening)),
+                               missed: plannedTrainingDay(evening) ? plannedSessionName(on: evening) : nil)
     }
 
     private func bedtime(forEvening evening: Date) -> Date {
@@ -198,7 +199,7 @@ extension PhoneAppStore {
                 let fire = bed.addingTimeInterval(Double(offset) * 60)
                 guard fire > now, offset > 0 || gym != nil else { continue }
                 let message = offset == 0
-                    ? (title: "🪖 LIGHTS OUT", body: "Bedtime. \(gym ?? "Gym") tomorrow — you lift better rested. Bag packed?")
+                    ? (title: "🪖 LIGHTS OUT", body: "Bedtime. \(gym ?? "Gym") tomorrow — you lift better rested." + (extras.trainingAtHome ? "" : " Bag packed?"))
                     : BedtimeNag.message(minutesLate: offset)
                 let content = UNMutableNotificationContent()
                 content.title = message.title

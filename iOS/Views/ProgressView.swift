@@ -204,7 +204,7 @@ private struct Sparkline: View {
 
 /// MK21.1: Progress, rebuilt around one question — are my lifts going up?
 /// A summary for the range, every lift grouped by direction (tap one for its chart), recent records,
-/// sets per muscle, and links to strength standards, the year view and workout history.
+/// sets per muscle, reports, strength standards and badges.
 /// Named ExerciseProgressView so it doesn't shadow SwiftUI.ProgressView.
 struct ExerciseProgressView: View {
     @EnvironmentObject private var store: PhoneAppStore
@@ -430,72 +430,40 @@ struct ExerciseProgressView: View {
 
     // MARK: More
 
+    /// MK28: looking back is one group, from a week to a year. Workout history is on the Workouts tab.
+    @ViewBuilder
     private var more: some View {
+        Text("Reports").font(.title3.bold())
+        VStack(spacing: 0) {
+            Button { store.showWeeklyReview = true } label: {
+                LinkRow(icon: "calendar.badge.checkmark", title: "Weekly review", detail: "Sessions, sets per muscle, skips and what to change")
+            }
+            Divider()
+            NavigationLink { MonthlyReportView() } label: {
+                LinkRow(icon: "calendar", title: "Monthly report", detail: "Goal, body weight, body fat, strength and consistency")
+            }
+            Divider()
+            NavigationLink { YearInReviewView() } label: {
+                LinkRow(icon: "sparkles.rectangle.stack", title: "Year in review", detail: "Your year in one page, and every session day by day")
+            }
+            Divider()
+            NavigationLink { ComparePeriodsView() } label: {
+                LinkRow(icon: "rectangle.split.2x1", title: "Compare two periods", detail: "This month vs last, this block vs the one before")
+            }
+        }
+        .linkCard()
         VStack(spacing: 0) {
             NavigationLink {
                 ScrollView { StrengthStandardsView().padding() }.navigationTitle("Strength standards")
             } label: {
-                moreRow("figure.strengthtraining.traditional", "Strength standards", "Your big lifts against body weight")
+                LinkRow(icon: "figure.strengthtraining.traditional", title: "Strength standards", detail: "Your big lifts against body weight")
             }
             Divider()
-            NavigationLink {
-                ScrollView { YearHeatmapView().padding() }.navigationTitle("Year in training")
-            } label: {
-                moreRow("calendar", "Year in training", "Every session, day by day")
-            }
-            Divider()
-            NavigationLink {
-                HistoryView()
-            } label: {
-                moreRow("clock.arrow.circlepath", "Workout history", "Every workout you've logged")
-            }
-            Divider()
-            NavigationLink {
-                MuscleTrendView()
-            } label: {
-                moreRow("chart.bar.xaxis", "Sets per muscle over time", "Weekly hard sets for each muscle, 6 months")
-            }
-            Divider()
-            NavigationLink {
-                ComparePeriodsView()
-            } label: {
-                moreRow("rectangle.split.2x1", "Compare two periods", "This month vs last, this block vs the one before")
-            }
-            Divider()
-            NavigationLink {
-                YearInReviewView()
-            } label: {
-                moreRow("sparkles.rectangle.stack", "Year in review", "Your year in one page, ready to share")
-            }
-            Divider()
-            NavigationLink {
-                BadgesView()
-            } label: {
-                moreRow("medal", "Badges", "\(store.badges.filter(\.earned).count) earned: sessions, streaks, records, tonnes")
+            NavigationLink { BadgesView() } label: {
+                LinkRow(icon: "medal", title: "Badges", detail: "\(store.badges.filter(\.earned).count) earned: sessions, streaks, records, tonnes")
             }
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface()
-    }
-
-    private func moreRow(_ icon: String, _ title: String, _ detail: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.tint)
-                .frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
+        .linkCard()
     }
 }
 
@@ -783,7 +751,11 @@ struct MuscleVolumeSection: View {
         }
 
         VStack(alignment: .leading, spacing: 12) {
-            Text("Sets per muscle group").font(.headline)
+            HStack {
+                Text("Sets per muscle group").font(.headline)
+                Spacer()
+                if !bars.isEmpty { NavigationLink("Over time") { MuscleTrendView() }.font(.subheadline) }
+            }
             if bars.isEmpty {
                 ContentUnavailableView("No sets yet", systemImage: "square.stack.3d.up", description: Text("Log a workout to see weekly volume per muscle."))
             } else {

@@ -190,10 +190,10 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             }
             return
         }
-        // MK24 (117): Done / All done on a routine reminder, without opening the app.
-        if response.actionIdentifier == RoutineStepReminders.doneAction || response.actionIdentifier == RoutineStepReminders.doneAllAction {
+        // MK24 (117): Done, All done or Start timer on a routine reminder, without opening the app.
+        if RoutineStepReminders.isOurs(response.actionIdentifier) {
             Task { @MainActor in
-                _ = RoutineStepReminders.handle(response, store: PhoneAppStore.shared)
+                await RoutineStepReminders.handle(response, store: PhoneAppStore.shared)
                 completionHandler()
             }
             return

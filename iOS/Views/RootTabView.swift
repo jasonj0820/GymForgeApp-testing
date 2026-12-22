@@ -145,6 +145,42 @@ extension View {
     func card() -> some View { modifier(CardBackground()) }
     /// MK24 (192, 198): the card surface for views that pad themselves (More Training's cards too).
     func cardSurface() -> some View { modifier(CardSurface()) }
+    /// MK28: a card holding a stack of `LinkRow`s.
+    func linkCard() -> some View {
+        buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface()
+    }
+}
+
+/// MK28: the one "icon, title, detail" row for links (there were four copies of it).
+struct LinkRow: View {
+    let icon: String
+    let title: String
+    var detail: String? = nil
+    var tint: Color = .accentColor
+    /// Off inside a List or Form, which draws its own.
+    var chevron = true
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(tint)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 4)
+            if chevron { Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary) }
+        }
+        .padding(.vertical, chevron ? 9 : 2)
+        .contentShape(Rectangle())
+    }
 }
 
 struct InsightRow: View {

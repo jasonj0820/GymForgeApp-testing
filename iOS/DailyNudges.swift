@@ -5,27 +5,6 @@ import UserNotifications
 // MARK: - What's planned on a day (MK24)
 
 extension PhoneAppStore {
-    /// The session planned on a date, by name: Plan week first, then the fixed split. nil = rest or nothing known.
-    func plannedSessionName(on date: Date) -> String? {
-        let cal = Calendar.current
-        if let plan = extras.dayPlan(on: date) {
-            guard plan.kind == .workout else { return nil }
-            if plan.routineID == CardioIDs.run { return "Run" }
-            if plan.routineID == CardioIDs.basketball { return "Basketball" }
-            return routines.first { $0.id == plan.routineID }?.name ?? plan.routineName
-        }
-        if extras.isRestDay(date) { return nil }
-        guard fixedSplitOn else { return nil }
-        let court = cal.isDateInToday(date) ? courtToday : nil
-        switch FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: cal).kind {
-        case .train(let slot): return splitRoutine(slot, on: date)?.name
-        case .askCourt: return (splitRoutine(.chest, on: date)?.name ?? "Chest") + " or full court"
-        case .microChest: return "Micro chest"
-        case .basketball: return "Basketball"
-        case .rest: return nil
-        }
-    }
-
     /// When you usually start a gym session on this weekday (median of the last 10 weeks), as minutes after midnight.
     /// Falls back to all weekdays when that day has fewer than 3 sessions; nil with too little history.
     func usualStartMinutes(weekday: Int) -> Int? {
@@ -68,7 +47,7 @@ extension PhoneAppStore {
 // MARK: - Calendar (read-only)
 
 /// MK24: today's events from the iPhone's calendars, for the Today timeline, the leave-for-the-gym nudge and busy weeks.
-/// Off until you turn it on (Settings → Sounds & reminders → Your day); nothing is ever written to your calendar.
+/// Off until you turn it on (Settings → Notifications → Your day); nothing is ever written to your calendar.
 @MainActor
 enum DayAgenda {
     struct Item: Identifiable, Equatable {
@@ -158,11 +137,15 @@ enum DailyNudges {
 
     static let prefixes = ["brief.", "gymnudge."]
 
+    private static var run: Task<Void, Never>?
+
     static func reschedule(store: PhoneAppStore, now: Date = .now) {
         guard !Demo.isOn else { return }
         let requests = plan(store: store, now: now)
         let center = UNUserNotificationCenter.current()
-        Task {
+        let previous = run
+        run = Task {
+            await previous?.value   // one at a time, so an older plan can't land after a newer one
             let pending = await center.pendingNotificationRequests().map(\.identifier)
             center.removePendingNotificationRequests(withIdentifiers: pending.filter { id in prefixes.contains { id.hasPrefix($0) } })
             for request in requests { try? await center.add(request) }
@@ -174,11 +157,12 @@ enum DailyNudges {
         let cal = Calendar.current
         var parts: [String] = []
         let title: String
-        switch store.extras.dayPlan(on: day)?.kind {
-        case .ill?: title = "Sick day: rest up"
-        case .travel?: title = "Travel day"
-        default:
-            if let session = store.plannedSessionName(on: day) { title = "Today: \(session)" } else { title = "Rest day today" }
+        switch store.dayOn(day) {
+        case .sick: title = "Sick day: rest up"
+        case .travel: title = "Travel day"
+        case .rest: title = "Rest day today"
+        case .open: title = "Nothing planned today"
+        case .gym, .run, .basketball: title = "Today: " + store.plannedNames(on: day).joined(separator: " + ")
         }
         if let target = store.proteinTargetG { parts.append("\(Int(target.rounded())) g protein") }
         let steps = store.routineStepsDue(on: day)
@@ -206,7 +190,7 @@ enum DailyNudges {
             }
             if gymOn, let gym = gymNudge(store: store, day: day, now: now) {
                 let content = UNMutableNotificationContent()
-                content.title = "Time to head to the gym"
+                content.title = store.extras.trainingAtHome ? "Time to train" : "Time to head to the gym"
                 content.body = gym.body
                 content.sound = .default
                 content.threadIdentifier = "gymnudge"
@@ -216,18 +200,23 @@ enum DailyNudges {
         return out
     }
 
+    /// MK28: at home there's nowhere to leave for.
+    static func gymTitle(store: PhoneAppStore) -> String { store.extras.trainingAtHome ? "Time to train" : "Leave for the gym" }
+
     /// At your usual start time minus travel, on days with a gym session planned and not done yet;
     /// skipped when your calendar has something on at that time.
     static func gymNudge(store: PhoneAppStore, day: Date, now: Date = .now) -> (fire: Date, start: Date, body: String)? {
         let cal = Calendar.current
-        guard let session = store.plannedSessionName(on: day), session != "Run", session != "Basketball",
+        guard case .gym = store.dayOn(day), let session = store.plannedSessionName(on: day),
               let minutes = store.usualStartMinutes(weekday: cal.component(.weekday, from: day)),
               let start = cal.date(byAdding: .minute, value: minutes, to: day) else { return nil }
-        let fire = start.addingTimeInterval(-Double(travelMinutes) * 60)
+        let home = store.extras.trainingAtHome
+        let fire = start.addingTimeInterval(home ? 0 : -Double(travelMinutes) * 60)
         guard fire > now else { return nil }
-        if store.workoutLogs.contains(where: { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: day) }) { return nil }
+        if store.trainedOn(day) { return nil }
         if DayAgenda.clash(from: start, to: start.addingTimeInterval(3600)) != nil { return nil }
-        return (fire, start, "\(session) today. You usually start around \(start.formatted(date: .omitted, time: .shortened)). Bag packed?")
+        return (fire, start, home ? "\(session) today. This is when you usually start."
+                : "\(session) today. You usually start around \(start.formatted(date: .omitted, time: .shortened)). Bag packed?")
     }
 
     private static func request(_ id: String, _ content: UNMutableNotificationContent, _ fire: Date) -> UNNotificationRequest {

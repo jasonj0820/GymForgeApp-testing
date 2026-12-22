@@ -92,10 +92,13 @@ struct MTSettingsView: View {
                         }
                     }
                 }
+                if TimerAlarm.permission != .needsUpdate {
+                    Toggle("Ring like an alarm at the end", isOn: settingsBinding(\.endAlarmOn))
+                }
             } header: {
                 Text("Time-limit alerts")
             } footer: {
-                Text("When a session reaches its limit you get a notification (just ⏱, no words) and the timer turns red. Set to 0 for off.")
+                Text("When a session reaches its limit you get a notification (just ⏱, no words) and the timer turns red. Set to 0 for off. The alarm also comes at the end of a whole program. It rings out loud, even on silent, until you stop it, and only ever says \"Timer\".")
             }
 
             Section {

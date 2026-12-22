@@ -13,7 +13,7 @@ extension PhoneAppStore {
     }
 
     enum DayChoice: Hashable {
-        case unplanned, rest, ill, travel, run, basketball
+        case unplanned, rest, ill, travel
         case routine(UUID)
     }
 
@@ -23,19 +23,20 @@ extension PhoneAppStore {
             case .ill: return .ill
             case .travel: return .travel
             case .workout:
-                if plan.routineID == CardioIDs.run { return .run }
-                if plan.routineID == CardioIDs.basketball { return .basketball }
-                if let id = plan.routineID { return .routine(id) }
+                if plan.cardio == nil, let id = plan.routineID { return .routine(id) }
             }
         }
         return extras.isRestDay(date) ? .rest : .unplanned
     }
 
-    /// Plans one day (rest days use the existing rest-day list, so the Today row and Cluck see them).
+    /// Plans one day (rest days use the existing rest-day list, so the Today row and Cluck see them). A workout keeps
+    /// that day's planned run or basketball; anything else clears it.
     func setDay(_ date: Date, to choice: DayChoice) {
         let cal = Calendar.current
         let day = cal.startOfDay(for: date)
-        extras.dayPlans.removeAll { cal.isDate($0.day, inSameDayAs: day) }
+        var keepsCardio = false
+        if case .routine = choice { keepsCardio = true }
+        extras.dayPlans.removeAll { cal.isDate($0.day, inSameDayAs: day) && !(keepsCardio && $0.cardio != nil) }
         extras.restDays.removeAll { cal.isDate($0, inSameDayAs: day) }
         extras.plannedRestDays.removeAll { cal.isDate($0, inSameDayAs: day) }
         switch choice {
@@ -49,10 +50,6 @@ extension PhoneAppStore {
             extras.dayPlans.append(DayPlan(day: day, kind: .ill))
         case .travel:
             extras.dayPlans.append(DayPlan(day: day, kind: .travel))
-        case .run:
-            extras.dayPlans.append(DayPlan(day: day, kind: .workout, routineID: CardioIDs.run, routineName: "Run"))
-        case .basketball:
-            extras.dayPlans.append(DayPlan(day: day, kind: .workout, routineID: CardioIDs.basketball, routineName: "Basketball"))
         case .routine(let id):
             let name = routines.first { $0.id == id }?.name
             extras.dayPlans.append(DayPlan(day: day, kind: .workout, routineID: id, routineName: name))
@@ -62,7 +59,33 @@ extension PhoneAppStore {
             extras.dayPlans.removeAll { $0.day < old }
             extras.plannedRestDays.removeAll { $0 < old }
         }
+        dayChanged()
+    }
+
+    /// MK28: what's already scheduled follows a changed day straight away: the brief, the training nudge, tonight's
+    /// reminders, and the routine (paused when you're sick or travelling). It used to wait until the app was next
+    /// opened, so "Time to head to the gym" still came on a day you'd marked as rest.
+    private func dayChanged() {
         saveExtras()
+        DailyNudges.reschedule(store: self)
+        refreshSleep()
+        dayfold?.refresh()
+        RoutineStepReminders.reschedule(store: self)
+        RoutineWidgetFeed.publish(store: self)
+        NotificationBudget.enforceSoon()
+    }
+
+    /// MK28: a run or basketball on top of that day's session; nil takes it off. A rest, sick or travel day becomes an
+    /// open one.
+    func setCardio(_ kind: ActivityKind?, on date: Date) {
+        let day = Calendar.current.startOfDay(for: date)
+        if extras.isRestDay(day) || extras.isExcused(day) { setDay(day, to: .unplanned) }
+        extras.dayPlans.removeAll { $0.cardio != nil && Calendar.current.isDate($0.day, inSameDayAs: day) }
+        if let kind {
+            extras.dayPlans.append(DayPlan(day: day, kind: .workout, routineID: kind == .run ? CardioIDs.run : CardioIDs.basketball,
+                                           routineName: kind == .run ? "Run" : "Basketball"))
+        }
+        dayChanged()
     }
 
     /// Clears every plan in the week containing `date` ("plan each week from scratch").
@@ -73,7 +96,7 @@ extension PhoneAppStore {
         extras.dayPlans.removeAll { $0.day >= week.start && $0.day < week.end && $0.day >= today }
         extras.restDays.removeAll { $0 >= week.start && $0 < week.end && $0 >= Calendar.current.startOfDay(for: .now) }
         extras.plannedRestDays.removeAll { $0 >= week.start && $0 < week.end && $0 >= Calendar.current.startOfDay(for: .now) }
-        saveExtras()
+        dayChanged()
     }
 
     // MARK: MK10 — planning helpers
@@ -117,70 +140,81 @@ extension PhoneAppStore {
         }
     }
 
-    /// Friday's answer, kept for that day only.
-    var courtToday: FixedSplit.Court? {
-        get {
-            let today = Int(Calendar.current.startOfDay(for: .now).timeIntervalSince1970)
-            guard let saved = UserDefaults.standard.string(forKey: "split.court"), saved.hasPrefix("\(today)|") else { return nil }
-            return FixedSplit.Court(rawValue: String(saved.dropFirst("\(today)|".count)))
-        }
-        set {
-            objectWillChange.send()
-            let today = Int(Calendar.current.startOfDay(for: .now).timeIntervalSince1970)
-            UserDefaults.standard.set(newValue.map { "\(today)|\($0.rawValue)" }, forKey: "split.court")
-            if newValue == .fullCourt { setDay(.now, to: .basketball) }   // the week plan and Sergeant Cluck see it too
+    /// The split's day, from what you've trained, moved and planned this week; nil while it's off.
+    func splitDay(on date: Date) -> FixedSplit.Day? {
+        guard fixedSplitOn else { return nil }
+        return FixedSplit.day(date, done: splitDone, moves: extras.sessionMoves, now: .now, basketball: basketballDays)
+    }
+
+    /// MK28: what's on that day. Today, Plan week, the week row, the nudges, bedtime and the routine all ask this.
+    func dayOn(_ date: Date) -> DayOn { extras.dayOn(date, split: splitDay(on: date), routines: routines) }
+
+    /// The name of that day's session ("Chest 2", "Run"); nil on days without one.
+    func plannedSessionName(on date: Date) -> String? {
+        switch dayOn(date) {
+        case .run: return "Run"
+        case .basketball: return "Basketball"
+        case .gym(let slot, let id, _): return routines.first { $0.id == id }?.name ?? slot?.title ?? "Gym session"
+        case .sick, .travel, .rest, .open: return nil
         }
     }
 
-    var splitToday: FixedSplit.Day { FixedSplit.day(.now, done: splitDone, court: courtToday, moves: extras.sessionMoves, basketball: basketballDays) }
+    /// Everything planned that day: the session, and a run or basketball on top of it.
+    func plannedNames(on date: Date) -> [String] {
+        let session = plannedSessionName(on: date)
+        let cardio = extras.cardioPlanned(on: date).map { $0 == .run ? "Run" : "Basketball" }
+        return [session, cardio == session ? nil : cardio].compactMap { $0 }
+    }
 
     /// MK25.2: days with basketball planned (Plan week), from a week back to a week ahead.
     var basketballDays: [Date] {
         let today = Calendar.current.startOfDay(for: .now)
-        return (-7...8).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }.filter { dayChoice(on: $0) == .basketball }
+        return (-7...8).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }.filter { extras.cardioPlanned(on: $0) == .basketball }
     }
 
-    /// MK23: the next training day on the split after today, as a routine (Friday counts as chest).
-    var splitNextRoutine: WorkoutRoutine? {
+    /// The days this week the split uses each routine on.
+    var splitDays: [UUID: [Date]] {
+        guard fixedSplitOn else { return [:] }
+        let cal = Calendar.current
+        let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: cal.monday(of: .now)) }
+        return days.reduce(into: [:]) { result, day in
+            guard let slot = FixedSplit.plannedSlot(weekday: cal.component(.weekday, from: day)), let id = splitRoutine(slot, on: day)?.id else { return }
+            result[id, default: []].append(day)
+        }
+    }
+
+    /// The next gym day after today on the split.
+    var nextSplitSession: (day: Date, routine: WorkoutRoutine)? {
         guard fixedSplitOn else { return nil }
-        let calendar = Calendar.current
-        let done = splitDone
+        let today = Calendar.current.startOfDay(for: .now)
         for offset in 1...7 {
-            guard let date = calendar.date(byAdding: .day, value: offset, to: .now) else { continue }
-            switch FixedSplit.day(date, done: done, court: nil, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: calendar).kind {
-            case .train(let slot):
-                if let routine = splitRoutine(slot, on: date) { return routine }
-            case .askCourt, .microChest:
-                if let routine = splitRoutine(.chest, on: date) { return routine }
-            case .basketball, .rest:
-                continue
-            }
+            guard let day = Calendar.current.date(byAdding: .day, value: offset, to: today), case .gym(_, let id, _) = dayOn(day),
+                  let routine = routines.first(where: { $0.id == id }) else { continue }
+            return (day, routine)
         }
         return nil
     }
 
-    /// Today's split session, already adjusted (extra sets, lower-back swaps, micro chest). nil once done or on rest days.
-    var splitRoutineToday: WorkoutRoutine? {
-        guard fixedSplitOn else { return nil }
-        let day = splitToday
-        let doneToday = splitDone.filter { Calendar.current.isDateInToday($0.date) }.map(\.slot)
-        switch day.kind {
-        case .train(let slot):
-            guard !doneToday.contains(slot), var routine = splitRoutine(slot) else { return nil }
-            if day.compensate { routine = FixedSplit.compensated(routine, slot: slot) }
-            if day.protectLowerBack { routine = FixedSplit.protectingLowerBack(routine) }
-            if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4/24.5: moved for a night out, one set less per muscle
-            if day.beforeBasketball { routine = FixedSplit.easierBeforeBasketball(routine) }   // MK25.2
-            routine = FixedSplit.withAbs(routine, slot: slot)   // MK27: chest and back days end with one abs exercise
-            // MK25: Saturday and Sunday are the longer sessions, finished with a 10–20 min run.
-            if [1, 7].contains(Calendar.current.component(.weekday, from: .now)) { routine = FixedSplit.withWeekendRun(routine) }
-            return routine
-        case .microChest:
-            guard !doneToday.contains(.chest), let chest = splitRoutine(.chest) else { return nil }
-            return FixedSplit.microChest(from: chest)
-        case .basketball, .rest, .askCourt:
-            return nil
-        }
+    /// Today's gym session, ready to start: the split's, adjusted for the week, or the one you picked.
+    /// nil once you've trained, and on days without one.
+    var sessionToday: WorkoutRoutine? {
+        guard case .gym(let slot, let id, let chosen) = dayOn(.now), !trainedOn(.now),
+              var routine = routines.first(where: { $0.id == id && !$0.exercises.isEmpty }) else { return nil }
+        if chosen { return routine }
+        guard let slot, let day = splitDay(on: .now) else { return FixedSplit.lighter(routine) }   // rotating routines: moved here for a night out
+        if day.compensate { routine = FixedSplit.compensated(routine, slot: slot) }
+        if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4/24.5: moved for a night out, one set less per muscle
+        if day.beforeBasketball { routine = FixedSplit.easierBeforeBasketball(routine) }   // MK25.2
+        routine = FixedSplit.withAbs(routine, slot: slot)   // MK27: chest and back days end with one abs exercise
+        // MK25: Saturday and Sunday are the longer sessions, finished with a 10–20 min run.
+        if [1, 7].contains(Calendar.current.component(.weekday, from: .now)) { routine = FixedSplit.withWeekendRun(routine) }
+        return routine
+    }
+
+    /// MK28: today's session keeps its abs, make-up sets or weekend run wherever you open or start it from (only the
+    /// button on Today used to add them). Any other routine stays as it is.
+    func asToday(_ routine: WorkoutRoutine) -> WorkoutRoutine {
+        sessionToday.flatMap { $0.id == routine.id ? $0 : nil } ?? routines.first { $0.id == routine.id } ?? routine
     }
 
     // MARK: MK24.4 — "Going out?": skip a day's session, or move it to a free day this week
@@ -203,26 +237,18 @@ extension PhoneAppStore {
 
     /// The gym session on a day, as a split slot and the routine (nil: no gym session that day).
     func plannedSession(on date: Date) -> (slot: FixedSplit.Slot?, routineID: UUID?)? {
-        let cal = Calendar.current
-        guard !extras.isExcused(date) else { return nil }
-        if fixedSplitOn {
-            let court = cal.isDateInToday(date) ? courtToday : nil
-            switch FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: cal).kind {
-            case .train(let slot): return (slot, splitRoutine(slot, on: date)?.id)
-            case .askCourt, .microChest: return (.chest, splitRoutine(.chest, on: date)?.id)
-            case .basketball, .rest: return nil
-            }
+        switch dayOn(date) {
+        case .gym(let slot, let id, _): return (slot, id)
+        case .open where Calendar.current.isDateInToday(date): return suggestedRoutine.map { (nil, $0.id) }   // rotating: today's suggestion
+        default: return nil
         }
-        if case .routine(let id) = dayChoice(on: date) { return (nil, id) }
-        if cal.isDateInToday(date), !isRestDay(.now), let routine = suggestedRoutine { return (nil, routine.id) }
-        return nil
     }
 
     /// "Going out?" is offered on a day from today on that still has its gym session to do.
     func canGoOut(on date: Date) -> Bool {
         let cal = Calendar.current
         guard cal.startOfDay(for: date) >= cal.startOfDay(for: .now), goingOut(on: date) == nil, movedIn(on: date) == nil,
-              !workoutLogs.contains(where: { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: date) }) else { return false }
+              !trainedOn(date) else { return false }
         return plannedSession(on: date) != nil
     }
 
@@ -245,14 +271,6 @@ extension PhoneAppStore {
             default: return false
             }
         }
-    }
-
-    /// Today's free and tomorrow's session could come here: "Going out tomorrow?" on the rest card.
-    var goingOutTomorrowOffer: Date? {
-        let cal = Calendar.current
-        guard let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)), canGoOut(on: tomorrow),
-              goingOutTargets(for: tomorrow).contains(where: { cal.isDateInToday($0) }) else { return nil }
-        return tomorrow
     }
 
     func skipSession(on date: Date) {
@@ -279,7 +297,7 @@ extension PhoneAppStore {
         setDay(move.day, to: move.routineID.map { DayChoice.routine($0) } ?? .unplanned)
         if let target = move.movedTo { setDay(target, to: goingOut(on: target) != nil ? .rest : .unplanned) }
         objectWillChange.send()
-        saveExtras()
+        dayChanged()
     }
 
     // MARK: MK24.5 — plan a night out ahead
@@ -287,7 +305,6 @@ extension PhoneAppStore {
     /// The session you'd miss on a night out, and what Splitday suggests doing with it.
     struct NightOutPlan {
         var night: Date
-        /// "Chest + side delts", or the routine's name.
         var title: String
         /// Free days it can move to (that week, Sunday at the latest).
         var targets: [Date]
@@ -301,9 +318,9 @@ extension PhoneAppStore {
         let targets = goingOutTargets(for: date)
         let advice = fixedSplitOn ? FixedSplit.nightOutAdvice(for: date, targets: targets)
                                   : NightOutAdvice.closest(for: date, targets: targets)
-        let routine = session.slot.flatMap { splitRoutine($0, on: date) } ?? session.routineID.flatMap { id in routines.first { $0.id == id } }
+        let routine = routines.first { $0.id == session.routineID }
         return NightOutPlan(night: Calendar.current.startOfDay(for: date),
-                            title: session.slot?.title ?? routine?.name ?? "Your session",
+                            title: routine?.name ?? session.slot?.title ?? "Your session",
                             targets: targets, advice: advice,
                             changes: routine.map { FixedSplit.lighterChanges($0) } ?? [])
     }
@@ -318,21 +335,15 @@ extension PhoneAppStore {
         if let log = workoutLogs.last(where: { $0.countsAsTraining && cal.isDate($0.startedAt, inSameDayAs: date) }) {
             return "Done: \(log.routineName)"
         }
-        switch dayChoice(on: date) {
-        case .ill: return "Sick day"
+        switch dayOn(date) {
+        case .sick: return "Sick day"
         case .travel: return "Travel day"
         case .run: return "Run · no gym session"
         case .basketball: return "Basketball · no gym session"
-        default: break
+        case .rest: return "Rest day · nothing to move"
+        case .gym: return plannedSessionName(on: date) ?? "Gym session"
+        case .open: return cal.isDateInToday(date) ? suggestedRoutine?.name ?? "Nothing planned" : "Nothing planned"
         }
-        if let session = plannedSession(on: date) {
-            return session.slot?.title ?? session.routineID.flatMap { id in routines.first { $0.id == id }?.name } ?? "Gym session"
-        }
-        if fixedSplitOn {
-            let court = cal.isDateInToday(date) ? courtToday : nil
-            return FixedSplit.day(date, done: splitDone, court: court, moves: extras.sessionMoves, now: .now, basketball: basketballDays, calendar: cal).title + " · nothing to move"
-        }
-        return dayChoice(on: date) == .rest ? "Rest day · nothing to move" : "Nothing planned"
     }
 
     /// Nights out already planned from today on (the days whose session was skipped or moved).
@@ -348,23 +359,14 @@ extension PhoneAppStore {
         if !extras.plannedRestDays.contains(where: { cal.isDate($0, inSameDayAs: day) }) { extras.plannedRestDays.append(day) }
         if let old = cal.date(byAdding: .day, value: -60, to: .now) { extras.sessionMoves.removeAll { $0.day < old } }
         objectWillChange.send()
-        saveExtras()
+        dayChanged()
     }
 
-    /// Fills the open days: your routines in order on training days (continuing from the last one you did),
-    /// and rest on the others if you want. Days already planned, and days gone, are left alone.
+    /// Rotating routines (the split sets its own days): fills the open days with your routines in order on training
+    /// days, continuing from the last one you did, and rest on the others if you want. Days already planned, and days
+    /// gone, are left alone.
     func autoPlan(days: [Date], trainingWeekdays: Set<Int>, restOthers: Bool, calendar: Calendar = .current) {
         let today = calendar.startOfDay(for: .now)
-        // MK27: fixed days — Mon/Fri chest, Tue/Sat back, Wed legs, Sun light legs; Thursday stays open (rest, the
-        // legs make-up, or Friday's chest).
-        if fixedSplitOn, FixedSplit.Slot.allCases.allSatisfy({ splitRoutine($0) != nil }) {
-            for day in days.sorted() where calendar.startOfDay(for: day) >= today && dayChoice(on: day) == .unplanned {
-                if let slot = FixedSplit.plannedSlot(weekday: calendar.component(.weekday, from: day)), let routine = splitRoutine(slot, on: day) {
-                    setDay(day, to: .routine(routine.id))
-                }
-            }
-            return
-        }
         let rotation = routines.filter { !$0.exercises.isEmpty && $0.exercises.contains { !$0.exercise.isCardio } }
         var next = 0
         if let last = workoutLogs.filter({ log in rotation.contains { $0.id == log.routineID } }).max(by: { $0.startedAt < $1.startedAt }),
@@ -389,6 +391,7 @@ extension PhoneAppStore {
             let choice = dayChoice(on: before)
             if case .routine(let id) = choice, !routines.contains(where: { $0.id == id }) { continue }
             if choice != .unplanned { setDay(day, to: choice) }
+            if let cardio = extras.cardioPlanned(on: before) { setCardio(cardio, on: day) }
         }
     }
 
@@ -398,16 +401,8 @@ extension PhoneAppStore {
         let today = cal.startOfDay(for: .now)
         guard let week = cal.mondayFirst.dateInterval(of: .weekOfYear, for: .now) else { return false }
         let left = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: today) }.filter { $0 < week.end }
-        return left.count >= 2 && left.allSatisfy { dayChoice(on: $0) == .unplanned }
+        return left.count >= 2 && left.allSatisfy { dayChoice(on: $0) == .unplanned && extras.cardioPlanned(on: $0) == nil }
     }
-
-    var plannedRoutineToday: WorkoutRoutine? {
-        guard let plan = extras.dayPlan(on: .now), plan.kind == .workout, let id = plan.routineID,
-              !workoutLogs.contains(where: { $0.routineID == id && Calendar.current.isDateInToday($0.startedAt) }) else { return nil }
-        return routines.first { $0.id == id && !$0.exercises.isEmpty }
-    }
-
-    var todayPlanKind: DayPlanKind? { extras.dayPlan(on: .now)?.kind }
 
     func startTravelWorkout() async {
         await startWorkout(TravelWorkout.routine)
@@ -550,14 +545,15 @@ extension PhoneAppStore {
         let end = cal.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart
         let logs = workoutLogs.filter { $0.startedAt >= weekStart && $0.startedAt < end }
         let excused = extras.excusedDays(inWeekOf: weekStart)
-        let plans = extras.dayPlans.filter { $0.kind == .workout && $0.day >= weekStart && $0.day < end }
-        let plannedDone = plans.filter { plan in logs.contains { cal.isDate($0.startedAt, inSameDayAs: plan.day) } }.count
+        // Days with a gym session planned (the split's too), up to today, from when this split started.
+        let planned = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: weekStart) }
+            .filter { $0 >= skipTrackingSince && $0 <= .now && plannedTrainingDay($0) }
         let followUps = extras.suggestions.filter { !$0.resolved && $0.acceptedAt < end }
             .map { WeeklyReviewBuilder.followUp($0, logs: workoutLogs, now: min(end, .now)) }
         return WeeklyReview(
             weekStart: weekStart, weekEnd: end,
             sessions: logs.count, goal: max(weeklyGoal - excused, 0), excusedDays: excused,
-            planned: plans.count, plannedDone: plannedDone,
+            planned: planned.count, plannedDone: planned.filter(trainedOn).count,
             prs: logs.reduce(0) { $0 + $1.prCount },
             muscles: WeeklyReviewBuilder.muscles(logs: workoutLogs, from: weekStart, to: end, lookup: categoryLookup),
             priorities: extras.priorityMuscles,
@@ -634,18 +630,12 @@ extension PhoneAppStore {
                                sleepHours: sleepNightsAll.last { cal.isDate($0.date, inSameDayAs: date) }?.hoursAsleep)
     }
 
-    /// A session was planned that day: a moved one, a planned routine, or the fixed split's day (MK27: every day but
-    /// Thursday; Friday not after chest on Thursday; a make-up day isn't an extra one). MK26: the skip question uses it too.
+    /// A gym session was planned that day. Not a make-up day (Thursday's legs after a missed Wednesday: one miss, not
+    /// two), and not a day with a run or basketball planned.
     func plannedTrainingDay(_ date: Date) -> Bool {
-        if movedIn(on: date) != nil { return true }
-        switch dayChoice(on: date) {
-        case .rest, .ill, .travel, .run, .basketball: return false
-        case .routine: return true
-        case .unplanned: break
-        }
-        guard fixedSplitOn, FixedSplit.plannedSlot(weekday: Calendar.current.component(.weekday, from: date)) != nil else { return false }
-        if case .train = FixedSplit.day(date, done: splitDone, court: nil, moves: extras.sessionMoves, basketball: basketballDays).kind { return true }
-        return false
+        guard case .gym(_, _, let chosen) = dayOn(date), extras.cardioPlanned(on: date) == nil else { return false }
+        return chosen || movedIn(on: date) != nil
+            || FixedSplit.plannedSlot(weekday: Calendar.current.component(.weekday, from: date)) != nil
     }
 
     /// The week's first night out is the allowed one; any more are misses.
@@ -792,17 +782,11 @@ extension PhoneAppStore {
         return today
     }
 
-    /// What was planned that day ("Back + rear delts", or the routine's name).
-    func sessionTitle(on date: Date) -> String {
-        guard let session = plannedSession(on: date) else { return "Gym session" }
-        return session.slot?.title ?? session.routineID.flatMap { id in routines.first { $0.id == id }?.name } ?? "Gym session"
-    }
-
     func trainedOn(_ date: Date) -> Bool {
         workoutLogs.contains { $0.countsAsTraining && Calendar.current.isDate($0.startedAt, inSameDayAs: date) }
     }
 
-    /// Today has a planned session still to do: "Rest day today" asks why first.
+    /// Today has a planned session still to do: "Rest today" asks why first.
     var trainingDayToday: Bool { plannedTrainingDay(.now) && !trainedOn(.now) }
 
     /// The week's skipped sessions: a day before today with a planned session that didn't happen, a session skipped
@@ -823,7 +807,7 @@ extension PhoneAppStore {
             }
             if let given = extras.skipReason(on: day) { return SkipItem(day: day, session: given.session, reason: given.reason) }
             guard day < today, plannedTrainingDay(day) else { return nil }
-            return SkipItem(day: day, session: sessionTitle(on: day), reason: nil)
+            return SkipItem(day: day, session: plannedSessionName(on: day) ?? "Gym session", reason: nil)
         }
     }
 
@@ -838,7 +822,7 @@ extension PhoneAppStore {
         let cal = Calendar.current
         let day = cal.startOfDay(for: date)
         let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = session ?? sessionTitle(on: day)
+        let title = session ?? plannedSessionName(on: day) ?? "Gym session"
         extras.skipReasons.removeAll { cal.isDate($0.day, inSameDayAs: day) }
         extras.skipReasons.append(SkipReason(day: day, session: title, reason: text.isEmpty ? SkipJudge.noReason : text))
         if let old = cal.date(byAdding: .day, value: -120, to: day) { extras.skipReasons.removeAll { $0.day < old } }
@@ -846,18 +830,12 @@ extension PhoneAppStore {
         saveExtras()
     }
 
-    /// Sergeant Cluck's "Not today", with the reason: kept for the week's verdict, and he stands down if this
-    /// week's snooze is still free.
-    @discardableResult
-    func skipToday(reason: String) -> Bool {
-        recordSkipReason(reason, on: .now)
-        return snoozeCluckToday()
-    }
-
-    /// "Rest day today" on a day with a session planned: the reason first (while the session's still planned).
-    func restToday(reason: String) {
-        recordSkipReason(reason, on: .now)
-        toggleRestDay()
+    /// "Rest today". With a session planned, why comes first (kept for Sunday's verdict). Sergeant Cluck lets the week's
+    /// first one go (his snooze) and nags about any more.
+    func restToday(reason: String?) {
+        if let reason { recordSkipReason(reason, on: .now) }
+        setDay(.now, to: .rest)
+        if reason != nil { snoozeCluckToday() }
     }
 
     func skipVerdict(weekOf date: Date) -> SkipVerdict? {

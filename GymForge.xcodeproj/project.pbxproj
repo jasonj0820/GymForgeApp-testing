@@ -10,7 +10,9 @@
 		40589564B9690CF29198CA64 /* MTProgression.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F3534214A871BDFBCB9980D /* MTProgression.swift */; };
 		B246393D840AA1329986E490 /* MTLiveTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA6A3711F134F76519C021CD /* MTLiveTimer.swift */; };
 		A217612E3D9CC86837DDA76B /* MTTimerActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61ED1CF53D352EF3A4CB98C4 /* MTTimerActivity.swift */; };
+		074BBF6AEE65575B3146A210 /* TimerAlarmActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D78CDFFA4732B91EA784DDF9 /* TimerAlarmActivity.swift */; };
 		92B5416D3A50D66409B48C57 /* MTTimerActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61ED1CF53D352EF3A4CB98C4 /* MTTimerActivity.swift */; };
+		2626E915F275B3ABE1589A97 /* TimerAlarmActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D78CDFFA4732B91EA784DDF9 /* TimerAlarmActivity.swift */; };
 		9FF01E4A97B809C0748BE657 /* QuoteWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D31D6BDBA0EB6E56CCBE69 /* QuoteWidget.swift */; };
 		A6BB6223E491453EB8ACA341 /* QuoteLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB15CB56EF496D767ED7BA2 /* QuoteLibrary.swift */; };
 		D94526AF23A103A731EB68C6 /* QuoteLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB15CB56EF496D767ED7BA2 /* QuoteLibrary.swift */; };
@@ -21,6 +23,7 @@
 		CDE1ED6173066D6A3E933FA1 /* DayfoldStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A08301CAB9471F559372A99 /* DayfoldStore.swift */; };
 		7FC47D26AF1ED0077F4BB20C /* DayfoldStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A08301CAB9471F559372A99 /* DayfoldStore.swift */; };
 		1D362B79B6EB92F5BF849128 /* DayfoldViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FD1473261B4D0B1E2E6BB25 /* DayfoldViews.swift */; };
+		8870D69631F64C643AB308DB /* StepTimers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94158C7F5DD9A2522C1198D8 /* StepTimers.swift */; };
 		1455536E8B05A26CA7FB8DAE /* DayfoldEditors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6BD62320A0A67BD810E0B3E /* DayfoldEditors.swift */; };
 		F5B83F39AF3706254DB20841 /* DayfoldNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E0DD933725B5A4CF390BBEF /* DayfoldNotifications.swift */; };
 		B1A13C8A4F7384F90E361AC8 /* WindDownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786EE74D64F2934BB708AB97 /* WindDownView.swift */; };
@@ -143,6 +146,7 @@
 		1A69B08D8CDB09D41C939960 /* NotificationsHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7575E99517FE6128830EA20A /* NotificationsHub.swift */; };
 		ED570C1D7D97B622B7C1FA81 /* PhoneAppStore+Hoops.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2B2D1182DBB7DCA32D93FBB /* PhoneAppStore+Hoops.swift */; };
 		8A4584D030871792784A459C /* RoutineExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB30806884C286BCA84F8F93 /* RoutineExtras.swift */; };
+		214984FEB9A8DBD9CC06C042 /* TimerAlarm.swift in Sources */ = {isa = PBXBuildFile; fileRef = E421EAE7A0CD94010309898F /* TimerAlarm.swift */; };
 		B6E48509773B6BFC7076C0A8 /* PhoneAppStore+Body24.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D8E511EF024638D45AE4E5C /* PhoneAppStore+Body24.swift */; };
 		46188FEEE74122FF5EDFB1F6 /* PhoneAppStore+Food.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF9B0F0BB45FA49067B6741C /* PhoneAppStore+Food.swift */; };
 		E8423282C2F705C7DE584EDE /* ProgressPhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43C430C6D095DDC47C4DE9ED /* ProgressPhotos.swift */; };
@@ -157,7 +161,6 @@
 		26543693BD5EA8F9EC5603EF /* MTInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 062A66E1C1B797D49BC4FEDC /* MTInsights.swift */; };
 		69BB900CBB4066E6A1D63AF2 /* PhaseCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6098F0541002E16083C0FC2F /* PhaseCoach.swift */; };
 		2E0945B372C24BD65DA5DD26 /* PhaseViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9150B86B00BDC6AD6D736A62 /* PhaseViews.swift */; };
-		493877B02DAF4035F0D51971 /* NotificationCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B379DE0B0CB5496FF506E1AF /* NotificationCheckView.swift */; };
 		2845AD14141847074C2C7CDE /* CluckActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F016042114213861A2396E0A /* CluckActivity.swift */; };
 		22042EBFD82022880C2CDD68 /* CluckActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F016042114213861A2396E0A /* CluckActivity.swift */; };
 		BDC01799F02F67CD17C283D3 /* CluckActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4B4FAA373BF5BA7B8FACE80 /* CluckActivityManager.swift */; };
@@ -298,6 +301,7 @@
 		0F3534214A871BDFBCB9980D /* MTProgression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTProgression.swift; sourceTree = "<group>"; };
 		AA6A3711F134F76519C021CD /* MTLiveTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTLiveTimer.swift; sourceTree = "<group>"; };
 		61ED1CF53D352EF3A4CB98C4 /* MTTimerActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTTimerActivity.swift; sourceTree = "<group>"; };
+		D78CDFFA4732B91EA784DDF9 /* TimerAlarmActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerAlarmActivity.swift; sourceTree = "<group>"; };
 		47D31D6BDBA0EB6E56CCBE69 /* QuoteWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuoteWidget.swift; sourceTree = "<group>"; };
 		5DB15CB56EF496D767ED7BA2 /* QuoteLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuoteLibrary.swift; sourceTree = "<group>"; };
 		759E48E253D14B2B6FD11391 /* WakeUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WakeUpView.swift; sourceTree = "<group>"; };
@@ -305,6 +309,7 @@
 		14CD3D3F739FBFB72EA7B4AF /* DayfoldModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayfoldModels.swift; sourceTree = "<group>"; };
 		3A08301CAB9471F559372A99 /* DayfoldStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayfoldStore.swift; sourceTree = "<group>"; };
 		5FD1473261B4D0B1E2E6BB25 /* DayfoldViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayfoldViews.swift; sourceTree = "<group>"; };
+		94158C7F5DD9A2522C1198D8 /* StepTimers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepTimers.swift; sourceTree = "<group>"; };
 		A6BD62320A0A67BD810E0B3E /* DayfoldEditors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayfoldEditors.swift; sourceTree = "<group>"; };
 		8E0DD933725B5A4CF390BBEF /* DayfoldNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayfoldNotifications.swift; sourceTree = "<group>"; };
 		786EE74D64F2934BB708AB97 /* WindDownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindDownView.swift; sourceTree = "<group>"; };
@@ -408,6 +413,7 @@
 		7575E99517FE6128830EA20A /* NotificationsHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsHub.swift; sourceTree = "<group>"; };
 		F2B2D1182DBB7DCA32D93FBB /* PhoneAppStore+Hoops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneAppStore+Hoops.swift"; sourceTree = "<group>"; };
 		BB30806884C286BCA84F8F93 /* RoutineExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineExtras.swift; sourceTree = "<group>"; };
+		E421EAE7A0CD94010309898F /* TimerAlarm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerAlarm.swift; sourceTree = "<group>"; };
 		1D8E511EF024638D45AE4E5C /* PhoneAppStore+Body24.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneAppStore+Body24.swift"; sourceTree = "<group>"; };
 		AF9B0F0BB45FA49067B6741C /* PhoneAppStore+Food.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneAppStore+Food.swift"; sourceTree = "<group>"; };
 		43C430C6D095DDC47C4DE9ED /* ProgressPhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressPhotos.swift; sourceTree = "<group>"; };
@@ -422,7 +428,6 @@
 		062A66E1C1B797D49BC4FEDC /* MTInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTInsights.swift; sourceTree = "<group>"; };
 		6098F0541002E16083C0FC2F /* PhaseCoach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhaseCoach.swift; sourceTree = "<group>"; };
 		9150B86B00BDC6AD6D736A62 /* PhaseViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhaseViews.swift; sourceTree = "<group>"; };
-		B379DE0B0CB5496FF506E1AF /* NotificationCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCheckView.swift; sourceTree = "<group>"; };
 		F016042114213861A2396E0A /* CluckActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CluckActivity.swift; sourceTree = "<group>"; };
 		B4B4FAA373BF5BA7B8FACE80 /* CluckActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CluckActivityManager.swift; sourceTree = "<group>"; };
 		630825B5C49FD11D490D0576 /* RestSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestSound.swift; sourceTree = "<group>"; };
@@ -494,6 +499,7 @@
 			children = (
 				759E48E253D14B2B6FD11391 /* WakeUpView.swift */,
 				5FD1473261B4D0B1E2E6BB25 /* DayfoldViews.swift */,
+				94158C7F5DD9A2522C1198D8 /* StepTimers.swift */,
 				A6BD62320A0A67BD810E0B3E /* DayfoldEditors.swift */,
 				8E0DD933725B5A4CF390BBEF /* DayfoldNotifications.swift */,
 				786EE74D64F2934BB708AB97 /* WindDownView.swift */,
@@ -595,6 +601,7 @@
 				7575E99517FE6128830EA20A /* NotificationsHub.swift */,
 				F2B2D1182DBB7DCA32D93FBB /* PhoneAppStore+Hoops.swift */,
 				BB30806884C286BCA84F8F93 /* RoutineExtras.swift */,
+				E421EAE7A0CD94010309898F /* TimerAlarm.swift */,
 				1D8E511EF024638D45AE4E5C /* PhoneAppStore+Body24.swift */,
 				AF9B0F0BB45FA49067B6741C /* PhoneAppStore+Food.swift */,
 				43C430C6D095DDC47C4DE9ED /* ProgressPhotos.swift */,
@@ -702,7 +709,6 @@
 				B47F733EA982F5143F89B2C6 /* YearHeatmapView.swift */,
 				65E8C02F45AFC08D9A851555 /* TapeMeasurementsView.swift */,
 				9150B86B00BDC6AD6D736A62 /* PhaseViews.swift */,
-				B379DE0B0CB5496FF506E1AF /* NotificationCheckView.swift */,
 				ABD1EF4B707AF2321351BB7E /* SetTickOverlay.swift */,
 				8C78AF8F88C02BA0310CCA6A /* WorkoutEditViews.swift */,
 				B2A3AE69E9B2A0861F1CB725 /* WorkoutCorrectionView.swift */,
@@ -728,6 +734,7 @@
 			isa = PBXGroup;
 			children = (
 				61ED1CF53D352EF3A4CB98C4 /* MTTimerActivity.swift */,
+				D78CDFFA4732B91EA784DDF9 /* TimerAlarmActivity.swift */,
 				47D31D6BDBA0EB6E56CCBE69 /* QuoteWidget.swift */,
 				5DB15CB56EF496D767ED7BA2 /* QuoteLibrary.swift */,
 				AA7C2A7F2436AD23E17A4CEC /* WorkoutActivityAttributes.swift */,
@@ -1002,12 +1009,14 @@
 				40589564B9690CF29198CA64 /* MTProgression.swift in Sources */,
 				B246393D840AA1329986E490 /* MTLiveTimer.swift in Sources */,
 				92B5416D3A50D66409B48C57 /* MTTimerActivity.swift in Sources */,
+				2626E915F275B3ABE1589A97 /* TimerAlarmActivity.swift in Sources */,
 				D94526AF23A103A731EB68C6 /* QuoteLibrary.swift in Sources */,
 				9E2261F31734C5393EA6470C /* WakeUpView.swift in Sources */,
 				4FC07235D4590B80A6F8C106 /* UpdateCardsIntent.swift in Sources */,
 				FF8EE87BA854C635608C8CEA /* DayfoldModels.swift in Sources */,
 				CDE1ED6173066D6A3E933FA1 /* DayfoldStore.swift in Sources */,
 				1D362B79B6EB92F5BF849128 /* DayfoldViews.swift in Sources */,
+				8870D69631F64C643AB308DB /* StepTimers.swift in Sources */,
 				1455536E8B05A26CA7FB8DAE /* DayfoldEditors.swift in Sources */,
 				F5B83F39AF3706254DB20841 /* DayfoldNotifications.swift in Sources */,
 				B1A13C8A4F7384F90E361AC8 /* WindDownView.swift in Sources */,
@@ -1091,6 +1100,7 @@
 				1A69B08D8CDB09D41C939960 /* NotificationsHub.swift in Sources */,
 				ED570C1D7D97B622B7C1FA81 /* PhoneAppStore+Hoops.swift in Sources */,
 				8A4584D030871792784A459C /* RoutineExtras.swift in Sources */,
+				214984FEB9A8DBD9CC06C042 /* TimerAlarm.swift in Sources */,
 				B6E48509773B6BFC7076C0A8 /* PhoneAppStore+Body24.swift in Sources */,
 				46188FEEE74122FF5EDFB1F6 /* PhoneAppStore+Food.swift in Sources */,
 				E8423282C2F705C7DE584EDE /* ProgressPhotos.swift in Sources */,
@@ -1105,7 +1115,6 @@
 				26543693BD5EA8F9EC5603EF /* MTInsights.swift in Sources */,
 				69BB900CBB4066E6A1D63AF2 /* PhaseCoach.swift in Sources */,
 				2E0945B372C24BD65DA5DD26 /* PhaseViews.swift in Sources */,
-				493877B02DAF4035F0D51971 /* NotificationCheckView.swift in Sources */,
 				2845AD14141847074C2C7CDE /* CluckActivity.swift in Sources */,
 				BDC01799F02F67CD17C283D3 /* CluckActivityManager.swift in Sources */,
 				B53ECB64F2AFE5F6BB90D8B7 /* RestSound.swift in Sources */,
@@ -1163,6 +1172,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A217612E3D9CC86837DDA76B /* MTTimerActivity.swift in Sources */,
+				074BBF6AEE65575B3146A210 /* TimerAlarmActivity.swift in Sources */,
 				9FF01E4A97B809C0748BE657 /* QuoteWidget.swift in Sources */,
 				A6BB6223E491453EB8ACA341 /* QuoteLibrary.swift in Sources */,
 				E41041EEBE17D0765E972DC0 /* WorkoutActivityAttributes.swift in Sources */,

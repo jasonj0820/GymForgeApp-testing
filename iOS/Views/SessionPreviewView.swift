@@ -15,7 +15,8 @@ struct SessionPreviewView: View {
     @State private var addingExercise = false
 
     var body: some View {
-        let current = store.routines.first { $0.id == routine.id } ?? routine
+        let current = store.asToday(routine)
+        let saved = Set(store.routines.first { $0.id == routine.id }?.exercises.map(\.id) ?? [])
         let readiness = store.readiness
         let plan = SessionCoach.plan(for: current, logs: store.workoutLogs, profile: store.profile, readiness: readiness)
 
@@ -23,20 +24,23 @@ struct SessionPreviewView: View {
             VStack(alignment: .leading, spacing: 14) {
                 summary(plan, routine: current)
                 ForEach(plan.exercises) { preview in
-                    ExercisePreviewCard(preview: preview, routineID: current.id)
+                    // Added just for today (the split's abs, the weekend run): nothing in the routine to edit.
+                    ExercisePreviewCard(preview: preview, routineID: saved.contains(preview.id) ? current.id : nil)
                 }
                 if plan.exercises.isEmpty {
                     ContentUnavailableView("No exercises", systemImage: "dumbbell",
                                            description: Text("Add one below, or in the Workouts tab."))
                 }
                 // MK10.1: add an exercise to this routine from here.
-                Button {
-                    addingExercise = true
-                } label: {
-                    Label("Add exercise", systemImage: "plus.circle.fill")
-                        .frame(maxWidth: .infinity)
+                if store.routines.contains(where: { $0.id == routine.id }) {
+                    Button {
+                        addingExercise = true
+                    } label: {
+                        Label("Add exercise", systemImage: "plus.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
             }
             .padding()
         }

@@ -209,26 +209,27 @@ struct AccessoryRotationView: View {
 /// Suggests easing the goal when the calendar has exams or deadlines this week; or set it by hand.
 struct BusyWeekSection: View {
     @EnvironmentObject private var store: PhoneAppStore
+    let week: Date
     @AppStorage("busy.dismissedWeek") private var dismissedWeek = 0.0
 
     var body: some View {
-        let start = store.weekStart(of: .now)
-        let busy = store.busyWeek(of: .now)
-        let heavy = store.heavyEvents(inWeekOf: .now)
+        let start = store.weekStart(of: week)
+        let busy = store.busyWeek(of: week)
+        let heavy = store.heavyEvents(inWeekOf: week)
         Section {
             if let busy {
                 Label("Busy week: goal eased by \(busy.fewer)", systemImage: "briefcase.fill")
                 Stepper("Fewer sessions: \(busy.fewer)", value: Binding(
                     get: { busy.fewer },
-                    set: { store.setBusyWeek(of: .now, fewer: $0, reason: busy.reason) }
+                    set: { store.setBusyWeek(of: week, fewer: $0, reason: busy.reason) }
                 ), in: 0...3)
             } else if !heavy.isEmpty, dismissedWeek != start.timeIntervalSince1970 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("\(heavy.count) big thing\(heavy.count == 1 ? "" : "s") in your calendar this week", systemImage: "calendar.badge.exclamationmark")
+                    Label("\(heavy.count) big thing\(heavy.count == 1 ? "" : "s") in your calendar that week", systemImage: "calendar.badge.exclamationmark")
                         .font(.headline)
                     Text(heavy.prefix(3).map(\.title).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                     HStack {
-                        Button("Ease the goal by 1") { store.setBusyWeek(of: .now, fewer: 1, reason: heavy.first?.title) }
+                        Button("Ease the goal by 1") { store.setBusyWeek(of: week, fewer: 1, reason: heavy.first?.title) }
                             .buttonStyle(.borderedProminent)
                         Button("Not needed") { dismissedWeek = start.timeIntervalSince1970 }
                             .buttonStyle(.bordered)
@@ -237,13 +238,11 @@ struct BusyWeekSection: View {
                 }
             } else {
                 Button {
-                    store.setBusyWeek(of: .now, fewer: 1, reason: nil)
+                    store.setBusyWeek(of: week, fewer: 1, reason: nil)
                 } label: {
                     Label("Busy week? Ease the goal by 1", systemImage: "briefcase")
                 }
             }
-        } header: {
-            Text("This week")
         } footer: {
             Text("Exams, deadlines or a heavy work week. The goal, Sergeant Cluck and the weekly review all use the eased goal.")
         }

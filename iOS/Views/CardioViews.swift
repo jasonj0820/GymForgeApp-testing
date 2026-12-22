@@ -2,23 +2,14 @@ import Charts
 import MapKit
 import SwiftUI
 
-/// Today card: start a run or basketball (the Watch opens and records), plus a live readout.
-struct CardioStartCard: View {
+/// Workouts → start a run or basketball (the Watch opens and records), log one you didn't record, and past ones.
+struct CardioSection: View {
     @EnvironmentObject private var store: PhoneAppStore
     @State private var setup: ActivityKind?
     @State private var logging: ActivityKind?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Cardio").font(.headline)
-                Spacer()
-                NavigationLink {
-                    CardioHistoryView()
-                } label: {
-                    Text("History").font(.subheadline)
-                }
-            }
+        Section {
             if let live = store.liveCardio {
                 Label(live.kind == .run
                       ? "\(live.title): \(String(format: "%.2f", live.distanceKm)) km · \(CardioFormat.pace(live.paceSeconds ?? 0)) /km"
@@ -31,29 +22,27 @@ struct CardioStartCard: View {
                 Button { setup = .run } label: {
                     Label("Run", systemImage: "figure.run").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.green)
                 Button { setup = .basketball } label: {
                     Label("Basketball", systemImage: "basketball").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
             }
+            .buttonStyle(.bordered)
+            .tint(.primary)
             .disabled(store.activeWorkout != nil || store.phoneRecorder.isActive)
-            Menu {
+            .sheet(item: $setup) { kind in
+                NavigationStack { ActivityStartSheet(kind: kind) }
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $logging) { kind in
+                NavigationStack { ManualCardioLogView(kind: kind) }
+            }
+            NavigationLink("Runs and basketball so far") { CardioHistoryView() }
+            Menu("Log one you didn't record") {
                 Button("Log a run") { logging = .run }
                 Button("Log basketball") { logging = .basketball }
-            } label: {
-                Label("Log one you didn't record", systemImage: "square.and.pencil").font(.caption)
             }
-        }
-        .card()
-        .sheet(item: $setup) { kind in
-            NavigationStack { ActivityStartSheet(kind: kind) }
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $logging) { kind in
-            NavigationStack { ManualCardioLogView(kind: kind) }
+        } header: {
+            Text("Cardio")
         }
     }
 }

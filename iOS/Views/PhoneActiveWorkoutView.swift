@@ -31,6 +31,8 @@ struct PhoneActiveWorkoutView: View {
     @State private var reordering = false
     @State private var nothingElse = false
     @State private var equivalentFor: ExerciseDefinition?   // MK25.3
+    @State private var typingVariation = false
+    @State private var variationDraft = ""
     @FocusState private var focusedField: Field?
 
     private enum Field { case weight, reps, minutes, km }
@@ -192,6 +194,15 @@ struct PhoneActiveWorkoutView: View {
                 .environmentObject(store)
                 .presentationDetents([.medium])
         }
+        .alert("Today's variation", isPresented: $typingVariation) {
+            TextField("e.g. Wide grip", text: $variationDraft)
+            Button("Save") {
+                if let item = store.activeWorkout?.currentItem { store.setVariation(variationDraft, for: item) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Only sessions with the same variation are compared.")
+        }
         .alert("Nothing else to do first", isPresented: $nothingElse) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -322,11 +333,7 @@ struct PhoneActiveWorkoutView: View {
             }
 
             Section {
-                Button {
-                    store.finishWorkout()
-                } label: {
-                    Label("Finish & save workout", systemImage: "flag.checkered")
-                }
+                // Finish is at the top right, and at the bottom once every set is done.
                 Button("Discard workout", role: .destructive) { confirmDiscard = true }
             }
 
@@ -408,24 +415,19 @@ struct PhoneActiveWorkoutView: View {
 
     /// MK20.9: Sergeant Cluck saying your quote (from the coach style you picked). Changes after every set.
     private func motivationCard(_ state: ActiveWorkoutState) -> some View {
-        let style = store.profile.coachStyle
-        let line = style.workoutLine(workout: state.workoutID, step: state.totalCompletedSets)
-        return HStack(alignment: .top, spacing: 10) {
+        let line = store.profile.coachStyle.workoutLine(workout: state.workoutID, step: state.totalCompletedSets)
+        return HStack(spacing: 8) {
             CluckView(mood: .lockedIn, animated: true)
-                .frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("SERGEANT CLUCK · \(style.title.uppercased())")
-                    .font(.caption2.bold())
-                    .foregroundStyle(.tint)
-                Text(line)
-                    .font(.subheadline.weight(.semibold))
-                    .italic()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .id(line)
-                    .transition(.opacity)
-            }
+                .frame(width: 30, height: 30)
+            Text(line)
+                .font(.footnote.weight(.semibold))
+                .italic()
+                .fixedSize(horizontal: false, vertical: true)
+                .id(line)
+                .transition(.opacity)
         }
         .animation(.easeInOut(duration: 0.4), value: line)
+        .accessibilityLabel("Sergeant Cluck: \(line)")
     }
 
     private func exerciseRow(state: ActiveWorkoutState, index: Int, item: RoutineExercise) -> some View {
@@ -570,7 +572,7 @@ struct PhoneActiveWorkoutView: View {
         }
     }
 
-    /// Name, set count and the per-exercise actions (Swap, Skip, Note, Variation, Pain) in one compact block.
+    /// Name, set count and the per-exercise actions in one compact block.
     @ViewBuilder
     private func exerciseHeader(_ state: ActiveWorkoutState, _ item: RoutineExercise, done: [WorkoutSetLog]) -> some View {
         let exercise = item.exercise
@@ -618,59 +620,53 @@ struct PhoneActiveWorkoutView: View {
                 }
             }
 
-            // MK20.9: two rows of equal-width buttons, so nothing is squeezed or scrolls.
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Menu {
-                        ForEach(options) { option in
-                            Button(option.name) { store.swapExercise(at: index, to: option) }
-                        }
-                        if !options.isEmpty { Divider() }
-                        Button {
-                            swapNameDraft = ""
-                            addingSwapTo = item.id
-                        } label: {
-                            Label("Add swap option…", systemImage: "plus")
-                        }
-                    } label: {
-                        Label("Swap", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
+            // MK28: the two you use mid-set stay out; the rest are under More (it was six buttons in two rows).
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(options) { option in
+                        Button(option.name) { store.swapExercise(at: index, to: option) }
                     }
+                    if !options.isEmpty { Divider() }
                     Button {
-                        store.skipExercise(at: index)
+                        swapNameDraft = ""
+                        addingSwapTo = item.id
                     } label: {
-                        Label("Skip", systemImage: "forward.fill").frame(maxWidth: .infinity)
+                        Label("Add swap option…", systemImage: "plus")
+                    }
+                } label: {
+                    Label("Swap", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
+                }
+                Button {
+                    store.skipExercise(at: index)
+                } label: {
+                    Label("Skip", systemImage: "forward.fill").frame(maxWidth: .infinity)
+                }
+                Menu {
+                    // MK24: someone's on it. The next exercise comes up; this one waits until after.
+                    Button {
+                        if store.machineTaken() { Haptics.tap() } else { nothingElse = true }
+                    } label: { Label("Machine in use: do the next one first", systemImage: "hourglass") }
+                    if !exercise.isCardio {
+                        VariationMenu(state: state, item: item) {
+                            variationDraft = state.variations?[exercise.id] ?? ""
+                            typingVariation = true
+                        }
+                        if !exercise.isBodyweight, !exercise.isAssisted {
+                            Button { equivalentFor = exercise } label: { Label("Different machine: equivalent weight…", systemImage: "arrow.left.arrow.right") }
+                        }
                     }
                     Button {
                         noteDraft = exercise.notes ?? ""
                         noteExerciseID = exercise.id
                         editingNote = true
-                    } label: {
-                        Label((exercise.notes ?? "").isEmpty ? "Note" : "Edit note", systemImage: "note.text.badge.plus")
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                HStack(spacing: 8) {
-                    if !exercise.isCardio {
-                        VariationRow(state: state, item: item, compact: true)
-                    }
-                    // MK24: someone's on it. The next exercise comes up; this one waits until after.
-                    Button {
-                        if store.machineTaken() { Haptics.tap() } else { nothingElse = true }
-                    } label: {
-                        Label("In use", systemImage: "hourglass").frame(maxWidth: .infinity)
-                    }
-                    .accessibilityLabel("Machine taken: do the next exercise first")
-                    Button {
-                        flaggingPain = exercise
-                    } label: {
-                        Label("Pain", systemImage: "bandage").frame(maxWidth: .infinity)
-                    }
-                    .tint(.red)
+                    } label: { Label((exercise.notes ?? "").isEmpty ? "Add a note…" : "Edit the note…", systemImage: "note.text.badge.plus") }
+                    Button { flaggingPain = exercise } label: { Label("Something hurts…", systemImage: "bandage") }
+                } label: {
+                    Label("More", systemImage: "ellipsis").frame(maxWidth: .infinity)
                 }
             }
             .buttonStyle(.bordered)
+            .tint(.primary)
             .font(.subheadline)
             .lineLimit(1)
 
@@ -828,45 +824,35 @@ struct PhoneActiveWorkoutView: View {
     }
 
     /// MK25.3: home gym. A machine's weight mapped to your usual one ("39 kg usually = 32 kg here"),
-    /// so targets show in this machine's kg and progress stays continuous.
+    /// so targets show in this machine's kg and progress stays continuous. Set up under More → Different machine.
     @ViewBuilder
     private func equivalentRow(_ state: ActiveWorkoutState, _ item: RoutineExercise) -> some View {
         let exercise = item.exercise
-        if !exercise.isBodyweight, !exercise.isAssisted {
-            if let saved = store.equivalent(for: exercise) {
-                let on = state.equivalentRatio(for: exercise) != nil
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(on ? "Home machine: \(GFFormat.kg(saved.hereKg)) kg here = \(GFFormat.kg(saved.usualKg)) kg usual"
-                                : "Usual weights (at the gym)")
-                            .font(.footnote.bold())
-                        Text(on ? "Type this machine's kg. Progress is tracked on your usual scale."
-                                : "Home equivalent saved: \(GFFormat.kg(saved.hereKg)) kg = \(GFFormat.kg(saved.usualKg)) kg.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 4)
-                    Button(on ? "At gym" : "At home") {
-                        weightText = ""   // the grey number follows
-                        store.setTrainingAtHome(!on)
-                        Haptics.tap()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(on ? Color.secondary : Color.accentColor)
-                    .accessibilityLabel(on ? "Training at the gym: use usual weights" : "Training at home: use equivalent weights")
-                    Button("Edit") { equivalentFor = exercise }
-                        .buttonStyle(.borderless)
-                        .font(.caption.bold())
-                }
-            } else {
-                Button {
-                    equivalentFor = exercise
-                } label: {
-                    Label("Different machine? Set an equivalent weight", systemImage: "arrow.left.arrow.right")
+        if !exercise.isBodyweight, !exercise.isAssisted, let saved = store.equivalent(for: exercise) {
+            let on = state.equivalentRatio(for: exercise) != nil
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(on ? "Home machine: \(GFFormat.kg(saved.hereKg)) kg here = \(GFFormat.kg(saved.usualKg)) kg usual"
+                            : "Usual weights (at the gym)")
+                        .font(.footnote.bold())
+                    Text(on ? "Type this machine's kg. Progress is tracked on your usual scale."
+                            : "Home equivalent saved: \(GFFormat.kg(saved.hereKg)) kg = \(GFFormat.kg(saved.usualKg)) kg.")
                         .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderless)
+                Spacer(minLength: 4)
+                Button(on ? "At gym" : "At home") {
+                    weightText = ""   // the grey number follows
+                    store.setTrainingAtHome(!on)
+                    Haptics.tap()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(on ? Color.secondary : Color.accentColor)
+                .accessibilityLabel(on ? "Training at the gym: use usual weights" : "Training at home: use equivalent weights")
+                Button("Edit") { equivalentFor = exercise }
+                    .buttonStyle(.borderless)
+                    .font(.caption.bold())
             }
         }
     }

@@ -351,6 +351,9 @@ struct MTSettings: Codable, Hashable {
     var lastExport: Date?
     var exportReminderDays: Int?
 
+    /// MK28: an alarm at a timer's limit or the end of a program (nil = off). It only ever says "Timer".
+    var endAlarm: Bool?
+
     /// MK11.3: daily routine (HTE 3×20 min + pump 2×5 min every day) instead of the PAC every-other-day plan.
     var dailyRoutine: Bool?
     /// Training-days goal from before the daily routine, restored when you switch back.
@@ -366,6 +369,11 @@ struct MTSettings: Codable, Hashable {
     var exportEvery: Int {
         get { exportReminderDays ?? 30 }
         set { exportReminderDays = newValue }
+    }
+
+    var endAlarmOn: Bool {
+        get { endAlarm ?? false }
+        set { endAlarm = newValue }
     }
 
     var trainingNudgeOn: Bool {

@@ -1,8 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// MK23: Settings was one list of 18 sections. It's now four pages plus Diagnostics, with the state of
-/// your backups at the top because that's the one thing here that can cost you data.
+/// MK23: Settings was one list of 18 sections. It's pages now, with the state of your backups at the top because that's
+/// the one thing here that can cost you data. MK28: every setting is in one place (notifications were on three pages,
+/// Apple Health on three, the weekly goal on two).
 struct SettingsView: View {
     @EnvironmentObject private var store: PhoneAppStore
     @State private var refresh = 0
@@ -30,10 +31,12 @@ struct SettingsView: View {
             }
 
             Section {
-                page("You and your goals", "person.crop.circle", "Height, age, phase, weekly goal, Health import") { SettingsYouPage() }
-                page("Training and coach", "figure.strengthtraining.traditional", "Coach style, blocks, weekly split, routine, Sergeant Cluck") { SettingsTrainingPage() }
-                page("Sounds and reminders", "bell", "Rest timer, set tick, speeches, notifications") { SettingsSoundsPage() }
-                page("Data and devices", "externaldrive", "Backups, import, Apple Health, Apple Watch") { SettingsDataPage() }
+                page("You", "person.crop.circle", "Height, age, phase and goals") { SettingsYouPage() }
+                page("Training and coach", "figure.strengthtraining.traditional", "Where you train, split, blocks, coach style, Sergeant Cluck") { SettingsTrainingPage() }
+                page("Sounds and workout", "speaker.wave.2", "Rest timer, set tick, music, speeches") { SettingsSoundsPage() }
+                page("Notifications", "bell", "Which ones, when, and quiet hours") { NotificationsHubView() }
+                page("Apple Health", "heart", "Sleep, weight and heart rate into Splitday") { SettingsHealthPage() }
+                page("Backups and devices", "externaldrive", "Backups, imports, Apple Watch") { SettingsDataPage() }
             }
 
             Section {
@@ -53,19 +56,12 @@ struct SettingsView: View {
     private func page<Destination: View>(_ title: String, _ icon: String, _ detail: String,
                                          @ViewBuilder destination: @escaping () -> Destination) -> some View {
         NavigationLink(destination: destination) {
-            HStack(spacing: 12) {
-                Image(systemName: icon).font(.title3).foregroundStyle(.tint).frame(width: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.vertical, 2)
+            LinkRow(icon: icon, title: title, detail: detail, chevron: false)
         }
     }
 }
 
-// MARK: - You and your goals
+// MARK: - You
 
 struct SettingsYouPage: View {
     @EnvironmentObject private var store: PhoneAppStore
@@ -90,19 +86,21 @@ struct SettingsYouPage: View {
                 Stepper("Mini-cut prompt above \(Int(store.miniCutThreshold))% body fat",
                         value: Binding(get: { store.miniCutThreshold }, set: { store.setMiniCutThreshold($0) }),
                         in: 12...30, step: 1)
-                Stepper("\(store.weeklyGoal) workouts per week", value: Binding(
-                    get: { store.weeklyGoal },
-                    set: { store.setWeeklyGoal($0) }
-                ), in: 1...7)
             } header: {
-                Text("Goal")
+                Text("Phase")
             } footer: {
                 Text("Phase sets your protein target, the coach's goal, plateau advice and report cards. Bulk 1.6 g/kg · Recomp and Cut 2.2 g/kg.")
             }
 
-            HealthImportSection()
+            Section {
+                NavigationLink { TrainingGoalsView() } label: {
+                    LabeledContent("Weekly goals", value: "\(store.weeklyGoal) gym session\(store.weeklyGoal == 1 ? "" : "s")")
+                }
+            } footer: {
+                Text("Gym, running and basketball.")
+            }
         }
-        .navigationTitle("You and your goals")
+        .navigationTitle("You")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -115,6 +113,20 @@ struct SettingsTrainingPage: View {
 
     var body: some View {
         Form {
+            Section {
+                Picker("Where you train", selection: Binding(get: { store.extras.trainingAtHome }, set: { store.setTrainingAtHome($0) })) {
+                    Text("Gym").tag(false)
+                    Text("Home").tag(true)
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Where you train")
+            } footer: {
+                Text(store.extras.trainingAtHome
+                     ? "Home: no gym bag or travel reminders, and exercises with an equivalent weight show the home machine's kg."
+                     : "Gym: \"Pack gym bag\" the night before a session, and a nudge when it's time to leave.")
+            }
+
             Section {
                 Picker("Coach style", selection: store.profileBinding(\.coachStyle)) {
                     ForEach(CoachStyle.allCases) { Text($0.title).tag($0) }
@@ -152,16 +164,6 @@ struct SettingsTrainingPage: View {
             }
 
             Section {
-                NavigationLink { DayfoldManageView() } label: { Label("Steps", systemImage: "checklist") }
-                NavigationLink { DayfoldSettingsView() } label: { Label("Reminders and Watch sync", systemImage: "bell") }
-                NavigationLink { MotivationSettingsView() } label: { Label("Quotes and widget", systemImage: "quote.opening") }
-            } header: {
-                Text("Routine")
-            } footer: {
-                Text("Your daily, weekly, monthly and yearly steps, with the wake-up and before-bed checklists. They show on Today under the session card.")
-            }
-
-            Section {
                 Toggle("Sergeant Cluck", isOn: store.profileBinding(\.cluckEnabled))
                 if store.profile.cluckEnabled {
                     Toggle("Show on Dynamic Island", isOn: $cluckIsland)
@@ -175,9 +177,9 @@ struct SettingsTrainingPage: View {
                     }
                 }
             } header: {
-                Text("Quota enforcer")
+                Text("Sergeant Cluck")
             } footer: {
-                Text("A furious chicken who guards your weekly goal. He only nags when you're down to 1 or 0 spare rest days: 5:10pm, 7:00pm and a last call at 8:30pm (in your coach style). Logging or starting a workout calms him down. \"Not today\" asks why, then snoozes once per week; every skip's reason is judged on Sunday night (Weekly review). Two days without More training and he's angry on Today. Rest days you plan ahead (Plan week) keep him calm on the day; sick and travel days stand him down. Add the Sergeant Cluck widget to your Home or Lock Screen — it turns angry at 5:10pm by itself. While he's on, he replaces the regular \"behind your goal\" reminders.")
+                Text("A furious chicken who guards your weekly goal. He only nags when you're down to 1 or 0 spare rest days, in your coach style (his times are in Notifications). Training calms him down. \"Rest today\" asks why and he lets the week's first one go; every skip's reason is judged on Sunday night. Rest days you plan ahead keep him calm, sick and travel days stand him down, and two days without More training make him angry. Add his widget to your Home or Lock Screen.")
             }
 
             Section {
@@ -226,36 +228,10 @@ struct SettingsSoundsPage: View {
     @AppStorage(RestSound.modeKey) private var restSound = RestSound.mode.rawValue
     @AppStorage(SetTick.animationKey) private var tickAnimation = true
     @AppStorage(SetTick.hapticKey) private var tickHaptic = true
+    @AppStorage(ReminderScheduler.restAlarmKey) private var restAlarm = false
 
     var body: some View {
         Form {
-            Section {
-                // MK24 (143): every notification, its times, quiet hours.
-                NavigationLink {
-                    NotificationsHubView()
-                } label: {
-                    Label("All notifications, times and quiet hours", systemImage: "bell.and.waves.left.and.right")
-                }
-                NavigationLink {
-                    NotificationCheckView()
-                } label: {
-                    Label("Check notifications", systemImage: "bell.badge")
-                }
-                Toggle("Workout reminders", isOn: Binding(
-                    get: { store.profile.reminders },
-                    set: { value in Task { await store.setReminders(enabled: value) } }
-                ))
-                if store.profile.reminders {
-                    DatePicker("Remind me at", selection: reminderTime, displayedComponents: .hourAndMinute)
-                }
-            } header: {
-                Text("Reminders")
-            } footer: {
-                Text("Nudges when you're falling behind your weekly goal or have had 2+ days off, in your coach style. Plus a note on the 1st when your monthly report is ready. Routine reminders are under Training and coach → Routine.")
-            }
-
-            YourDaySettingsSection()
-
             Section {
                 Picker("When rest ends", selection: $restSound) {
                     ForEach(RestAlertSound.allCases) { sound in
@@ -273,6 +249,12 @@ struct SettingsSoundsPage: View {
                         Label("Play sample announcement", systemImage: "speaker.wave.2.fill")
                     }
                 }
+                if TimerAlarm.permission != .needsUpdate {
+                    Toggle("Ring like an alarm when the app isn't open", isOn: $restAlarm)
+                        .onChange(of: restAlarm) { _, on in
+                            if on { Task { if await !TimerAlarm.allowed() { restAlarm = false } } }
+                        }
+                }
                 Toggle("End rest when heart rate drops", isOn: store.profileBinding(\.autoRest))
                 if store.profile.autoRest {
                     Stepper("Below \(store.profile.autoRestBPM) BPM", value: store.profileBinding(\.autoRestBPM), in: 80...150, step: 5)
@@ -280,7 +262,7 @@ struct SettingsSoundsPage: View {
             } header: {
                 Text("Rest timer")
             } footer: {
-                Text("Train announcement: a three-note chime, then a voice reads out what's next (\"The next exercise is Lat Pulldown. 8 reps.\") over your music, while Splitday is open. With the iPhone locked you get the chime only. On the Watch, rest ends early (with the Rest finished buzz) once your heart rate falls below this — but never before half the planned rest.")
+                Text("Train announcement: a three-note chime, then a voice reads out what's next (\"The next exercise is Lat Pulldown. 8 reps.\") over your music, while Splitday is open. With the iPhone locked you get the chime only, or an alarm that rings (even on silent) until you stop it or log the next set. On the Watch, rest ends early (with the Rest finished buzz) once your heart rate falls below this — but never before half the planned rest.")
             }
 
             Section {
@@ -305,25 +287,61 @@ struct SettingsSoundsPage: View {
 
             WorkoutMusicSection()
         }
-        .navigationTitle("Sounds and reminders")
+        .navigationTitle("Sounds and workout")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Apple Health
+
+/// MK28: everything about Apple Health in one place, the way that works on a sideloaded install first.
+struct SettingsHealthPage: View {
+    @EnvironmentObject private var store: PhoneAppStore
+
+    var body: some View {
+        Form {
+            Section {
+                NavigationLink { HealthShortcutsView() } label: {
+                    LinkRow(icon: "arrow.triangle.branch", title: "Every day, through Shortcuts",
+                            detail: HealthBridge.last.map { "Last received " + $0.date.formatted(.relative(presentation: .named)) } ?? "Not set up yet",
+                            chevron: false)
+                }
+            } footer: {
+                Text("A Shortcut sends last night's sleep, your weight and heart rate to Splitday by itself each morning.")
+            }
+            HealthImportSection()
+            access
+        }
+        .navigationTitle("Apple Health")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var reminderTime: Binding<Date> {
-        Binding(
-            get: {
-                Calendar.current.date(bySettingHour: store.profile.reminderHour ?? 17,
-                                      minute: store.profile.reminderMinute ?? 30,
-                                      second: 0, of: .now) ?? .now
-            },
-            set: { date in
-                var profile = store.profile
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                profile.reminderHour = parts.hour
-                profile.reminderMinute = parts.minute
-                store.setProfile(profile)
+    /// Once Health has answered with an error, stop offering buttons that can't work.
+    private var access: some View {
+        Section {
+            if let error = store.healthKit.authorizationError {
+                Label("Not available in this install", systemImage: "heart.slash").foregroundStyle(.secondary)
+                Text("Health said: \(error)").font(.footnote).foregroundStyle(.secondary)
+                Button("Try again") { Task { await store.requestHealthAccess() } }
+            } else {
+                Button("Request Health access") {
+                    Task { await store.requestHealthAccess() }
+                }
+                Button("Refresh Health data") {
+                    Task { await store.appBecameActive() }
+                }
+                if store.healthKit.hasRequestedAuthorization {
+                    Text("Asked ✓ iOS only shows the Health pop-up the first time. To change what Splitday can see: Settings → Health → Data Access & Devices → Splitday.")
+                        .font(.footnote).foregroundStyle(.green)
+                }
             }
-        )
+        } header: {
+            Text("Direct access")
+        } footer: {
+            Text(store.healthKit.authorizationError != nil
+                 ? "Sideloading tools remove it, so Splitday uses the Shortcut, the export and what you type in instead."
+                 : "If weight, body fat or sleep doesn't appear: Settings → Health → Data Access & Devices → Splitday, and turn on Weight, Body Fat Percentage, Sleep, Resting Heart Rate and Heart Rate Variability.")
+        }
     }
 }
 
@@ -398,7 +416,6 @@ struct SettingsDataPage: View {
             }
 
             cloudSection
-            healthSection
 
             Section {
                 Text(store.watchBridge.statusText)
@@ -422,14 +439,13 @@ struct SettingsDataPage: View {
                 Text("For the test, open Splitday on the Watch first. If it says the iPhone can't see Splitday on your Watch, delete the Watch app, reinstall it, and open both apps once.")
             }
 
-            Section("Data") {
+            Section {
                 NavigationLink { DataCheckView() } label: { Label("Data check-up", systemImage: "checklist.checked") }
-                LabeledContent("Routines", value: "\(store.routines.count)")
-                LabeledContent("Workouts logged", value: "\(store.workoutLogs.count)")
-                LabeledContent("Data file", value: store.dataFileSize)
+            } footer: {
+                Text("Looks for workouts, routines and plans that don't fit together.")
             }
         }
-        .navigationTitle("Data and devices")
+        .navigationTitle("Backups and devices")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { refresh += 1 }
         .onReceive(NotificationCenter.default.publisher(for: AppLog.changed)) { _ in refresh += 1 }
@@ -490,7 +506,8 @@ struct SettingsDataPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// iCloud only works when the install kept its iCloud entitlement; sideloaded ones don't.
+    /// iCloud only works when the install kept its iCloud entitlement; sideloaded ones don't (Diagnostics says so), and
+    /// the automatic backup above does more.
     @ViewBuilder
     private var cloudSection: some View {
         if store.cloud.isSignedIn {
@@ -531,43 +548,6 @@ struct SettingsDataPage: View {
             } footer: {
                 Text("Routines, workout history and settings (not More Training) back up after changes; the last 14 days are kept.")
             }
-        } else {
-            Section {
-                Label("Not available in this install", systemImage: "icloud.slash").foregroundStyle(.secondary)
-            } header: {
-                Text("iCloud")
-            } footer: {
-                Text("Splitday's own iCloud backup needs an entitlement that sideloading tools remove (or this iPhone isn't signed in to iCloud Drive). Use the automatic backup above and pick a folder in iCloud Drive: that does work, and it holds more.")
-            }
-        }
-    }
-
-    /// Same idea for Apple Health: once it has answered with an error, stop offering buttons that can't work.
-    @ViewBuilder
-    private var healthSection: some View {
-        Section {
-            if let error = store.healthKit.authorizationError {
-                Label("Not available in this install", systemImage: "heart.slash").foregroundStyle(.secondary)
-                Text("Health said: \(error)").font(.footnote).foregroundStyle(.secondary)
-                Button("Try again") { Task { await store.requestHealthAccess() } }
-            } else {
-                Button("Request Health access") {
-                    Task { await store.requestHealthAccess() }
-                }
-                Button("Refresh Health data") {
-                    Task { await store.appBecameActive() }
-                }
-                if store.healthKit.hasRequestedAuthorization {
-                    Text("Asked ✓ iOS only shows the Health pop-up the first time. To change what Splitday can see: Settings → Health → Data Access & Devices → Splitday.")
-                        .font(.footnote).foregroundStyle(.green)
-                }
-            }
-        } header: {
-            Text("Apple Health")
-        } footer: {
-            Text(store.healthKit.authorizationError != nil
-                 ? "Sideloading tools remove Apple Health. Your weight and body fat come from the Sunday weigh-in, your details from You and your goals, and older history from an Apple Health export (You and your goals → Apple Health export)."
-                 : "If weight, body fat or sleep doesn't appear: Settings → Health → Data Access & Devices → Splitday, and turn on Weight, Body Fat Percentage, Sleep, Resting Heart Rate and Heart Rate Variability.")
         }
     }
 }
@@ -686,20 +666,12 @@ struct HealthImportSection: View {
                 Toggle("Remind me monthly", isOn: Binding(get: { HealthImportReminder.enabled },
                                                           set: { HealthImportReminder.enabled = $0; reminderTick += 1 }))
                     .id(reminderTick)
-                NavigationLink { HealthShortcutsView() } label: {
-                    Label("Daily, through Shortcuts", systemImage: "arrow.triangle.branch")
-                }
                 Button("Remove imported data", role: .destructive) { confirmRemove = true }
-            }
-            if imported == nil {
-                NavigationLink { HealthShortcutsView() } label: {
-                    Label("Daily, through Shortcuts", systemImage: "arrow.triangle.branch")
-                }
             }
         } header: {
             Text("Apple Health export")
         } footer: {
-            Text("In the Health app: tap your picture → Export All Health Data → Save to Files. Then pick export.zip here (no need to unzip). Brings in weight, body fat, height, birthday, sex, and the last \(HealthExportImporter.recoveryYears) years of sleep, resting heart rate and HRV. A newer export only adds what's new; your typed-in weigh-ins stay. For every day without exporting, set up the Shortcuts automation.")
+            Text("In the Health app: tap your picture → Export All Health Data → Save to Files. Then pick export.zip here (no need to unzip). Brings in weight, body fat, height, birthday, sex, and the last \(HealthExportImporter.recoveryYears) years of sleep, resting heart rate and HRV. A newer export only adds what's new; your typed-in weigh-ins stay.")
         }
         // Its own document picker: a second .fileImporter on this screen would clash with the backup restore one.
         .sheet(isPresented: $picking) {

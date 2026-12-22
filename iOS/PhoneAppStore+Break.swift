@@ -73,10 +73,13 @@ extension PhoneAppStore {
         return extras.equivalents.compactMapValues { $0.ratio > 0 ? $0.ratio : nil }
     }
 
+    /// MK28: also decides whether there's a bag to pack and a gym to leave for.
     func setTrainingAtHome(_ on: Bool) {
         extras.trainingAtHome = on
         saveExtras()
         applyHomeRatios()
+        DailyNudges.reschedule(store: self)
+        dayfoldChanged()
     }
 
     /// Saving one means you're on that machine now, so training at home turns on.

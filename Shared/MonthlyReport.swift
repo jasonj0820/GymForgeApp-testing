@@ -35,7 +35,8 @@ public struct MonthlyReport {
     public var monthEnd: Date
     public var title: String
     public var headline: String
-    public var highlights: [String]
+    /// MK28: the month isn't over, so "last month" means its same first days.
+    public var inProgress: Bool
 
     public var workouts: Int
     public var plannedWorkouts: Int
@@ -75,6 +76,9 @@ public struct MonthlyReport {
     }
     public var mostImproved: ExerciseChange? { strengthChanges.max { $0.percent < $1.percent } }
 
+    /// Volume against last month (as a fraction); nil without one to compare with.
+    public var volumeChange: Double? { previousVolumeKg > 0 ? (totalVolumeKg - previousVolumeKg) / previousVolumeKg : nil }
+
     /// MK25.1 recap: fat and lean mass change over the month (body weight × body fat %, start vs end).
     public var fatMassChange: Double? {
         guard let ws = bodyWeightStart, let we = bodyWeightEnd, let fs = bodyFatStart, let fe = bodyFatEnd else { return nil }
@@ -109,9 +113,11 @@ public enum MonthlyReportBuilder {
         let end = interval.end
         let effectiveEnd = Swift.min(end, now)
         let previousStart = calendar.date(byAdding: .month, value: -1, to: start) ?? start
+        // MK28: ten days into a month, compare with the last one's first ten days, not all of it.
+        let previousEnd = now < end ? Swift.min(calendar.date(byAdding: .month, value: -1, to: now) ?? start, start) : start
 
         let inMonth = logs.filter { $0.startedAt >= start && $0.startedAt < end }.sorted { $0.startedAt < $1.startedAt }
-        let previousMonth = logs.filter { $0.startedAt >= previousStart && $0.startedAt < start }
+        let previousMonth = logs.filter { $0.startedAt >= previousStart && $0.startedAt < previousEnd }
         let before = logs.filter { $0.startedAt < start }
 
         let daysElapsed = Swift.max(1.0, effectiveEnd.timeIntervalSince(start) / 86_400)
@@ -183,10 +189,11 @@ public enum MonthlyReportBuilder {
             monthEnd: end,
             title: formatter.string(from: start),
             headline: "",
-            highlights: [],
-            workouts: inMonth.count,
+            inProgress: now < end,
+            // Gym sessions, like the weekly goal they're measured against (a run used to count here and nowhere else).
+            workouts: inMonth.filter(\.countsAsTraining).count,
             plannedWorkouts: planned,
-            previousWorkouts: previousMonth.count,
+            previousWorkouts: previousMonth.filter(\.countsAsTraining).count,
             totalVolumeKg: volume,
             previousVolumeKg: previousVolume,
             totalSets: inMonth.reduce(0) { $0 + $1.totalSets },
@@ -213,7 +220,6 @@ public enum MonthlyReportBuilder {
             nextMilestones: milestones.next
         )
         report.headline = headline(for: report, style: style)
-        report.highlights = highlights(for: report)
         return report
     }
 
@@ -244,36 +250,6 @@ public enum MonthlyReportBuilder {
                 ? "\(done)/\(planned). You kept your word to yourself. Now raise the standard."
                 : "\(done)/\(planned). The plan didn't fail — you skipped it. Next month you don't."
         }
-    }
-
-    static func highlights(for report: MonthlyReport) -> [String] {
-        var lines: [String] = []
-        if report.previousWorkouts > 0 {
-            let diff = report.workouts - report.previousWorkouts
-            if diff != 0 { lines.append("\(diff > 0 ? "+" : "")\(diff) workouts vs last month") }
-        }
-        if report.previousVolumeKg > 0 {
-            let change = (report.totalVolumeKg - report.previousVolumeKg) / report.previousVolumeKg
-            lines.append("Volume \(change >= 0 ? "up" : "down") \(GFFormat.percent(abs(change))) vs last month")
-        }
-        if let best = report.mostImproved, best.percent > 0.005 {
-            lines.append("Most improved: \(best.name) (+\(GFFormat.percent(best.percent)) est. 1RM)")
-        }
-        if let start = report.bodyWeightStart, let end = report.bodyWeightEnd {
-            lines.append("Body weight \(GFFormat.signed(end - start)) kg")
-        }
-        if let now = report.averageHRRecovery, let then = report.previousHRRecovery, then > 0 {
-            let change = (now - then) / then
-            if abs(change) >= 0.05 {
-                lines.append("Heart-rate recovery \(change > 0 ? "improved" : "dropped") \(GFFormat.percent(abs(change)))")
-            }
-        }
-        if report.cardioSeconds > 0 {
-            var text = "Cardio: \(GFFormat.minutes(report.cardioSeconds))"
-            if report.cardioKm > 0 { text += ", \(GFFormat.km(report.cardioKm)) km" }
-            lines.append(text)
-        }
-        return lines
     }
 }
 

@@ -4,8 +4,6 @@ import SwiftUI
 
 enum QuickAdd: String, Identifiable {
     case protein, calories, note
-    /// MK24.5: not an entry: opens the night-out planner.
-    case nightOut
     /// MK24.7: not an entry: starts a lock-in period.
     case lockIn
     var id: String { rawValue }
@@ -23,15 +21,9 @@ struct QuickAddMenu: View {
             Button { sheet = .calories } label: { Label("Calories", systemImage: "flame") }
             Button { showWeighIn = true } label: { Label("Weight", systemImage: "scalemass") }
             Button { sheet = .note } label: { Label("Note", systemImage: "note.text") }
-            Divider()
-            // MK24 (110): tonight's a big one.
-            Button { store.toggleBigNight() } label: {
-                Label(store.isBigNight(store.bigNightTonightDate) ? "Not a big night after all" : "Big night out tonight", systemImage: "party.popper")
-            }
-            // MK24.5: going out later this week: where the session you'd miss goes.
-            Button { sheet = .nightOut } label: { Label("Plan a night out…", systemImage: "calendar.badge.clock") }
             // MK24.7
             if store.lockIn == nil {
+                Divider()
                 Button { sheet = .lockIn } label: { Label("Start a lock-in…", systemImage: "lock.fill") }
             }
         } label: {
@@ -221,15 +213,14 @@ struct SundayResetView: View {
         let reviewed = (UserDefaults.standard.object(forKey: reviewOpenedKey) as? Date).map { cal.isDate($0, inSameDayAs: now) } ?? false
         steps.append(Step(id: "review", title: "Look back at the week", detail: "Sessions, PRs and what to change",
                           icon: "calendar.badge.checkmark", done: reviewed))
-        // MK26: weeks start on Monday, so on Sunday the week to plan starts tomorrow.
-        let nextWeek = (1...7).compactMap { cal.date(byAdding: .day, value: $0, to: cal.startOfDay(for: now)) }
-        let planned = nextWeek.contains { store.extras.dayPlan(on: $0) != nil || store.extras.isRestDay($0) }
-        // MK24.2: with the fixed split on, the split already sets the days (Today stopped asking in MK21), so
-        // this one is done unless you want to mark sick, travel or rest days.
-        let bySplit = !planned && store.fixedSplitOn
-        steps.append(Step(id: "plan", title: "Plan next week",
-                          detail: planned ? "Planned" : (bySplit ? "Your fixed split sets the days" : "Which days you'll train"),
-                          icon: "calendar", done: planned || bySplit))
+        // With the split on, it sets the days: nothing to plan (sick, rest and nights out are in Plan week any time).
+        if !store.fixedSplitOn {
+            // MK26: weeks start on Monday, so on Sunday the week to plan starts tomorrow.
+            let nextWeek = (1...7).compactMap { cal.date(byAdding: .day, value: $0, to: cal.startOfDay(for: now)) }
+            let planned = nextWeek.contains { store.extras.dayPlan(on: $0) != nil || store.extras.isRestDay($0) }
+            steps.append(Step(id: "plan", title: "Plan next week", detail: planned ? "Planned" : "Which days you'll train",
+                              icon: "calendar", done: planned))
+        }
         if let prep = dayfold?.rows(.weekly, now: now).first(where: { $0.task.id == RoutineTask.mealPrepID }) {
             steps.append(Step(id: "prep", title: "Meal prep", detail: prep.task.title, icon: "takeoutbag.and.cup.and.straw", done: prep.done))
         }
@@ -333,9 +324,9 @@ struct YourDaySettingsSection: View {
                 let preview = DailyNudges.briefLines(store: store, on: .now)
                 Text("\(preview.title) — \(preview.body)").font(.caption).foregroundStyle(.secondary)
             }
-            Toggle("Leave for the gym", isOn: $gymOn)
+            Toggle(DailyNudges.gymTitle(store: store), isOn: $gymOn)
             if gymOn {
-                Stepper("Travel time: \(travel) min", value: $travel, in: 0...90, step: 5)
+                if !store.extras.trainingAtHome { Stepper("Travel time: \(travel) min", value: $travel, in: 0...90, step: 5) }
                 let weekday = Calendar.current.component(.weekday, from: .now)
                 if let usual = store.usualStartMinutes(weekday: weekday) {
                     Text("You usually start around \((Calendar.current.date(byAdding: .minute, value: usual, to: Calendar.current.startOfDay(for: .now)) ?? .now).formatted(date: .omitted, time: .shortened)) on \(Date.now.formatted(.dateTime.weekday(.wide)))s.")
@@ -366,7 +357,7 @@ struct YourDaySettingsSection: View {
         } header: {
             Text("Your day")
         } footer: {
-            Text("The brief sums up today: your session, protein target, routine steps and bedtime. The gym nudge comes at your usual start time minus travel, only on days with a session still to do, and not if your calendar has something on then.")
+            Text("The brief sums up today: your session, protein target, routine steps and bedtime. The training nudge comes at your usual start time (minus travel to the gym), only on days with a session still to do, and not if your calendar has something on then.")
         }
         .onChange(of: briefOn) { _, _ in DailyNudges.reschedule(store: store) }
         .onChange(of: briefMinutes) { _, _ in DailyNudges.reschedule(store: store) }

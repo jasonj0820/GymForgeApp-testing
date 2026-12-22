@@ -11,18 +11,6 @@ struct CoachView: View {
                 NavigationLink { AskCoachView() } label: { Label("Ask the coach", systemImage: "bubble.left.and.text.bubble.right") }
                 NavigationLink { WeekChangesView() } label: { Label("This week's changes and why", systemImage: "arrow.up.arrow.down") }
             }
-            if store.rotationDue {
-                Section {
-                    NavigationLink { AccessoryRotationView() } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Label("New block: rotate accessories?", systemImage: "arrow.triangle.2.circlepath").font(.headline)
-                            Text("\(store.accessoryRotationPlan.count) accessor\(store.accessoryRotationPlan.count == 1 ? "y has" : "ies have") a swap option ready.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-            BusyWeekSection()
             Section {
                 FocusPicker()
                 ForEach(proposals.prefix(3)) { ProposalRow(proposal: $0) }
@@ -37,40 +25,6 @@ struct CoachView: View {
                 Text("Suggested changes")
             } footer: {
                 Text("Nothing changes until you accept.")
-            }
-
-            TrainingBlockSection()
-            LiftGoalsSection()
-
-            Section {
-                NavigationLink {
-                    MuscleVolumeView()
-                } label: {
-                    Label("Muscles & routine check", systemImage: "figure.arms.open")
-                }
-                NavigationLink {
-                    RoutineBuilderView()
-                } label: {
-                    Label("Build a routine", systemImage: "hammer")
-                }
-                NavigationLink {
-                    MonthlyReportView()
-                } label: {
-                    Label("Monthly report", systemImage: "doc.text.magnifyingglass")
-                }
-                NavigationLink {
-                    AccessoryRotationView()
-                } label: {
-                    Label("Rotate accessories", systemImage: "arrow.triangle.2.circlepath")
-                }
-            }
-
-            if let readiness = store.readiness {
-                Section("Today's recovery") {
-                    ReadinessCard(readiness: readiness)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
             }
 
             Section {
@@ -88,24 +42,22 @@ struct CoachView: View {
             } header: {
                 Text("Insights")
             } footer: {
-                Text("Goal: \(store.profile.goal.title) · Style: \(store.profile.coachStyle.title). Change these in Settings.")
+                Text("Goal: \(store.profile.goal.title) · Style: \(store.profile.coachStyle.title). Change these in Settings → Training and coach.")
             }
 
-            Section("Next session targets") {
-                ForEach(store.uniqueExercises) { base in
-                    let exercise = store.profile.effective(base)
-                    let recommendation = ProgressionEngine.recommendation(for: exercise, previous: store.previousLog(for: exercise))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(exercise.name).font(.headline)
-                        Text(recommendation.title).font(.subheadline.bold())
-                        Text(recommendation.message).font(.subheadline).foregroundStyle(.secondary)
+            TrainingBlockSection()
+            LiftGoalsSection()
+
+            Section {
+                NavigationLink { MuscleVolumeView() } label: { Label("Muscles & routine check", systemImage: "figure.arms.open") }
+                NavigationLink { AccessoryRotationView() } label: {
+                    let ready = store.accessoryRotationPlan.count
+                    LabeledContent { Text(store.rotationDue ? "\(ready) ready" : "") } label: {
+                        Label("Rotate accessories", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
             }
         }
         .navigationTitle("Coach")
-        .toolbar {
-            NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
-        }
     }
 }

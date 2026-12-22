@@ -56,9 +56,11 @@ final class PhoneAppStore: ObservableObject {
         let store = PhoneAppStore()
         let dayfold = DayfoldStore()
         store.dayfold = dayfold
-        dayfold.gymTomorrow = { [weak store] in store?.gymSessionTomorrow() }
+        // MK28: no bag to pack when you train at home.
+        dayfold.gymTomorrow = { [weak store] in store?.extras.trainingAtHome == true ? nil : store?.gymSessionTomorrow() }
         dayfold.onChange = { [weak store] in store?.dayfoldChanged() }
-        dayfold.isRestDay = { [weak store] in store?.isRestDay() ?? false }
+        // MK28: the split has its own abs (chest, back and rest days), so the routine only adds them without it.
+        dayfold.isRestDay = { [weak store] in store.map { !$0.fixedSplitOn && $0.isRestDay() } ?? false }
         dayfold.mealPrepTitle = { [weak store] in MealPrep.title(target: store?.proteinTargetG) }
         // MK24 (119): sick and travel days pause the routine.
         dayfold.isPaused = { [weak store] date in store?.extras.dayPlan(on: date)?.kind.isExcused ?? false }
@@ -249,11 +251,9 @@ final class PhoneAppStore: ObservableObject {
 
     var sortedLogs: [WorkoutLog] { workoutLogs.sorted { $0.startedAt > $1.startedAt } }
 
-    /// The routine you've gone longest without doing.
+    /// Today's session, otherwise the routine you've gone longest without.
     var suggestedRoutine: WorkoutRoutine? {
-        // Today's planned workout first, otherwise the one you've gone longest without.
-        // MK20: the fixed split's session for today (with its extra sets / swaps) comes first.
-        splitRoutineToday ?? plannedRoutineToday ?? routines.filter { !$0.exercises.isEmpty }.min { lastDone($0) < lastDone($1) }
+        sessionToday ?? routines.filter { !$0.exercises.isEmpty }.min { lastDone($0) < lastDone($1) }
     }
 
     func lastDone(_ routine: WorkoutRoutine) -> Date {
@@ -453,7 +453,6 @@ final class PhoneAppStore: ObservableObject {
         switch action {
         case .startDeloadWeek: startDeloadWeek()
         case .endDeload: endDeload()
-        case .openMonthlyReport: break
         }
     }
 
@@ -566,21 +565,6 @@ final class PhoneAppStore: ObservableObject {
     func saveExtras() {
         persistAndSync()
         refreshCluck()
-    }
-
-    func isRestDay(_ date: Date) -> Bool { extras.isRestDay(date) }
-
-    func toggleRestDay(_ date: Date = .now) {
-        let cal = Calendar.current
-        if extras.isRestDay(date) {
-            extras.restDays.removeAll { cal.isDate($0, inSameDayAs: date) }
-            extras.plannedRestDays.removeAll { cal.isDate($0, inSameDayAs: date) }
-        } else {
-            let day = cal.startOfDay(for: date)
-            extras.restDays.append(day)
-            if day > cal.startOfDay(for: .now) { extras.plannedRestDays.append(day) }
-        }
-        saveExtras()
     }
 
     func addPainFlag(_ flag: PainFlag) {
@@ -875,7 +859,7 @@ final class PhoneAppStore: ObservableObject {
         persistAndSync()
     }
 
-    /// "Not today" from the Today card. Returns false if this week's snooze is already used.
+    /// Uses this week's snooze for today. Returns false if it's already used.
     @discardableResult
     func snoozeCluckToday() -> Bool {
         CluckStore.save(cluckSnapshot)
@@ -929,6 +913,7 @@ final class PhoneAppStore: ObservableObject {
             showWorkout = activeWorkout != nil
             return
         }
+        let routine = asToday(routine)
         var state = ActiveWorkoutState.start(routine: routine, profile: profile, light: light)
         if let budgetMinutes {
             // Short on time: trim sets from the least important exercises first, then skip whole ones.
@@ -942,7 +927,7 @@ final class PhoneAppStore: ObservableObject {
             state.sessionTags = (state.sessionTags ?? []) + [.unusualFatigue]   // MK24 (110)
         }
         // MK25.2: the easier session before basketball doesn't count against your progression.
-        if fixedSplitOn, splitToday.beforeBasketball, FixedSplit.slot(of: routine) != nil,
+        if splitDay(on: .now)?.beforeBasketball == true, FixedSplit.slot(of: routine) != nil,
            !(state.sessionTags ?? []).contains(.intentionallyEasier) {
             state.sessionTags = (state.sessionTags ?? []) + [.intentionallyEasier]
         }
@@ -1180,6 +1165,7 @@ final class PhoneAppStore: ObservableObject {
                     if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
                     guard !Task.isCancelled, let self, self.activeWorkout?.restEndDate == end || self.activeWorkout?.isResting == false else { return }
                     if UIApplication.shared.applicationState == .active {
+                        ReminderScheduler.cancelRestEnd()   // MK28: you heard it here
                         RestSound.play(announcement: self.restAnnouncement())
                         MTHaptics.longStrong(seconds: 1.5)
                     }

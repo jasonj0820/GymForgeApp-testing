@@ -4,9 +4,13 @@ struct RoutinesView: View {
     @EnvironmentObject private var store: PhoneAppStore
     @State private var newRoutineName = ""
     @State private var showingNewRoutine = false
+    @State private var building = false
+    @State private var previewing: WorkoutRoutine?
     @State private var deleting: WorkoutRoutine?
 
     var body: some View {
+        let splitDays = store.splitDays
+        let today = store.sessionToday?.id
         List {
             Section {
                 // MK24: Coach lives here now (the Routine took its tab).
@@ -14,16 +18,8 @@ struct RoutinesView: View {
                     CoachView()
                 } label: {
                     let count = store.coachProposals.count
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label("Coach", systemImage: "sparkles").font(.headline)
-                        Text(count == 0 ? "No changes suggested" : "\(count) suggested change\(count == 1 ? "" : "s")")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                NavigationLink {
-                    HistoryView()
-                } label: {
-                    Label("Workout history (\(store.workoutLogs.count))", systemImage: "clock.arrow.circlepath")
+                    LinkRow(icon: "sparkles", title: "Coach", detail: count == 0 ? "No changes suggested" : "\(count) suggested change\(count == 1 ? "" : "s")",
+                            chevron: false)
                 }
             }
 
@@ -45,7 +41,19 @@ struct RoutinesView: View {
                             RoutineEditorView(routine: routine)
                         } label: {
                             VStack(alignment: .leading) {
-                                Text(routine.name).font(.headline)
+                                HStack(spacing: 6) {
+                                    Text(routine.name).font(.headline)
+                                    // MK28: which day the split uses it on.
+                                    ForEach(splitDays[routine.id] ?? [], id: \.self) { day in
+                                        let isToday = routine.id == today && Calendar.current.isDateInToday(day)
+                                        Text(isToday ? "Today" : day.formatted(.dateTime.weekday(.abbreviated)))
+                                            .font(.caption2.bold())
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .foregroundStyle(isToday ? Color.white : Color.secondary)
+                                            .background(Capsule().fill(isToday ? Color.accentColor : Color.secondary.opacity(0.15)))
+                                    }
+                                }
                                 Text(detail(routine))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -67,6 +75,7 @@ struct RoutinesView: View {
                         if canStart {
                             Button("Start workout", systemImage: "play.fill") { Task { await store.startWorkout(routine) } }
                         }
+                        Button("Preview", systemImage: "list.bullet.clipboard") { previewing = routine }
                         Button("Duplicate", systemImage: "plus.square.on.square") { store.duplicateRoutine(routine) }
                     }
                 }
@@ -80,6 +89,16 @@ struct RoutinesView: View {
             } footer: {
                 if !store.routines.isEmpty {
                     Text("Tap ▶ to start a routine, or its name to edit it.")
+                }
+            }
+
+            CardioSection()
+
+            Section {
+                NavigationLink {
+                    HistoryView()
+                } label: {
+                    LinkRow(icon: "clock.arrow.circlepath", title: "Workout history", detail: "\(store.workoutLogs.count) logged", chevron: false)
                 }
             }
         }
@@ -98,9 +117,15 @@ struct RoutinesView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { EditButton() }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showingNewRoutine = true } label: { Image(systemName: "plus") }
+                Menu {
+                    Button { showingNewRoutine = true } label: { Label("Empty routine", systemImage: "square.and.pencil") }
+                    Button { building = true } label: { Label("Build one for me", systemImage: "hammer") }
+                } label: { Image(systemName: "plus") }
+                .accessibilityLabel("New routine")
             }
         }
+        .navigationDestination(isPresented: $building) { RoutineBuilderView() }
+        .navigationDestination(item: $previewing) { SessionPreviewView(routine: $0) }
         .alert("New routine", isPresented: $showingNewRoutine) {
             TextField("e.g. Back Day", text: $newRoutineName)
             Button("Create") {

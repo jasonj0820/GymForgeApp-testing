@@ -14,6 +14,9 @@ struct GymForgeWidgets: WidgetBundle {
         MTTimerLiveActivity()
         MTTrainingWidget()
         RoutineWidget()
+        #if canImport(AlarmKit)
+        if #available(iOS 26.1, *) { TimerAlarmLiveActivity() }   // MK28
+        #endif
     }
 }
 

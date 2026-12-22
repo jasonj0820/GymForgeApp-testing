@@ -431,7 +431,7 @@ public enum DailyRecap {
     }
 
     public static func make(proteinG: Double, target: Double?, creatine: Bool, trained: Bool,
-                            stepsDone: Int, stepsTotal: Int, gymTomorrow: String?) -> Recap {
+                            stepsDone: Int, stepsTotal: Int, gymTomorrow: String?, missed: String? = nil) -> Recap {
         var lines: [String] = []
         var advice: [String] = []
         var hits = 0, goals = 2
@@ -455,7 +455,7 @@ public enum DailyRecap {
         lines.append(creatine ? "Creatine ✓" : "Creatine ✗")
         if creatine { hits += 1 } else { advice.append("Creatine missed: take 5 g with breakfast. Every day matters more than timing.") }
 
-        lines.append(trained ? "Trained today ✓" : "Rest day")
+        lines.append(trained ? "Trained today ✓" : missed.map { "\($0) ✗" } ?? "Rest day")
 
         if stepsTotal > 0 {
             goals += 1
@@ -463,7 +463,7 @@ public enum DailyRecap {
             if stepsDone >= stepsTotal { hits += 1 } else { advice.append("\(stepsTotal - stepsDone) routine step\(stepsTotal - stepsDone == 1 ? "" : "s") left. They're back on tomorrow's list.") }
         }
 
-        if let gymTomorrow { advice.append("\(gymTomorrow) tomorrow. Bag packed, lights out on time.") }
+        if let gymTomorrow { advice.append("\(gymTomorrow) tomorrow. Lights out on time.") }
 
         let title = hits == goals ? "🪖 Day recap: everything on target" : "🪖 Day recap: \(hits) of \(goals) on target"
         return Recap(title: title, lines: lines, advice: Array(advice.prefix(3)))

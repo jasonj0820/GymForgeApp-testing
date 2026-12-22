@@ -1,4 +1,33 @@
-# Splitday MK27.1 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK28 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK28 — timers that ring, one plan everywhere, fewer repeats
+**Timers**
+- A routine step's timer is a real timer: it **rings like an alarm** (AlarmKit, iOS 26.1+; through silent mode and Focus) until you stop it, counts down on the Lock Screen and in the Dynamic Island (pause, done), is **saved**, so it survives iOS closing the app, and **ticks its step** when it's stopped. "5 more min" on the alarm. Without AlarmKit (older iOS, or alarms turned off) it ends with a notification; with it, a notification follows a minute later in case the alarm didn't sound.
+- Fixed: the timer's end alert was deleted whenever any step was ticked, the app was opened or the Watch synced (`DayfoldNotifications.rebuild` removed everything starting with `dayfold.`).
+- A running timer has a card on Today and Routine (pause, +5 min, cancel, done). A step's reminder has a **Start timer** button. Steps that say how long they take ("…, 10 min") got that as their timer, once.
+- Optional: the **rest timer** can ring the same way when the app isn't open (Settings → Sounds and workout; off).
+
+**One answer to "what's on that day?"** (`GymExtras.dayOn`, Shared/Planning.swift)
+- Eight functions each worked it out their own way and disagreed. Now your own choice (rest, sick, another workout) wins, then a session moved for a night out, then the split; a planned run or basketball sits on top of the session. Today, Plan week, the week row, the morning brief, the training nudge, bedtime, the skip question and the lock-in all use it.
+- So: "rest" and another workout really change Today; Plan week shows the split's sessions; the week row shows what's coming and the split's rest day isn't a red ✗; the gym-bag step, wake-up list and bedtime know about split sessions; the abs step no longer shows up on training days.
+- Changing a day replans what was already scheduled for it straight away (the "head to the gym" nudge used to still come on a day marked as rest).
+- Today's session keeps its abs, make-up sets and weekend run wherever it's started or previewed from.
+
+**Merged or removed**
+- **Change today** on the top card replaces "Going out?", "Rest day today", "Going out this week?", the two going-out items in the + menu and Sergeant Cluck's "Not today". Resting asks why and uses his weekly snooze if it's free. "Tonight's a big one" is in the going-out planner.
+- Today: "More workouts" and Cardio moved to the Workouts tab; "For you" no longer repeats the week's count, low recovery (it's on the top card) or, on Sundays, the weigh-in and review (they're in the Sunday reset).
+- Workouts: each routine shows the day the split uses it; "+" makes an empty routine or builds one for you.
+- Plan week: busy week is here (was in Coach); auto-plan and copy week only without the split, which sets its own days.
+- Coach: lost the copies of recovery, next targets, accessory rotation, the monthly report and the routine builder.
+- Progress → **Reports**: weekly review, monthly report, year in review (with the year of training days), compare.
+- Monthly report: the recap, highlights and workouts tile said the same things; it's one card now. A month in progress is compared with the **same days** of the last one (it was the whole month), and only gym sessions count toward the goal.
+- Settings: one page each for Notifications (status, times and test; the other two pages are gone) and Apple Health.
+- Workout screen: Swap, Skip and **More** (machine in use, variation, different machine, note, something hurts) instead of six buttons; one Finish; a smaller quote.
+
+**Also**
+- **Where you train** (Settings → Training and coach): Home drops the gym bag and the leave-for-the-gym reminder.
+- Only the main action on a card is coloured; "still to do" in the lock-in is grey, not orange.
+- Checks: the day's answer (your pick, moved sessions, cardio on top, deleted routines), the step timer (pause, more time, over), minutes in titles, the month so far against the same days.
 
 ## MK27.1 — home gym routines: Chest 1 / Chest 2, Back 1 / Back 2
 - Four routines for the Smith machine and cables are added once to your routines (any you already have by the same name are kept): **Chest 1** (Mon) Smith flat bench 4 · incline Smith press 4 · cable lateral raise 3 · tricep pushdown 3. **Back 1** (Tue) lat pulldown 4 · seated cable row 4 · cable curl 3 · hammer curl 2. **Chest 2** (Fri) incline Smith press 3 · cable fly 3 · Smith seated shoulder press 3 · cable lateral raise 3 · overhead rope triceps extension 3. **Back 2** (Sat) lat pulldown 3 (swap: band-assisted pull-ups) · Smith bent-over row 3 · face pull 3 · hammer curl 3, then the run.

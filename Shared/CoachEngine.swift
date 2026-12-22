@@ -3,7 +3,6 @@ import Foundation
 public enum CoachAction: String, Hashable {
     case startDeloadWeek
     case endDeload
-    case openMonthlyReport
 }
 
 public struct CoachInsight: Identifiable, Hashable {
@@ -32,7 +31,6 @@ public struct CoachInsight: Identifiable, Hashable {
         switch action {
         case .startDeloadWeek: return "Start a deload week"
         case .endDeload: return "End deload now"
-        case .openMonthlyReport: return "Open monthly report"
         case nil: return nil
         }
     }

@@ -4,8 +4,9 @@ import Charts
 struct MonthlyReportView: View {
     @EnvironmentObject private var store: PhoneAppStore
     @State private var month: Date
-    /// MK25.1: last month's recap from Today has been opened.
-    @AppStorage("recap.seenMonth") private var seenMonth = ""
+    static let seenKey = "recap.seenMonth"
+    /// MK25.1: last month's recap has been opened.
+    @AppStorage(MonthlyReportView.seenKey) private var seenMonth = ""
 
     init(month: Date = .now) {
         _month = State(initialValue: month)
@@ -17,20 +18,11 @@ struct MonthlyReportView: View {
             VStack(alignment: .leading, spacing: 18) {
                 monthPicker(report)
                 MonthlyRecapCard(report: report, goal: store.extras.goalWeight)   // MK25.1
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(report.headline).font(.title3.bold())
-                    ForEach(report.highlights, id: \.self) { line in
-                        Label(line, systemImage: "sparkle").font(.subheadline)
-                    }
-                }
-                .card()
-
                 statsGrid(report)
                 heatmap(report)
                 strengthSection(report)
                 muscleSection(report)
-                bodySection(report)
+                recoverySection(report)
                 // MK24 (123)
                 let monthRange = Calendar.current.dateInterval(of: .month, for: month)
                 RoutineStatsBlock(start: monthRange?.start ?? month, end: monthRange?.end ?? month, title: "Routine this month", carded: true)
@@ -40,7 +32,16 @@ struct MonthlyReportView: View {
         }
         .navigationTitle("Monthly report")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { seenMonth = MonthlyRecapPrompt.key(MonthlyRecapPrompt.lastMonth) }
+        .onAppear { seenMonth = Self.key(Self.lastMonth) }
+    }
+
+    private static var lastMonth: Date { Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now }
+    private static func key(_ month: Date) -> String { month.formatted(.dateTime.year().month(.twoDigits)) }
+
+    /// MK25.1: last month, on the 1st to the 3rd, until its recap has been opened ("For you" on Today).
+    static func recapDue(store: PhoneAppStore, seen: String) -> Date? {
+        guard Calendar.current.component(.day, from: .now) <= 3, seen != key(lastMonth), !store.monthlyReport(for: lastMonth).isEmpty else { return nil }
+        return lastMonth
     }
 
     // MARK: Sections
@@ -63,8 +64,9 @@ struct MonthlyReportView: View {
 
     private func statsGrid(_ report: MonthlyReport) -> some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-            stat("Workouts", "\(report.workouts) / \(report.plannedWorkouts)", sub: "\(GFFormat.percent(report.adherence)) of goal")
-            stat("Volume", GFFormat.volume(report.totalVolumeKg), sub: "\(report.totalSets) sets · \(report.totalReps) reps")
+            stat("Volume", GFFormat.volume(report.totalVolumeKg),
+                 sub: report.volumeChange.map { "\($0 >= 0 ? "+" : "−")\(GFFormat.percent(abs($0))) vs \(report.comparedWith)" }
+                    ?? "\(report.totalSets) sets · \(report.totalReps) reps")
             stat("Time trained", GFFormat.minutes(report.totalTime), sub: "avg \(GFFormat.minutes(report.averageDuration))")
             stat("PRs", "\(report.prs.count)", sub: report.activeCalories > 0 ? "\(Int(report.activeCalories)) active kcal" : " ")
             if report.cardioSeconds > 0 {
@@ -125,10 +127,6 @@ struct MonthlyReportView: View {
         if !report.strengthChanges.isEmpty || !report.prs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Strength").font(.headline)
-                if let best = report.mostImproved, best.percent > 0.005 {
-                    Label("Most improved: \(best.name) +\(GFFormat.percent(best.percent))", systemImage: "arrow.up.right.circle.fill")
-                        .foregroundStyle(.green)
-                }
                 ForEach(report.strengthChanges.prefix(6)) { change in
                     HStack {
                         Text(change.name)
@@ -190,42 +188,23 @@ struct MonthlyReportView: View {
         }
     }
 
+    /// Body weight and fat are in the recap at the top.
     @ViewBuilder
-    private func bodySection(_ report: MonthlyReport) -> some View {
-        let hasBody = report.bodyWeightEnd != nil || report.bodyFatEnd != nil || report.averageSleep != nil || report.averageHRRecovery != nil
-        if hasBody {
+    private func recoverySection(_ report: MonthlyReport) -> some View {
+        if report.averageSleep != nil || report.averageHRRecovery != nil {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Body & recovery").font(.headline)
-                if let end = report.bodyWeightEnd {
-                    trendRow("Body weight", start: report.bodyWeightStart, end: end, unit: "kg")
-                }
-                if let end = report.bodyFatEnd {
-                    trendRow("Body fat", start: report.bodyFatStart, end: end, unit: "%")
-                }
+                Text("Recovery").font(.headline)
                 if let sleep = report.averageSleep {
                     LabeledContent("Average sleep", value: String(format: "%.1f h", sleep))
                 }
                 if let hrr = report.averageHRRecovery {
-                    LabeledContent("HR recovery (1 min)") {
+                    LabeledContent("Heart-rate recovery (1 min)") {
                         Text("\(Int(hrr.rounded())) bpm" + (report.previousHRRecovery.map { " (was \(Int($0.rounded())))" } ?? ""))
                     }
                 }
             }
             .font(.subheadline)
             .card()
-        }
-    }
-
-    private func trendRow(_ title: String, start: Double?, end: Double, unit: String) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            if let start {
-                Text(String(format: "%.1f → %.1f %@", start, end, unit)).foregroundStyle(.secondary)
-                Text("\(GFFormat.signed(end - start)) \(unit)").bold()
-            } else {
-                Text(String(format: "%.1f %@", end, unit)).foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -271,6 +250,10 @@ struct MuscleRow: Identifiable {
 
 // MARK: - MK25.1: monthly recap
 
+private extension MonthlyReport {
+    var comparedWith: String { inProgress ? "the same days last month" : "last month" }
+}
+
 /// The month in five lines: goal, body weight, body fat (fat and lean mass), lifts that went up, consistency.
 struct MonthlyRecapCard: View {
     let report: MonthlyReport
@@ -278,7 +261,7 @@ struct MonthlyRecapCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Recap").font(.headline)
+            Text(report.headline).font(.title3.bold())
             if let goal, let end = report.bodyWeightEnd {
                 row("Goal", "target", goalLine(goal, end: end))
             }
@@ -293,7 +276,7 @@ struct MonthlyRecapCard: View {
             row("Lifts", "dumbbell.fill", liftsLine)
             row("Consistency", "calendar",
                 "\(report.workouts) of \(report.plannedWorkouts) sessions (\(GFFormat.percent(report.adherence))) · \(report.trainingDays.count) days trained"
-                + (report.previousWorkouts > 0 ? " · \(report.workouts - report.previousWorkouts >= 0 ? "+" : "")\(report.workouts - report.previousWorkouts) vs last month" : ""))
+                + (report.previousWorkouts > 0 ? " · \(report.workouts - report.previousWorkouts >= 0 ? "+" : "")\(report.workouts - report.previousWorkouts) vs \(report.comparedWith)" : ""))
             if report.bodyWeightEnd == nil {
                 Text("No weigh-ins near the start and end of the month, so body weight and fat aren't in this recap.")
                     .font(.caption)
@@ -340,30 +323,5 @@ struct MonthlyRecapCard: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// On Today for the first three days of a month: last month's recap, until it's opened or dismissed.
-struct MonthlyRecapPrompt: View {
-    @EnvironmentObject private var store: PhoneAppStore
-    @AppStorage("recap.seenMonth") private var seenMonth = ""
-
-    static var lastMonth: Date { Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now }
-    static func key(_ month: Date) -> String { month.formatted(.dateTime.year().month(.twoDigits)) }
-
-    var body: some View {
-        let month = Self.lastMonth
-        if Calendar.current.component(.day, from: .now) <= 3, seenMonth != Self.key(month), !store.monthlyReport(for: month).isEmpty {
-            HStack {
-                NavigationLink { MonthlyReportView(month: month) } label: {
-                    Label("Your \(month.formatted(.dateTime.month(.wide))) recap is ready", systemImage: "calendar.badge.checkmark")
-                        .font(.headline)
-                }
-                Spacer()
-                Button { seenMonth = Self.key(month) } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }
-                    .accessibilityLabel("Dismiss")
-            }
-            .card()
-        }
     }
 }

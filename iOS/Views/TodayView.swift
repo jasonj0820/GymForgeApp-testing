@@ -7,24 +7,13 @@ enum HomeToday {
     case inProgress
     case sick
     case travel
-    /// Friday in the fixed split, before you've said whether you're playing.
-    case askCourt(FixedSplit.Day)
-    /// A basketball day (from the split, or planned in Plan week when `day` is nil).
-    case basketball(FixedSplit.Day?)
     case run
+    case basketball
+    /// `FixedSplit.Day`: the title and notes shown with it.
     case train(WorkoutRoutine, FixedSplit.Day?)
     case done([WorkoutLog], next: WorkoutRoutine?)
     case rest(title: String, notes: [String], next: WorkoutRoutine?)
     case noRoutines
-
-    /// The routine already offered in the top card (left out of "More workouts").
-    var featuredRoutineID: UUID? {
-        switch self {
-        case .train(let routine, _): return routine.id
-        case .done(_, let next), .rest(_, _, let next): return next?.id
-        default: return nil
-        }
-    }
 }
 
 extension PhoneAppStore {
@@ -38,85 +27,77 @@ extension PhoneAppStore {
             || extras.hoops.shots.contains { cal.isDate($0.date, inSameDayAs: date) }
     }
 
-    /// MK25: a rest day on the fixed split (MK27: Thursday) with no abs session yet this week (the abs at the end of
-    /// chest and back days count once they add up to 6 sets):
-    /// the abs session, its own session. It doesn't count toward the week's gym sessions.
+    /// MK25: the split's rest day (MK27: Thursday) with no abs session yet this week (the abs at the end of chest and
+    /// back days count once they add up to 6 sets): the abs session, its own session. It doesn't count toward the
+    /// week's gym sessions.
     func restDayAbs(next: WorkoutRoutine?) -> HomeToday? {
         let cal = Calendar.current
-        guard fixedSplitOn, goingOut(on: .now) == nil else { return nil }
         if let abs = workoutLogs.last(where: { $0.routineID == FixedSplit.absSessionID && cal.isDateInToday($0.startedAt) }) {
             return .done([abs], next: next)
         }
         guard !absDone(inWeekOf: .now) else { return nil }
-        let day = FixedSplit.Day(kind: .rest, title: "Rest day · abs",
-                                 notes: ["Rest from the split today: this week's abs session instead. It doesn't count toward the week's gym sessions."])
-        return .train(FixedSplit.absSession, day)
+        let split = splitDay(on: .now)
+        return .train(FixedSplit.absSession, FixedSplit.Day(kind: .rest, title: "\(split?.title ?? "Rest day") · abs",
+                                                            notes: ["Just this week's abs today."] + (split?.notes ?? [])))
     }
 
-    /// A run / basketball planned for today (Plan week) and not done yet.
+    /// A run / basketball planned for today and not done yet.
     var plannedCardioToday: ActivityKind? {
-        guard let id = extras.dayPlan(on: .now)?.routineID else { return nil }
-        let kind: ActivityKind? = id == CardioIDs.run ? .run : (id == CardioIDs.basketball ? .basketball : nil)
-        guard let kind, !workoutLogs.contains(where: { $0.routineID == id && Calendar.current.isDateInToday($0.startedAt) }) else { return nil }
-        return kind
+        guard let kind = extras.cardioPlanned(on: .now) else { return nil }
+        let done = kind == .basketball ? basketballLogged(on: .now)
+            : workoutLogs.contains { $0.routineID == CardioIDs.run && Calendar.current.isDateInToday($0.startedAt) }
+        return done ? nil : kind
     }
 
-    /// Today in one answer: a workout in progress, a sick / travel day, the fixed split's day, what's
-    /// planned, what's already done, a rest day — otherwise the routine you've gone longest without.
+    /// Today in one answer: a workout in progress, a sick or travel day, today's session, the run or game on top of
+    /// it, what's already done, or rest. Without a split, otherwise the routine you've gone longest without.
     var homeToday: HomeToday {
         if activeWorkout != nil { return .inProgress }
-        switch todayPlanKind {
-        case .ill?: return .sick
-        case .travel?: return .travel
-        default: break
+        let day = dayOn(.now)
+        if day == .sick { return .sick }
+        if day == .travel { return .travel }
+        // MK23: on the split, "up next" is its next session, not whichever routine you'd gone longest without.
+        let next = nextSplitSession?.routine ?? suggestedRoutine
+        if let routine = sessionToday { return .train(routine, sessionNote(day)) }
+        if let cardio = plannedCardioToday { return cardio == .run ? .run : .basketball }
+        let logged = workoutLogs.filter { Calendar.current.isDateInToday($0.startedAt) && $0.routineID != FixedSplit.absSessionID }
+        if !logged.isEmpty { return .done(logged, next: next) }
+        switch day {
+        case .rest(let chosen):
+            if !chosen, let abs = restDayAbs(next: next) { return abs }
+            if chosen, goingOut(on: .now) == nil {
+                return .rest(title: "Rest day", notes: ["You're resting today. Changed your mind? It's under Change today."], next: next)
+            }
+            let split = splitDay(on: .now)
+            return .rest(title: split?.title ?? "Going out: no gym today", notes: split?.notes ?? [], next: next)
+        case .basketball: return .rest(title: "Basketball done", notes: [], next: next)   // logged as stats or drills
+        default:
+            if let next { return .train(next, nil) }
+            return .noRoutines
         }
-        let trained = workoutLogs.filter { $0.countsAsTraining && Calendar.current.isDateInToday($0.startedAt) }
-        let split: FixedSplit.Day? = fixedSplitOn ? splitToday : nil
-        // MK23: on the fixed split, "up next" is the split's next session (it used to show whichever
-        // routine you'd gone longest without, e.g. Leg Day on a Sunday when Monday is chest).
-        let next = (split != nil ? splitNextRoutine : nil) ?? suggestedRoutine
-        if let split {
-            switch split.kind {
-            case .askCourt:
-                return .askCourt(split)
-            case .basketball:
-                return .basketball(split)
-            case .rest:
-                if trained.isEmpty {
-                    if let abs = restDayAbs(next: next) { return abs }   // MK25
-                    return .rest(title: split.title, notes: split.notes, next: next)
-                }
-            case .train, .microChest:
-                break
+    }
+
+    /// The top card's line about today's session: the split's own, or why it's a different one.
+    private func sessionNote(_ day: DayOn) -> FixedSplit.Day? {
+        guard case .gym(_, _, let chosen) = day else { return nil }
+        let split = splitDay(on: .now)
+        guard chosen else {
+            // Rotating routines: moved here with "Going out" (on the split, its own notes say so).
+            return split ?? movedIn(on: .now).map { move in
+                let from = move.day.formatted(.dateTime.weekday(.wide))
+                return FixedSplit.Day(kind: .rest, title: "Moved from \(from)",
+                                      notes: ["Moved from \(from) because you're going out. Lighter: one set less for every muscle."])
             }
         }
-        if let routine = splitRoutineToday { return .train(routine, split) }
-        if let routine = plannedRoutineToday {
-            // MK24.4: moved here with "Going out?" (rotating routines): lighter, like on the fixed split
-            // (MK24.5: one set less for every muscle).
-            if !fixedSplitOn, let moved = movedIn(on: .now) {
-                let from = moved.day.formatted(.dateTime.weekday(.wide))
-                return .train(FixedSplit.lighter(routine),
-                              FixedSplit.Day(kind: .rest, title: "Moved from \(from)",
-                                             notes: ["Moved from \(from) because you're going out. Lighter: one set less for every muscle."]))
-            }
-            return .train(routine, split)
-        }
-        if let cardio = plannedCardioToday { return cardio == .run ? .run : .basketball(nil) }
-        if !trained.isEmpty { return .done(trained, next: next) }
-        if isRestDay(.now) {
-            return .rest(title: "Recover today", notes: ["No session today. Undo it under This week if plans change."], next: next)
-        }
-        if let next { return .train(next, nil) }
-        return .noRoutines
+        guard let split else { return FixedSplit.Day(kind: .rest, title: "Planned") }
+        return FixedSplit.Day(kind: .rest, title: "Your pick", notes: ["Instead of the split's \(split.title.lowercased())."])
     }
 }
 
 // MARK: - Home
 
-/// MK21: the home screen, pared back to what you open a gym app for — today's session with Start at the
-/// top, the week, anything that needs you, protein, and quick starts. The longer cards moved to the Body
-/// tab: Nutrition & phase (full protein / calories / bulk-cut) and Sleep & recovery (sleep + readiness).
+/// MK21: the home screen, pared back to what you open a gym app for. MK28: today's session first, then what's
+/// running or waiting on you, the routine, the week and food. Your other workouts are on the Workouts tab.
 struct TodayView: View {
     @EnvironmentObject private var store: PhoneAppStore
     @State private var askMoreTraining = false
@@ -169,10 +150,14 @@ struct TodayView: View {
                     .buttonStyle(.plain)
                 }
 
+                StepTimerCard()   // MK28: only while one is running
                 HomeHeroCard(today: today)
+                // Around bedtime, or while "Going to sleep" is running. The rest of the time it's on Body → Sleep & recovery.
+                if store.inBedtimeWindow() || SleepHealth.manualStart != nil {
+                    SleepCard()
+                }
                 SkippedSessionPrompt()   // MK26
                 LockInCard()   // MK24.7
-                MonthlyRecapPrompt()   // MK25.1
                 // MK24: no sleep or heart-rate data for today, and no check-in yet: ask in three taps.
                 if store.readiness == nil, Calendar.current.component(.hour, from: .now) < 15, !checkInDismissed {
                     ReadinessCheckInCard()
@@ -182,18 +167,12 @@ struct TodayView: View {
                         }
                 }
                 SundayResetCard()
-                DayTimelineCard()
-                DayNotesCard()
                 HomeRoutineCard(showWeighIn: $showWeighIn)
                 HomeWeekCard()
-                HomeHeadsUpCard(showWeighIn: $showWeighIn)
-                // Sleep shows here only when it's time to act: around bedtime, or while "Going to sleep" is running.
-                // The rest of the time it's on Body → Sleep & recovery.
-                if store.inBedtimeWindow() || SleepHealth.manualStart != nil {
-                    SleepCard()
-                }
+                HomeHeadsUpCard()
                 HomeFuelCard()
-                HomeQuickStart(excluding: today.featuredRoutineID)
+                DayTimelineCard()
+                DayNotesCard()
             }
             .padding()
         }
@@ -216,9 +195,7 @@ struct TodayView: View {
         }
         .sheet(isPresented: $showWeighIn) { WeighInSheet().environmentObject(store) }
         .sheet(item: $quickAdd) { kind in
-            if kind == .nightOut {
-                NightOutPlanner().environmentObject(store)   // MK24.5
-            } else if kind == .lockIn {
+            if kind == .lockIn {
                 LockInStartSheet().environmentObject(store)  // MK24.7
             } else {
                 QuickAddSheet(kind: kind).environmentObject(store)

@@ -17,22 +17,18 @@ struct BodyView: View {
                 // MK21: the cards that moved off Today live here.
                 VStack(spacing: 0) {
                     NavigationLink { NutritionView() } label: {
-                        sectionLink("fork.knife", "Nutrition & phase", "Protein, creatine, calories, bulk / cut")
+                        LinkRow(icon: "fork.knife", title: "Nutrition & phase", detail: "Protein, creatine, calories, bulk / cut")
                     }
                     Divider()
                     NavigationLink { RecoveryView() } label: {
-                        sectionLink("bed.double.fill", "Sleep & recovery", "Last night, your schedule, recovery score")
+                        LinkRow(icon: "bed.double.fill", title: "Sleep & recovery", detail: "Last night, your schedule, recovery score")
                     }
                     Divider()
                     NavigationLink { ProgressPhotosView() } label: {
-                        sectionLink("person.crop.rectangle", "Progress photos", "Front, side and back, encrypted on this iPhone")
+                        LinkRow(icon: "person.crop.rectangle", title: "Progress photos", detail: "Front, side and back, encrypted on this iPhone")
                     }
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .cardSurface()
+                .linkCard()
 
                 Picker("Range", selection: $range) {
                     ForEach(ChartRange.allCases) { Text($0.rawValue).tag($0) }
@@ -66,23 +62,6 @@ struct BodyView: View {
         .task {
             if store.healthKit.bodyWeight.isEmpty { await store.healthKit.refreshBodyMetrics() }
         }
-    }
-
-    private func sectionLink(_ icon: String, _ title: String, _ detail: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.tint)
-                .frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder

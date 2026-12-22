@@ -183,6 +183,57 @@ extension RoutineTask {
     }
 }
 
+/// MK28: a step's running timer. Saved, so it survives iOS closing the app.
+struct StepTimer: Codable, Identifiable, Equatable {
+    var taskID: UUID
+    var title: String
+    /// The whole length, for the progress bar.
+    var seconds: TimeInterval
+    var started: Date
+    var end: Date
+    /// Seconds left, while paused.
+    var paused: TimeInterval?
+    var alarmID = UUID()
+    /// It ends with a real alarm; otherwise with a notification.
+    var rings = false
+    var id: UUID { taskID }
+
+    init(taskID: UUID, title: String, minutes: Int, now: Date = Date()) {
+        self.taskID = taskID
+        self.title = title
+        seconds = Double(minutes) * 60
+        started = now
+        end = now.addingTimeInterval(seconds)
+    }
+
+    func left(at now: Date) -> TimeInterval { paused ?? max(0, end.timeIntervalSince(now)) }
+    func isUp(at now: Date) -> Bool { paused == nil && end <= now }
+
+    mutating func pause(at now: Date) { paused = left(at: now) }
+
+    mutating func resume(at now: Date) {
+        guard let left = paused else { return }
+        end = now.addingTimeInterval(left)
+        paused = nil
+    }
+
+    /// More time: while it runs, while it's paused, or once it's over.
+    mutating func add(_ extra: TimeInterval, at now: Date) {
+        let left = left(at: now) + extra
+        seconds += extra
+        if paused != nil { paused = left } else { end = now.addingTimeInterval(left) }
+    }
+}
+
+extension RoutineTask {
+    /// "Chew on weaker side, 10 min" → 10 · "Retainer · 1 hour" → 60.
+    static func minutes(inTitle title: String) -> Int? {
+        guard let range = title.range(of: #"\b\d{1,3} ?(min|hour)"#, options: [.regularExpression, .caseInsensitive]),
+              let number = Int(title[range].prefix { $0.isNumber }), number > 0 else { return nil }
+        return title[range].lowercased().hasSuffix("hour") ? number * 60 : number
+    }
+}
+
 // Immutable identity per occurrence, with last-write-wins completion/undo state.
 struct DayfoldCompletion: Codable, Identifiable, Equatable {
     var id: String
@@ -289,7 +340,7 @@ enum ScheduleEngine {
         let doneDay = completions.values.first { $0.taskID == RoutineTask.absID && $0.done && week.contains($0.occurrence) }?.occurrence
         guard let day = doneDay ?? (restDay ? calendar.startOfDay(for: now) : nil) else { return nil }
         return RoutineTask(id: RoutineTask.absID, title: "Abs · 10 min (rest-day core)", routine: .weekly,
-                           weekdays: [calendar.component(.weekday, from: day)], order: -1, createdAt: day)
+                           weekdays: [calendar.component(.weekday, from: day)], order: -1, createdAt: day, timerMinutes: 10)
     }
 
     // MARK: MK24 — history, streaks, stats, what's coming up

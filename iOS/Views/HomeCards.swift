@@ -28,7 +28,7 @@ struct HomeHeroCard: View {
         case .sick: return .red
         case .travel: return .teal
         case .rest: return .indigo
-        case .basketball, .askCourt: return .orange
+        case .basketball: return .orange
         case .train, .noRoutines: return .accentColor
         }
     }
@@ -39,8 +39,7 @@ struct HomeHeroCard: View {
         case .inProgress: inProgress
         case .sick: sick
         case .travel: travel
-        case .askCourt(let day): askCourt(day)
-        case .basketball(let day): basketball(day)
+        case .basketball: basketball
         case .run: run
         case .train(let routine, let split): train(routine, split: split)
         case .done(let logs, let next): done(logs, next: next)
@@ -100,14 +99,6 @@ struct HomeHeroCard: View {
         }
     }
 
-    @ViewBuilder
-    private var courtChange: some View {
-        if store.fixedSplitOn, store.courtToday != nil {
-            Button("Change basketball answer") { store.courtToday = nil }
-                .font(.caption)
-        }
-    }
-
     private func bigButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
@@ -119,25 +110,63 @@ struct HomeHeroCard: View {
         .tint(accent)
     }
 
-    /// The routine after today's, offered quietly (rest days and once you've trained).
+    /// Everything that isn't the main action: side by side, grey, so the start button stands out.
+    private func secondary<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 8, content: content)
+            .buttonStyle(.bordered)
+            .tint(.primary)
+            .font(.subheadline)
+            .lineLimit(1)
+    }
+
+    private func previewLink(_ routine: WorkoutRoutine) -> some View {
+        NavigationLink {
+            SessionPreviewView(routine: routine)
+        } label: {
+            Label("Preview", systemImage: "list.bullet.clipboard").frame(maxWidth: .infinity)
+        }
+    }
+
+    /// The session after today's, offered quietly (rest days and once you've trained).
     private func nextUp(_ routine: WorkoutRoutine) -> some View {
-        HStack(spacing: 10) {
+        let day = store.nextSplitSession?.day
+        return HStack(spacing: 10) {
             NavigationLink {
                 SessionPreviewView(routine: routine)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("UP NEXT").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                    Text("UP NEXT" + (day.map { " · " + GoingOutText.weekday($0).uppercased() } ?? ""))
+                        .font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                     Text(routine.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Button("Start") { Task { await store.startWorkout(routine) } }
+            Button("Start now") { Task { await store.startWorkout(routine) } }
                 .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.primary)
                 .disabled(routine.exercises.isEmpty)
         }
         .padding(.top, 2)
+    }
+
+    /// A run or game planned on top of today's gym session.
+    @ViewBuilder
+    private var cardioToday: some View {
+        if let kind = store.plannedCardioToday {
+            HStack {
+                Label(kind == .run ? "Run today" : "Basketball today", systemImage: kind == .run ? "figure.run" : "basketball.fill")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Button("Start") { cardioSetup = kind }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(.primary)
+                    .disabled(store.phoneRecorder.isActive)
+            }
+        }
     }
 
     // MARK: States
@@ -160,7 +189,8 @@ struct HomeHeroCard: View {
     }
 
     private func train(_ routine: WorkoutRoutine, split: FixedSplit.Day?) -> some View {
-        let light = ((store.readiness?.suggestLightSession ?? false) || store.comebackSuggested) && !store.profile.isDeloadActive()
+        let recovery = store.readiness.flatMap { $0.suggestLightSession ? $0.score : nil }
+        let light = (recovery != nil || store.comebackSuggested) && !store.profile.isDeloadActive()
         return VStack(alignment: .leading, spacing: 12) {
             eyebrow(split.map { "Today · \($0.title)" } ?? "Up next", "bolt.fill")
             VStack(alignment: .leading, spacing: 4) {
@@ -174,50 +204,44 @@ struct HomeHeroCard: View {
                 Task { await store.startWorkout(routine) }
             }
             .disabled(routine.exercises.isEmpty)
-            HStack(spacing: 8) {
-                NavigationLink {
-                    SessionPreviewView(routine: routine)
+            if light {
+                Button {
+                    Task { await store.startWorkout(routine, light: true) }
                 } label: {
-                    Label("Plan & coaching", systemImage: "list.bullet.clipboard").frame(maxWidth: .infinity)
+                    Label(recovery.map { "Recovery is low (\($0)): start it as a light session" } ?? "Start it as a light session", systemImage: "leaf")
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                if light {
-                    Button {
-                        Task { await store.startWorkout(routine, light: true) }
-                    } label: {
-                        Label("Light session", systemImage: "leaf").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.green)
-                    .disabled(routine.exercises.isEmpty)
-                }
+                .font(.subheadline.weight(.semibold))
+                .tint(.green)
+                .disabled(routine.exercises.isEmpty)
             }
-            .font(.subheadline)
-            courtChange
-            GoingOutRow()   // MK24.4
-            RestSwapRow()   // MK25
+            secondary {
+                previewLink(routine)
+                ChangeTodayMenu()
+            }
+            cardioToday
         }
     }
 
     private func done(_ logs: [WorkoutLog], next: WorkoutRoutine?) -> some View {
         let sets = logs.reduce(0) { $0 + $1.totalSets }
         let minutes = Int((logs.reduce(0.0) { $0 + $1.duration } / 60).rounded())
-        let latest = logs.max { $0.startedAt < $1.startedAt }
+        let latest = logs.filter { !$0.exercises.allSatisfy(\.isCardio) }.max { $0.startedAt < $1.startedAt }
         return VStack(alignment: .leading, spacing: 10) {
             eyebrow("Done today", "checkmark.seal.fill")
             Text(logs.map(\.routineName).joined(separator: " + ")).font(.title.bold())
-            Text("\(sets) sets · \(minutes) min")
+            Text((sets > 0 ? "\(sets) sets · " : "") + "\(minutes) min")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             blockLine
             if let latest {
-                Button {
-                    store.summaryLog = latest
-                } label: {
-                    Label("View summary", systemImage: "doc.text.magnifyingglass").frame(maxWidth: .infinity)
+                secondary {
+                    Button {
+                        store.summaryLog = latest
+                    } label: {
+                        Label("View summary", systemImage: "doc.text.magnifyingglass").frame(maxWidth: .infinity)
+                    }
                 }
-                .buttonStyle(.bordered)
-                .font(.subheadline)
             }
             if let next { nextUp(next) }
         }
@@ -228,50 +252,19 @@ struct HomeHeroCard: View {
             eyebrow("Rest day", "moon.zzz.fill")
             Text(title).font(.title.bold())
             notes(lines)
-            GoingOutRestRow()   // MK24.4
-            RestSwapRow()   // MK25
             blockLine
             if let next { nextUp(next) }
+            secondary { ChangeTodayMenu() }
         }
     }
 
-    private func askCourt(_ day: FixedSplit.Day) -> some View {
+    private var basketball: some View {
         VStack(alignment: .leading, spacing: 10) {
-            eyebrow("Today", "basketball.fill")
-            Text("Playing basketball today?").font(.title2.bold())
-            notes(day.notes)
-            VStack(spacing: 8) {
-                Button { store.courtToday = .fullCourt } label: {
-                    Label("Full-court / hard pickup: skip chest", systemImage: "basketball.fill").frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Button { store.courtToday = .light } label: {
-                    Label("Light shootaround: 25-min micro chest", systemImage: "basketball").frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Button { store.courtToday = FixedSplit.Court.none } label: {
-                    Label("No basketball: full chest day", systemImage: "dumbbell.fill").frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .buttonStyle(.bordered)
-            .font(.subheadline)
-            GoingOutRow()   // MK24.4
-        }
-    }
-
-    private func basketball(_ day: FixedSplit.Day?) -> some View {
-        let played = store.workoutLogs.contains { $0.routineID == CardioIDs.basketball && Calendar.current.isDateInToday($0.startedAt) }
-        return VStack(alignment: .leading, spacing: 10) {
-            eyebrow(day == nil ? "Planned today" : "Today", "basketball.fill")
-            Text(day?.title ?? "Basketball").font(.title.bold())
-            notes(day?.notes ?? [])
-            if played {
-                Label("Basketball logged today", systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.green)
-            } else {
-                bigButton("Start basketball", "basketball.fill") { cardioSetup = .basketball }
-                    .disabled(store.phoneRecorder.isActive)
-            }
-            courtChange
+            eyebrow("Planned today", "basketball.fill")
+            Text("Basketball").font(.title.bold())
+            bigButton("Start basketball", "basketball.fill") { cardioSetup = .basketball }
+                .disabled(store.phoneRecorder.isActive)
+            secondary { ChangeTodayMenu() }
         }
     }
 
@@ -281,6 +274,7 @@ struct HomeHeroCard: View {
             Text("Run").font(.title.bold())
             bigButton("Start run", "figure.run") { cardioSetup = .run }
                 .disabled(store.phoneRecorder.isActive)
+            secondary { ChangeTodayMenu() }
         }
     }
 
@@ -291,6 +285,7 @@ struct HomeHeroCard: View {
             Text("This week's goal is lowered and Sergeant Cluck is standing down.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+            secondary { ChangeTodayMenu() }
         }
     }
 
@@ -304,6 +299,7 @@ struct HomeHeroCard: View {
             bigButton("Start hotel workout", "figure.strengthtraining.functional") {
                 Task { await store.startTravelWorkout() }
             }
+            secondary { ChangeTodayMenu() }
         }
     }
 
@@ -325,19 +321,79 @@ struct HomeHeroCard: View {
     }
 }
 
+// MARK: - Change today
+
+/// MK28: every way to change today, in one menu. (It was "Going out?" on this card, "Rest day today" and "Going out this
+/// week?" on the week card, two more in the + menu, and Sergeant Cluck's "Not today".)
+struct ChangeTodayMenu: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @State private var askRestReason = false
+    @State private var planningNight = false
+
+    var body: some View {
+        let session = store.plannedSessionName(on: .now)
+        let cardio = store.extras.cardioPlanned(on: .now)
+        Menu {
+            undo
+            Menu {
+                ForEach(store.routines.filter { !$0.exercises.isEmpty && $0.name != session }) { routine in
+                    Button(routine.name) { store.setDay(.now, to: .routine(routine.id)) }
+                }
+            } label: {
+                Label(session == nil ? "Train today" : "Another workout", systemImage: "dumbbell")
+            }
+            ForEach(ActivityKind.allCases) { kind in
+                let name = kind == .run ? "run" : "basketball"
+                Button { store.setCardio(cardio == kind ? nil : kind, on: .now) } label: {
+                    Label((cardio == kind ? "No " : "Add ") + name, systemImage: kind == .run ? "figure.run" : "basketball")
+                }
+            }
+            Section {
+                Button { planningNight = true } label: { Label("Going out…", systemImage: "party.popper") }
+                if !store.extras.isRestDay(.now) {
+                    Button {
+                        // MK26: resting on a day with a session planned is a skip: why?
+                        if store.trainingDayToday { askRestReason = true } else { store.restToday(reason: nil) }
+                    } label: { Label("Rest today", systemImage: "moon.zzz") }
+                }
+                Button { store.setDay(.now, to: .ill) } label: { Label("Sick", systemImage: "cross.case") }
+                Button { store.setDay(.now, to: .travel) } label: { Label("Travelling", systemImage: "airplane") }
+            }
+        } label: {
+            Label("Change today", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
+        }
+        .sheet(isPresented: $askRestReason) {
+            SkipReasonSheet(question: "Resting instead of \(session ?? "your session") today. Why?") { store.restToday(reason: $0) }
+        }
+        .sheet(isPresented: $planningNight) { NightOutPlanner().environmentObject(store) }
+    }
+
+    /// Back to what the plan had, however today was changed.
+    @ViewBuilder
+    private var undo: some View {
+        if let move = store.goingOut(on: .now) {
+            Button { store.undoGoingOut(move) } label: { Label("Staying in: put today's session back", systemImage: "arrow.uturn.backward") }
+        } else if let moved = store.movedIn(on: .now) {
+            Button { store.undoGoingOut(moved) } label: {
+                Label("Back to \(GoingOutText.weekday(moved.day))", systemImage: "arrow.uturn.backward")
+            }
+        } else if store.dayOn(.now).isYourChoice {
+            Button { store.setDay(.now, to: .unplanned) } label: { Label("Back to the plan", systemImage: "arrow.uturn.backward") }
+        }
+    }
+}
+
 // MARK: - This week
 
 /// The week at a glance: sessions against your goal, the day row, other goals, Sergeant Cluck.
 struct HomeWeekCard: View {
     @EnvironmentObject private var store: PhoneAppStore
-    @State private var askRestReason = false   // MK26
 
     var body: some View {
         let stats = store.consistency
         let goals = TrainingGoalTracker.progress(goals: store.profile.trainingGoals, liftGoal: store.thisWeekGoal,
                                                  logs: store.workoutLogs, cardio: store.cardioSessions)
             .filter { $0.kind != .lifting }
-        let loggedToday = store.workoutLogs.contains { Calendar.current.isDateInToday($0.startedAt) }
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("This week").font(.headline)
@@ -345,7 +401,7 @@ struct HomeWeekCard: View {
                 Text("\(stats.thisWeekCount) / \(stats.weeklyGoal)").font(.title3.bold().monospacedDigit())
                 Text("sessions").font(.subheadline).foregroundStyle(.secondary)
             }
-            GymWeekRow(logs: store.workoutLogs, restDays: store.extras.restDays, plans: store.extras.dayPlans)
+            GymWeekRow()
 
             // Streak, the last 4 weeks, your running / basketball goals, and the way in to change them.
             ScrollView(.horizontal, showsIndicators: false) {
@@ -371,34 +427,23 @@ struct HomeWeekCard: View {
             }
 
             if store.profile.cluckEnabled {
-                CluckBanner(snapshot: store.cluckSnapshot) { store.skipToday(reason: $0) }   // MK26: asks why first
+                CluckBanner(snapshot: store.cluckSnapshot)
             }
 
-            HStack(spacing: 8) {
-                if !loggedToday {
-                    Button {
-                        // MK26: resting on a day with a session planned is a skip: why?
-                        if !store.isRestDay(.now) && store.trainingDayToday { askRestReason = true } else { store.toggleRestDay() }
-                    } label: {
-                        Label(store.isRestDay(.now) ? "Undo rest day" : "Rest day today",
-                              systemImage: store.isRestDay(.now) ? "arrow.uturn.backward" : "moon.zzz")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .tint(store.isRestDay(.now) ? .gray : .indigo)
-                }
-                NavigationLink { WeekPlanView() } label: {
-                    Label("Plan week", systemImage: "calendar").frame(maxWidth: .infinity)
-                }
+            NavigationLink { WeekPlanView() } label: {
+                Label("Plan week", systemImage: "calendar").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+            .tint(.primary)
             .font(.subheadline)
-            .lineLimit(1)
-            NightOutLink()   // MK24.5
+            // Nights out already planned (planning one is under Change today and in Plan week).
+            ForEach(store.upcomingNightsOut, id: \.day) { move in
+                Label(GoingOutText.summary(move), systemImage: "party.popper.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.indigo)
+            }
         }
         .card()
-        .sheet(isPresented: $askRestReason) {
-            SkipReasonSheet(question: "Resting instead of \(store.sessionTitle(on: .now).lowercased()) today. Why?") { store.restToday(reason: $0) }
-        }
     }
 
     private func chip(_ text: String, icon: String?, color: Color) -> some View {
@@ -417,111 +462,74 @@ struct HomeWeekCard: View {
 
 // MARK: - For you
 
-/// Everything that used to be its own card when it needed you — weigh-in, reviews, planning, recovery,
-/// phase warnings, the coach's top note — as one-line rows. Hidden when there's nothing.
+/// What needs you now — reviews, planning, backups, phase warnings, the coach's top note — as one-line rows. Hidden
+/// when there's nothing. MK28: what another card already says is left out (the week's count, low recovery, and on
+/// Sundays the weigh-in and the review, which are in the Sunday reset).
 struct HomeHeadsUpCard: View {
     @EnvironmentObject private var store: PhoneAppStore
-    @EnvironmentObject private var dayfold: DayfoldStore
-    @Binding var showWeighIn: Bool
+    /// MK25.1: last month's recap has been opened.
+    @AppStorage(MonthlyReportView.seenKey) private var seenMonth = ""
 
     var body: some View {
-        let readiness = store.readiness
-        let lowRecovery = readiness?.suggestLightSession ?? false
-        let review = store.blockReview
         let phase = store.phaseCoach
         let phaseAlert = phase.muscleWarning ?? phase.deloadSuggestion ?? phase.miniCutPrompt
-        let insight = store.coachInsights.first { $0.kind != .recovery || readiness == nil }
-        // MK23: when the routine card above already lists the weigh-in step, don't ask for it twice.
-        let inRoutine = dayfold.todayRows().contains { RoutineOrder.needsWeighIn($0, store: store) }
-        let weighIn = Calendar.current.component(.weekday, from: .now) == 1 && store.extras.weighIn(on: .now) == nil && !inRoutine
+        let insight = store.coachInsights.first { ![.consistency, .recovery].contains($0.kind) }
         let backupStale = !Demo.isOn && BackupStatus.isStale(workouts: store.workoutLogs.count)
         // With the fixed-day split on, the split already says which days you train — no prompt to plan.
-        let planWeek = store.weekNeedsPlan && store.todayPlanKind == nil && !store.fixedSplitOn
-        let reviewDue = store.weeklyReviewDue
-        let hasPhase = phase.miniCutDone || phaseAlert != nil
-        let urgent = weighIn || reviewDue || review != nil || planWeek || lowRecovery || backupStale
-        if urgent || hasPhase || insight != nil {
+        let planWeek = store.weekNeedsPlan && !store.fixedSplitOn
+        let reviewDue = store.weeklyReviewDue && Calendar.current.component(.weekday, from: .now) != 1
+        let recap = MonthlyReportView.recapDue(store: store, seen: seenMonth)
+        if backupStale || recap != nil || reviewDue || store.blockReview != nil || planWeek || phase.miniCutDone || phaseAlert != nil || insight != nil {
             VStack(alignment: .leading, spacing: 0) {
                 Text("For you").font(.headline).padding(.bottom, 4)
-                if weighIn {
-                    Button { showWeighIn = true } label: {
-                        row("scalemass.fill", .accentColor, "Sunday weigh-in", "Log this week's weight and body fat.")
-                    }
-                }
                 if backupStale {
                     NavigationLink { SettingsDataPage() } label: {
-                        row("externaldrive.badge.exclamationmark", .orange,
-                            BackupStatus.daysSinceFull.map { "Last full backup was \($0) days ago" } ?? "No full backup yet",
-                            "More Training can't be recovered after a re-sign without one. Turn on the automatic backup.")
+                        LinkRow(icon: "externaldrive.badge.exclamationmark",
+                                title: BackupStatus.daysSinceFull.map { "Last full backup was \($0) days ago" } ?? "No full backup yet",
+                                detail: "More Training can't be recovered after a re-sign without one. Turn on the automatic backup.", tint: .orange)
+                    }
+                }
+                if let recap {
+                    NavigationLink { MonthlyReportView(month: recap) } label: {
+                        LinkRow(icon: "calendar.badge.checkmark", title: "Your \(recap.formatted(.dateTime.month(.wide))) recap is ready",
+                                detail: "Goal, body weight, body fat, lifts and consistency.")
                     }
                 }
                 if reviewDue {
                     Button { store.showWeeklyReview = true } label: {
-                        row("chart.bar.doc.horizontal", .accentColor, "Your weekly review is ready", nil)
+                        LinkRow(icon: "chart.bar.doc.horizontal", title: "Your weekly review is ready")
                     }
                 }
-                if let review {
+                if let review = store.blockReview {
                     NavigationLink { BlockReviewView(review: review) } label: {
-                        row("flag.checkered", .accentColor, "Block review", review.headline)
+                        LinkRow(icon: "flag.checkered", title: "Block review", detail: review.headline)
                     }
                 }
                 if planWeek {
                     NavigationLink { WeekPlanView() } label: {
-                        row("calendar", .accentColor, "Plan your week", "Pick your training and rest days — planned rest keeps Sergeant Cluck calm.")
-                    }
-                }
-                if lowRecovery, let readiness {
-                    NavigationLink { RecoveryView() } label: {
-                        row("bed.double.fill", .orange, "Recovery is low (\(readiness.score))", "Consider the light session today.")
+                        LinkRow(icon: "calendar", title: "Plan your week",
+                                detail: "Pick your training and rest days — planned rest keeps Sergeant Cluck calm.")
                     }
                 }
                 if phase.miniCutDone {
                     NavigationLink { PhaseView() } label: {
-                        row("flag.checkered", .green, "Mini-cut finished", "Back to bulking?")
+                        LinkRow(icon: "flag.checkered", title: "Mini-cut finished", detail: "Back to bulking?", tint: .green)
                     }
                 } else if let phaseAlert {
                     NavigationLink { PhaseView() } label: {
-                        row(phaseAlert.severe ? "exclamationmark.triangle.fill" : "lightbulb.fill",
-                            phaseAlert.severe ? .red : .orange, phaseAlert.title, nil)
+                        LinkRow(icon: phaseAlert.severe ? "exclamationmark.triangle.fill" : "lightbulb.fill", title: phaseAlert.title,
+                                tint: phaseAlert.severe ? .red : .orange)
                     }
                 }
                 if let insight {
                     NavigationLink { CoachView() } label: {
-                        row(insight.systemImage, .accentColor, insight.title, insight.message)
+                        LinkRow(icon: insight.systemImage, title: insight.title, detail: insight.message)
                     }
                 }
             }
             .buttonStyle(.plain)
             .card()
         }
-    }
-
-    private func row(_ icon: String, _ color: Color, _ title: String, _ detail: String?) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(color)
-                .frame(width: 26)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                if let detail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-            }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
     }
 }
 
@@ -580,60 +588,6 @@ struct HomeFuelCard: View {
     }
 }
 
-// MARK: - Quick starts
-
-/// Your other routines as compact rows (tap for the plan, Start to go), then run / basketball.
-struct HomeQuickStart: View {
-    @EnvironmentObject private var store: PhoneAppStore
-    /// The routine already on the top card.
-    let excluding: UUID?
-
-    var body: some View {
-        let routines = store.routines.filter { $0.id != excluding }
-        VStack(alignment: .leading, spacing: 12) {
-            if !routines.isEmpty {
-                Text(excluding == nil ? "Workouts" : "More workouts").font(.title3.bold())
-                VStack(spacing: 0) {
-                    ForEach(Array(routines.enumerated()), id: \.element.id) { index, routine in
-                        if index > 0 { Divider() }
-                        row(routine)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .cardSurface()
-            }
-            CardioStartCard()
-        }
-    }
-
-    private func row(_ routine: WorkoutRoutine) -> some View {
-        let last = store.lastDone(routine)
-        let count = routine.exercises.count
-        let detail = "\(count) exercise\(count == 1 ? "" : "s") · "
-            + (last > .distantPast ? "last done " + last.formatted(.relative(presentation: .named)) : "not done yet")
-        return HStack(spacing: 10) {
-            NavigationLink {
-                SessionPreviewView(routine: routine)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(routine.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            Button("Start") { Task { await store.startWorkout(routine) } }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(routine.exercises.isEmpty || store.activeWorkout != nil)
-        }
-        .padding(.vertical, 9)
-    }
-}
-
 struct ReadinessCard: View {
     let readiness: Readiness
 
@@ -669,95 +623,7 @@ struct ReadinessCard: View {
 }
 
 
-// MARK: - MK24.4: "Going out?"
-
-/// Under today's session: going out tonight? Opens the night-out planner on today: skip the session, or move
-/// it to a free day this week (Sunday at the latest), one set less for every muscle.
-/// On a day that took a moved session: undo instead.
-struct GoingOutRow: View {
-    @EnvironmentObject private var store: PhoneAppStore
-    var day: Date = .now
-    @State private var planning = false
-
-    var body: some View {
-        if let moved = store.movedIn(on: day) {
-            Button { store.undoGoingOut(moved) } label: {
-                Label("Moved here from \(GoingOutText.weekday(moved.day)) · Undo", systemImage: "arrow.uturn.backward")
-            }
-            .font(.caption)
-        } else if store.canGoOut(on: day) {
-            Button { planning = true } label: {
-                Label("Going out?", systemImage: "party.popper")
-            }
-            .font(.caption)
-            .sheet(isPresented: $planning) {
-                NightOutPlanner(night: day).environmentObject(store)
-            }
-        }
-    }
-}
-
-/// MK25: the rest day before chest on the fixed split (MK27: Thursday): train Friday's chest today and take Friday off instead.
-struct RestSwapRow: View {
-    @EnvironmentObject private var store: PhoneAppStore
-
-    var body: some View {
-        let cal = Calendar.current
-        if store.fixedSplitOn, cal.component(.weekday, from: .now) == 5,
-           !store.workoutLogs.contains(where: { $0.countsAsTraining && cal.isDateInToday($0.startedAt) }),
-           let friday = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)), store.goingOut(on: friday) == nil,
-           let chest = store.splitRoutine(.chest, on: friday) {   // MK27.1: Friday's, so Chest 2
-            Button { Task { await store.startWorkout(chest) } } label: {
-                Label("Train chest today, rest Friday instead", systemImage: "arrow.left.arrow.right")
-            }
-            .font(.caption)
-        }
-    }
-}
-
-/// On the rest card: undo a night out, or do tomorrow's session today because you're going out tomorrow.
-struct GoingOutRestRow: View {
-    @EnvironmentObject private var store: PhoneAppStore
-
-    var body: some View {
-        if let move = store.goingOut(on: .now) {
-            Button { store.undoGoingOut(move) } label: {
-                Label(move.skipped ? "Staying in? Put today's session back" : "Staying in? Undo the move", systemImage: "arrow.uturn.backward")
-            }
-            .font(.caption)
-        } else if let tomorrow = store.goingOutTomorrowOffer {
-            Button { store.moveSession(from: tomorrow, to: .now) } label: {
-                Label("Going out tomorrow? Do \(GoingOutText.weekday(tomorrow))'s session today, one set less per muscle", systemImage: "party.popper")
-            }
-            .font(.caption)
-        }
-    }
-}
-
-// MARK: - MK24.5: plan a night out ahead
-
-/// On the week card: nights out already planned, and the way in to plan one.
-struct NightOutLink: View {
-    @EnvironmentObject private var store: PhoneAppStore
-    @State private var planning = false
-
-    var body: some View {
-        let planned = store.upcomingNightsOut
-        Button { planning = true } label: {
-            if let first = planned.first {
-                Label(GoingOutText.summary(first) + (planned.count > 1 ? " · +\(planned.count - 1) more" : ""),
-                      systemImage: "party.popper.fill")
-            } else {
-                Label("Going out this week? Plan the night", systemImage: "party.popper")
-            }
-        }
-        .font(.subheadline)
-        .tint(planned.isEmpty ? Color.accentColor : Color.indigo)
-        .sheet(isPresented: $planning) {
-            NightOutPlanner().environmentObject(store)
-        }
-    }
-}
+// MARK: - Going out (MK24.4, MK24.5)
 
 /// Pick the night. Splitday shows the session you'd miss and suggests what to do with it: going out Friday
 /// moves chest to Thursday, one set less for every muscle; Monday's or Tuesday's is skipped (Friday / Saturday
@@ -766,7 +632,7 @@ struct NightOutPlanner: View {
     @EnvironmentObject private var store: PhoneAppStore
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Date]
-    /// Opened on one night (Today's "Going out?", Plan week): close once it's planned.
+    /// Opened on one night (Plan week): close once it's planned.
     private let openedOnNight: Bool
 
     init(night: Date? = nil) {
@@ -791,7 +657,13 @@ struct NightOutPlanner: View {
                 } header: {
                     Text("Which night?")
                 } footer: {
-                    Text("The session you'd miss goes to a free day that week (Sunday at the latest, the end of the week) with one set less for every muscle, or it's skipped and comes off that week's goal. Sergeant Cluck stays at ease on the night.")
+                    Text("The session you'd miss goes to a free day that week (Sunday at the latest) with one set less for every muscle, or it's skipped and comes off that week's goal. Sergeant Cluck stays at ease on the night.")
+                }
+                // MK24 (110)
+                Section {
+                    Toggle("Tonight's a big one", isOn: Binding(get: { store.isBigNight(store.bigNightTonightDate) }, set: { _ in store.toggleBigNight() }))
+                } footer: {
+                    Text("Tomorrow's session is marked \"Unusually tired\", so lower numbers don't count against you.")
                 }
             }
             .navigationTitle("Going out")
@@ -970,9 +842,6 @@ enum GoingOutText {
         if cal.isDateInTomorrow(date) { return "tomorrow (\(weekday(date)))" }
         return weekday(date)
     }
-    static func question(_ date: Date) -> String {
-        Calendar.current.isDateInToday(date) ? "Going out today?" : "Going out on \(weekday(date))?"
-    }
     static func whose(_ date: Date) -> String {
         Calendar.current.isDateInToday(date) ? "today's" : "\(weekday(date))'s"
     }
@@ -1040,6 +909,7 @@ struct LockInCard: View {
             .accessibilityLabel("Lock-in options")
         }
         ProgressView(value: Double(number), total: Double(total)).tint(.orange)
+        Text("Today").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
         HStack(spacing: 6) {
             chip("Gym", today.gym, today.gym == .off ? "Rest" : today.gym == .hit ? "Done" : "To do")
             chip("Protein", today.protein, "\(today.proteinPercent)% · \(Int(food.proteinG)) g")   // MK26.1
@@ -1100,8 +970,8 @@ enum LockInMarks {
         switch mark {
         case .hit: return .green
         case .miss: return .red
-        case .pending, .partial: return .orange
-        case .off, .noData: return .secondary
+        case .partial: return .orange
+        case .pending, .off, .noData: return .secondary   // still to do isn't a warning
         }
     }
 }
@@ -1368,7 +1238,7 @@ struct SkippedSessionPrompt: View {
             }
             .card()
             .sheet(item: $asking) { item in
-                SkipReasonSheet(question: "Why did you miss \(GoingOutText.weekday(item.day))'s \(item.session.lowercased())?") {
+                SkipReasonSheet(question: "Why did you miss \(item.session) on \(GoingOutText.weekday(item.day))?") {
                     store.recordSkipReason($0, on: item.day, session: item.session)
                 }
             }

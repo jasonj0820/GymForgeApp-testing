@@ -145,6 +145,24 @@ struct GymForgeChecks {
         // Monthly report + milestones
         let report = MonthlyReportBuilder.build(month: now, logs: logs + [historyLog], weeklyGoal: 3, style: .analytical, now: now)
         check(report.title.isEmpty == false, "monthly report builds")
+        // MK28: a month in progress is compared with the same days of the one before, and only gym sessions count.
+        do {
+            func session(_ month: Int, _ day: Int, routine: UUID = UUID()) -> WorkoutLog {
+                let date = Calendar.current.date(from: DateComponents(year: 2026, month: month, day: day, hour: 18))!
+                return WorkoutLog(routineID: routine, routineName: "Chest", startedAt: date, endedAt: date.addingTimeInterval(3600),
+                                  exercises: [ExerciseLog(exerciseID: UUID(), exerciseName: "Bench Press", repMinAtTime: 8, repMaxAtTime: 12,
+                                                          weightIncrementKgAtTime: 2.5, sets: [WorkoutSetLog(setNumber: 1, weightKg: 60, reps: 10)])])
+            }
+            let logs = [session(3, 2), session(3, 5), session(3, 20), session(3, 25), session(4, 2), session(4, 6), session(4, 7, routine: CardioIDs.run)]
+            func april(asOf day: Int, _ month: Int) -> MonthlyReport {
+                let now = Calendar.current.date(from: DateComponents(year: 2026, month: month, day: day, hour: 22))!
+                let inApril = Calendar.current.date(from: DateComponents(year: 2026, month: 4, day: 10))!
+                return MonthlyReportBuilder.build(month: inApril, logs: logs, weeklyGoal: 3, style: .analytical, now: now)
+            }
+            let partial = april(asOf: 10, 4), whole = april(asOf: 5, 5)
+            check(partial.inProgress && partial.workouts == 2 && partial.previousWorkouts == 2, "10 April: against 1–10 March, and the run isn't a gym session")
+            check(!whole.inProgress && whole.previousWorkouts == 4, "a finished month: against the whole one before")
+        }
         // MK25.1 recap: fat and lean mass from body weight × body fat %.
         let march = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 15))!
         let marchStart = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 8))!
@@ -618,10 +636,12 @@ struct GymForgeChecks {
         check(ProteinNag.message(eaten: 100, target: 160, at: ProteinNag.checkpoints[2]).title.contains("60 g SHORT"), "evening nag says how short")
 
         // MK15: nightly recap
-        let recap15 = DailyRecap.make(proteinG: 120, target: 165, creatine: false, trained: true, stepsDone: 5, stepsTotal: 6, gymTomorrow: "Push")
+        let recap15 = DailyRecap.make(proteinG: 120, target: 165, creatine: false, trained: true, stepsDone: 5, stepsTotal: 6, gymTomorrow: "Push", missed: "Chest 2")
         check(recap15.title == "🪖 Day recap: 0 of 3 on target", "recap counts protein, creatine and Dayfold")
         check(recap15.advice.first?.contains("45 g short") == true, "recap says how much protein was missing")
         check(recap15.advice.count == 3, "recap keeps advice to 3 lines")
+        check(DailyRecap.make(proteinG: 0, target: nil, creatine: true, trained: false, stepsDone: 0, stepsTotal: 0, gymTomorrow: nil, missed: "Chest 2")
+              .lines.contains("Chest 2 ✗"), "a planned session that didn't happen isn't called a rest day")
         check(DailyRecap.make(proteinG: 160, target: 165, creatine: true, trained: false, stepsDone: 2, stepsTotal: 2, gymTomorrow: nil).title
               == "🪖 Day recap: everything on target", "within 5% of target counts as hit")
 
@@ -650,7 +670,7 @@ struct GymForgeChecks {
             let sun = cal.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 9))!
             func day(_ offset: Int, hour: Int = 9) -> Date { cal.date(byAdding: .hour, value: offset * 24 + hour - 9, to: sun)! }
             func plan(_ offset: Int, _ done: [(Int, FixedSplit.Slot)]) -> FixedSplit.Day {
-                FixedSplit.day(day(offset, hour: 7), done: done.map { (day($0.0, hour: 18), $0.1) }, court: nil, calendar: cal)
+                FixedSplit.day(day(offset, hour: 7), done: done.map { (day($0.0, hour: 18), $0.1) }, calendar: cal)
             }
             check(cal.component(.weekday, from: sun) == 2, "split fixture starts on a Monday")
             // MK27: six days.
@@ -701,16 +721,6 @@ struct GymForgeChecks {
             check(boosted.exercises.prefix(2).allSatisfy { $0.exercise.defaultSets == 4 } && boosted.exercises[2].exercise.defaultSets == 3
                   && boosted.exercises.allSatisfy { $0.exercise.notes?.contains("0 RIR") == true || $0.exercise.isCardio },
                   "compensation: +1 set on the first two presses, last sets to failure")
-            let micro = FixedSplit.microChest(from: chest)
-            check(micro?.exercises.map(\.exercise.name) == ["Bench Press", "Lateral Raise"] && micro?.exercises.map(\.exercise.defaultSets) == [4, 3]
-                  && micro.map(FixedSplit.slot(of:)) == .chest, "micro chest = 4 × bench + 3 × lateral raises, counts as chest")
-            let heavyBack = WorkoutRoutine(name: "Back", exercises: [
-                RoutineExercise(exercise: ExerciseDefinition(name: "Barbell Bent-Over Row", category: .back, repMin: 6, repMax: 10, defaultSets: 3, restSeconds: 120, weightIncrementKg: 2.5), order: 0),
-                RoutineExercise(exercise: ExerciseDefinition(name: "Deadlift", category: .back, repMin: 3, repMax: 6, defaultSets: 3, restSeconds: 180, weightIncrementKg: 5), order: 1),
-                RoutineExercise(exercise: ExerciseDefinition(name: "Lat Pulldown", category: .back, repMin: 8, repMax: 12, defaultSets: 3, restSeconds: 120, weightIncrementKg: 2.5), order: 2)])
-            check(FixedSplit.protectingLowerBack(heavyBack).exercises.map(\.exercise.name) == ["Chest-Supported Row", "Lat Pulldown"],
-                  "lower-back protection: bent-over row → chest-supported row, deadlift dropped (pulldown already there)")
-            check(FixedSplit.protectingLowerBack(back).exercises.count == back.exercises.count, "your back day has nothing to swap")
         }
 
         // MK17 logic review — 1: bodyweight at the top of its range progresses the movement, not "+2.5 kg"
@@ -933,8 +943,8 @@ struct GymForgeChecks {
         func at(_ day: Int, _ hour: Int = 18, _ minute: Int = 0) -> Date {
             brisbane.date(from: DateComponents(year: 2026, month: 11, day: day + 1, hour: hour, minute: minute))!
         }
-        func split(_ day: Int, _ done: [(date: Date, slot: FixedSplit.Slot)], court: FixedSplit.Court? = nil) -> FixedSplit.Day {
-            FixedSplit.day(at(day, 12, 0), done: done, court: court, calendar: brisbane)
+        func split(_ day: Int, _ done: [(date: Date, slot: FixedSplit.Slot)]) -> FixedSplit.Day {
+            FixedSplit.day(at(day, 12, 0), done: done, calendar: brisbane)
         }
         check(split(8, []).kind == .train(.chest) && split(9, []).kind == .train(.back) && split(10, []).kind == .train(.legs),
               "Mon chest, Tue back, Wed legs")
@@ -944,10 +954,52 @@ struct GymForgeChecks {
               && split(14, [(at(10), .legs)]).kind == .train(.legsLight),
               "MK27: Friday chest (no basketball question), Saturday back, Sunday light legs")
 
+        // MK28: one answer to "what's on that day?" — your own choice beats the split, everywhere.
+        do {
+            let chest = SeedData.homeSplitRoutines.first { $0.name == "Chest 1" }!
+            let legs = SeedData.legRoutine
+            let all = SeedData.homeSplitRoutines + [legs, SeedData.lightLegRoutine]
+            func on(_ day: Int, _ extras: GymExtras = GymExtras(), split: Bool = true, done: [(date: Date, slot: FixedSplit.Slot)] = []) -> DayOn {
+                let today = split ? FixedSplit.day(at(day, 12, 0), done: done, moves: extras.sessionMoves, calendar: brisbane) : nil
+                return extras.dayOn(at(day, 12, 0), split: today, routines: all, calendar: brisbane)
+            }
+            check(on(8) == .gym(slot: .chest, routineID: chest.id, chosen: false), "nothing picked: Monday is the split's Chest 1")
+            check(on(11, done: [(at(10), .legs)]) == .rest(chosen: false) && on(8, split: false) == .open,
+                  "Thursday is the split's rest day; without the split an unplanned day is open")
+            let chest2 = all.first { $0.name == "Chest 2" }!, back2 = all.first { $0.name == "Back 2" }!, back1 = all.first { $0.name == "Back 1" }!
+            func plan(_ day: Int, _ kind: DayPlanKind, _ id: UUID? = nil) -> DayPlan { DayPlan(day: at(day, 0, 0), kind: kind, routineID: id) }
+            var own = GymExtras()
+            own.dayPlans = [plan(8, .workout, legs.id), plan(9, .workout, CardioIDs.run), plan(10, .ill),
+                            plan(11, .workout, CardioIDs.basketball), plan(12, .workout, UUID()), plan(13, .workout, back2.id)]
+            own.restDays = [at(14, 0, 0)]
+            check(on(8, own) == .gym(slot: .legs, routineID: legs.id, chosen: true), "legs picked for Monday: legs, not the split's chest")
+            check(on(9, own) == .gym(slot: .back, routineID: back1.id, chosen: false) && own.cardioPlanned(on: at(9), calendar: brisbane) == .run,
+                  "a planned run is an extra: Tuesday's back session stays")
+            check(on(11, own, done: [(at(10), .legs)]) == .basketball && on(9, own, split: false) == .run,
+                  "…and it's the day's plan when there's no gym session")
+            own.dayPlans.append(plan(8, .workout, CardioIDs.basketball))
+            check(on(8, own) == .gym(slot: .legs, routineID: legs.id, chosen: true) && own.cardioPlanned(on: at(8), calendar: brisbane) == .basketball,
+                  "your own workout and basketball on the same day: both are kept")
+            check(on(10, own) == .sick && on(14, own) == .rest(chosen: true), "a sick day and a rest day you marked win over the split")
+            check(on(12, own) == .gym(slot: .chest, routineID: chest2.id, chosen: false), "a deleted routine's plan falls back to the split")
+            check(on(13, own) == .gym(slot: .back, routineID: back2.id, chosen: false),
+                  "picking what the split has anyway keeps the split's session (its abs, extra sets and run)")
+            var out = GymExtras()
+            out.sessionMoves = [SessionMove(day: at(12, 0, 0), movedTo: at(11, 0, 0), slot: .chest, routineID: chest2.id)]
+            out.restDays = [at(12, 0, 0)]
+            out.dayPlans = [plan(11, .workout, chest2.id)]
+            check(on(11, out, done: [(at(10), .legs)]) == .gym(slot: .chest, routineID: chest2.id, chosen: false)
+                  && on(11, out, split: false) == .gym(slot: .chest, routineID: chest2.id, chosen: false)
+                  && on(12, out) == .rest(chosen: true), "a session moved for a night out: on its new day, rest on the night")
+            out.dayPlans = [plan(11, .workout, legs.id)]
+            check(on(11, out, done: [(at(10), .legs)]) == .gym(slot: .legs, routineID: legs.id, chosen: true),
+                  "another workout picked on the day it moved to wins")
+        }
+
         // MK24.4: "Going out?" — skip a day's session or move it (week of Mon 9 Nov).
         func dayStart(_ day: Int) -> Date { brisbane.startOfDay(for: at(day)) }
         func planned(_ day: Int, _ done: [(date: Date, slot: FixedSplit.Slot)], _ moves: [SessionMove]) -> FixedSplit.Day {
-            FixedSplit.day(at(day, 12, 0), done: done, court: nil, moves: moves, calendar: brisbane)
+            FixedSplit.day(at(day, 12, 0), done: done, moves: moves, calendar: brisbane)
         }
         let outFriday = [SessionMove(day: dayStart(12), movedTo: dayStart(11), slot: .chest)]
         let movedThu = planned(11, [(at(10), .legs)], outFriday)
@@ -1011,7 +1063,7 @@ struct GymForgeChecks {
               "out Friday (chest on Thursday) and Saturday: Saturday's back is skipped")
         check(NightOutAdvice.closest(for: dayStart(10), targets: [dayStart(12), dayStart(13)], calendar: brisbane).action == .move(dayStart(12)),
               "nothing free before → the first free day after")
-        let thursdayAhead = FixedSplit.day(at(11, 12, 0), done: [], court: nil, now: mondayMorning, calendar: brisbane)
+        let thursdayAhead = FixedSplit.day(at(11, 12, 0), done: [], now: mondayMorning, calendar: brisbane)
         check(thursdayAhead.kind == .rest, "looking ahead from Monday, Thursday is a buffer (Wednesday's legs are still to come)")
         let skipWednesday = [SessionMove(day: dayStart(10), slot: .legs)]
         check(planned(11, [(at(8), .chest), (at(9), .back)], skipWednesday).kind == .rest,
@@ -1046,7 +1098,7 @@ struct GymForgeChecks {
         check(split(15, [(at(8), .chest), (at(9), .back), (at(10), .legs)]).kind == .train(.chest), "a new week starts clean on Monday")
         // MK25.2: basketball planned later today or tomorrow → no legs, an easier session.
         func hoops(_ day: Int, _ done: [(Date, FixedSplit.Slot)], _ basketball: [Int]) -> FixedSplit.Day {
-            FixedSplit.day(at(day, 12, 0), done: done, court: nil, basketball: basketball.map(dayStart), calendar: brisbane)
+            FixedSplit.day(at(day, 12, 0), done: done, basketball: basketball.map(dayStart), calendar: brisbane)
         }
         check(hoops(10, [(at(8), .chest), (at(9), .back)], [11]).kind == .rest, "basketball Thursday → no legs on Wednesday")
         check(hoops(11, [(at(8), .chest), (at(9), .back)], [12]).kind == .rest, "…nor Thursday's make-up the day before Friday's basketball")
@@ -1069,12 +1121,12 @@ struct GymForgeChecks {
         check(split(11, [(at(10, 23, 30), .legs)]).kind == .rest, "legs at 11:30 pm Wednesday still count for Wednesday")
         var perth = Calendar(identifier: .gregorian)
         perth.timeZone = TimeZone(identifier: "Australia/Perth")!
-        check(FixedSplit.day(at(11, 12, 0), done: [(at(10, 23, 30), .legs)], court: nil, calendar: perth).kind == .rest,
+        check(FixedSplit.day(at(11, 12, 0), done: [(at(10, 23, 30), .legs)], calendar: perth).kind == .rest,
               "flying west to Perth: Wednesday's late legs are still Wednesday")
         var auckland = Calendar(identifier: .gregorian)
         auckland.timeZone = TimeZone(identifier: "Pacific/Auckland")!
         // 11:30 pm Brisbane = 2:30 am Thursday in Auckland: legs moved to Thursday, and already done today.
-        let east = FixedSplit.day(at(11, 12, 0), done: [(at(10, 23, 30), .legs)], court: nil, calendar: auckland)
+        let east = FixedSplit.day(at(11, 12, 0), done: [(at(10, 23, 30), .legs)], calendar: auckland)
         check(east.kind == .train(.legs), "flying east to Auckland: the session lands on Thursday (it's shown as done there)")
         check(ConsistencyCalculator.stats(logs: [], weeklyGoal: 4, breaks: []).weeklyGoal == 4, "no history keeps the goal")
 

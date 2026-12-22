@@ -196,6 +196,7 @@ struct YearInReviewView: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
+                if year == Calendar.current.component(.year, from: .now) { YearHeatmapView() }
             }
             .padding()
         }

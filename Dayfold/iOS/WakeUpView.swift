@@ -15,8 +15,8 @@ struct WakeUpView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         Image(systemName: "sun.horizon.fill").font(.largeTitle).foregroundStyle(DayfoldPalette.accent)
                         Text("Up and at it.").font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-1)
-                        if let gym = store.extras.dayPlan(on: context.date), gym.kind == .workout {
-                            Label("\(gym.routineName ?? "Gym") today", systemImage: "dumbbell.fill")
+                        if let session = store.plannedSessionName(on: context.date) {
+                            Label("\(session) today", systemImage: "dumbbell.fill")
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
                         }
                         ProgressView(value: Double(rows.filter(\.done).count + (creatine ? 1 : 0)), total: Double(rows.count + 1))

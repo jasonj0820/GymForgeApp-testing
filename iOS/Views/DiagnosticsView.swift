@@ -198,7 +198,7 @@ struct WhatsNewView: View {
     static let seenKey = "whatsnew.seenBuild"
     /// The version these notes were written for. MK24.3: the sheet comes back when the notes change, not on
     /// every new version name (so a small update doesn't show the same notes twice).
-    static let notesVersion = "MK25.3"
+    static let notesVersion = "MK28"
     /// True when these notes haven't been shown yet.
     static var isDue: Bool {
         guard !Demo.isOn else { return false }
@@ -215,12 +215,16 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
-        Note(icon: "arrow.left.arrow.right", title: "Equivalent weight (home gym)",
-             text: "Under the weight box: \"Different machine? Set an equivalent weight\". Say 39 kg usually = 32 kg on this machine for the same reps. While training at home, targets show in that machine's kg and your sets are saved on your usual scale, so charts and progression carry on. Tap At gym / At home to switch."),
-        Note(icon: "basketball", title: "Gym before basketball",
-             text: "Plan basketball in Plan week. The gym session the day before (or earlier that day) gets easier: no arm or shoulder isolation work, one set less for every muscle, and it's marked Easier on purpose so it doesn't count against your progress. And no leg day: legs wait until after the court."),
-        Note(icon: "calendar.badge.checkmark", title: "Monthly recap",
-             text: "On the 1st to the 3rd, Today shows last month's recap: goal, body weight, body fat, lifts that went up and consistency.")
+        Note(icon: "alarm", title: "Timers that ring",
+             text: "A step's timer (Retainer, chewing, daylight) now rings like a real alarm, even on silent, until you stop it. It counts down on the Lock Screen, survives closing the app, and ticks the step when it's done. Its 8pm reminder can start it: press and hold. The first one asks for permission. It needs iOS 26.1; before that it ends with a notification."),
+        Note(icon: "arrow.triangle.2.circlepath", title: "Change today",
+             text: "One button on today's card for everything that changes the day: another workout, a run or basketball, going out, rest, sick or travelling. It replaces the skip, rest and going-out buttons that were spread over five places."),
+        Note(icon: "calendar", title: "One plan everywhere",
+             text: "Today, Plan week, the week row, the morning brief and bedtime now agree. A rest day or another workout you pick really changes today, and Plan week starts from your split instead of looking empty."),
+        Note(icon: "square.stack.3d.up", title: "Tidier screens",
+             text: "Your other workouts and cardio are on the Workouts tab, reports are together in Progress, and less-used workout buttons (note, grip, different machine) are under More. In Settings, notifications and Apple Health each have one page."),
+        Note(icon: "house", title: "Training at home?",
+             text: "Settings → Training and coach → Where you train. On Home there's no gym bag to pack and no reminder to leave.")
     ]
 
     var body: some View {
@@ -273,10 +277,11 @@ struct DemoRoot: View {
         let atEnd = screen.hasSuffix("-end")
         let name = atEnd ? String(screen.dropLast(4)) : screen
         Group {
-            if Self.tabs.contains(name) || name == "workout" || name == "grip" || name == "lockin" {
+            if Self.tabs.contains(name) || name == "workout" || name == "grip" || name == "lockin" || name == "timer" {
                 RootTabView(startTab: Self.tabs.contains(name) ? name : "today")
                     .task {
                         if name == "lockin" { store.demoLockIn() }   // MK24.7
+                        if name == "timer" { StepTimers.shared.start(.retainer(order: 0), minutes: 60) }   // MK28
                         if name == "workout" || name == "grip", let routine = store.routines.first { await store.startWorkout(routine) }
                         // MK24.6: a different grip today, to show "its own weight" and Same weight.
                         if name == "grip", let item = store.activeWorkout?.currentItem { store.setVariation("Wide grip", for: item) }
@@ -302,6 +307,8 @@ struct DemoRoot: View {
         case "settings-training": SettingsTrainingPage()
         case "settings-sounds": SettingsSoundsPage()
         case "settings-data": SettingsDataPage()
+        case "settings-health": SettingsHealthPage()
+        case "notifications": NotificationsHubView()
         case "diagnostics": DiagnosticsView()
         case "whatsnew": WhatsNewView()
         case "coach": CoachView()

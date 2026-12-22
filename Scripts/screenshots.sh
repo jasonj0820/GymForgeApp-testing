@@ -13,8 +13,8 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 
 # Screen names understood by DemoRoot (iOS/Views/DiagnosticsView.swift). "-end" = bottom of the page.
 SCREENS=(today today-end workouts progress progress-end lift body body-end coach coach-end routine
-         settings settings-you settings-training settings-sounds settings-data diagnostics whatsnew
-         history nutrition recovery plan review month preview workout workout-end sunday nightout nightouts grip lockin lockinsummary)
+         settings settings-you settings-training settings-sounds settings-data settings-health notifications notifications-end diagnostics whatsnew
+         history nutrition recovery plan review month preview timer workout workout-end sunday nightout nightouts grip lockin lockinsummary)
 
 echo "Building for the simulator…"
 xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Debug \
@@ -69,7 +69,7 @@ shoot() {   # name, appearance
 xcrun simctl launch "$DEVICE" "$BUNDLE" -demo YES -screen today > /dev/null 2>&1; sleep 15
 xcrun simctl terminate "$DEVICE" "$BUNDLE" > /dev/null 2>&1
 for screen in "${SCREENS[@]}"; do shoot "$screen" light; done
-for screen in today progress lift workout; do shoot "$screen" dark; done
+for screen in today progress lift workout plan; do shoot "$screen" dark; done
 
 xcrun simctl shutdown "$DEVICE" 2>/dev/null
 COUNT=$(ls "$OUT" | wc -l | tr -d ' ')

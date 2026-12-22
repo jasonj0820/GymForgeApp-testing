@@ -431,11 +431,20 @@ final class MTVault: ObservableObject {
             index = nextIndex
             if index < run.phases.count { time = time.addingTimeInterval(run.phases[index].seconds) }
         }
+        setEndAlarm(run.phaseEnd()?.addingTimeInterval(run.phases.dropFirst(run.index + 1).reduce(0) { $0 + $1.seconds }))
     }
 
     private func cancelIntervalAlerts() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: (0..<50).map { "\(Self.intervalPrefix)\($0)" })
+        setEndAlarm(nil)
     }
+
+    /// MK28: also rings like an alarm at the end, if that's turned on in this section's settings.
+    private func setEndAlarm(_ date: Date?) {
+        TimerAlarm.ring(Self.endAlarmID, at: data.settings.endAlarmOn ? date : nil)
+    }
+
+    private static let endAlarmID = UUID(uuidString: "5F117000-0000-4000-8000-0000000000A2")!
 
     private static let intervalPrefix = "gymforge.mt.int."
 
@@ -1124,6 +1133,7 @@ final class MTVault: ObservableObject {
         let request = UNNotificationRequest(identifier: Self.alertID, content: content,
                                             trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false))
         try? await UNUserNotificationCenter.current().add(request)
+        setEndAlarm(Date.now.addingTimeInterval(seconds))
     }
 
     /// "Reminder — Time to log your progress." every N weeks after the last measurement.
@@ -1150,6 +1160,7 @@ final class MTVault: ObservableObject {
 
     private func cancelLimitAlert() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.alertID])
+        setEndAlarm(nil)
     }
 }
 

@@ -208,6 +208,29 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(ScheduleEngine.readyMade("morning", startOrder: 5).map(\.order), [5, 6, 7, 8])
         XCTAssertTrue(ScheduleEngine.readyMade("sunday", startOrder: 0).first?.isWeighIn == true)
     }
+    // MK28: the saved step timer, and minutes read from a step's title.
+    func testStepTimer() {
+        let start = date("2026-12-22 20:00")
+        var timer = StepTimer(taskID: UUID(), title: "Retainer", minutes: 60, now: start)
+        XCTAssertEqual(timer.left(at: start.addingTimeInterval(600)), 3000)
+        timer.pause(at: start.addingTimeInterval(600))
+        XCTAssertEqual(timer.left(at: start.addingTimeInterval(5000)), 3000)   // paused: time stands still
+        XCTAssertFalse(timer.isUp(at: start.addingTimeInterval(5000)))
+        timer.add(300, at: start.addingTimeInterval(5000))
+        XCTAssertEqual(timer.left(at: start.addingTimeInterval(9000)), 3300)   // 5 more minutes, still paused
+        timer.resume(at: start.addingTimeInterval(6000))
+        XCTAssertEqual(timer.end, start.addingTimeInterval(9300))
+        XCTAssertTrue(timer.isUp(at: start.addingTimeInterval(9300)))
+        timer.add(300, at: start.addingTimeInterval(9400))   // "5 more min" once it's over counts from now
+        XCTAssertEqual(timer.left(at: start.addingTimeInterval(9400)), 300)
+    }
+    func testMinutesInTitle() {
+        XCTAssertEqual(RoutineTask.minutes(inTitle: "Jaw · Chew on weaker side, 10 min (sugar-free gum)"), 10)
+        XCTAssertEqual(RoutineTask.minutes(inTitle: "5 min of daylight outside"), 5)
+        XCTAssertEqual(RoutineTask.minutes(inTitle: "Retainer · 1 hour"), 60)
+        XCTAssertNil(RoutineTask.minutes(inTitle: "Jaw · Straight opening ×10, tongue on roof of mouth, in mirror"))
+        XCTAssertNil(RoutineTask.minutes(inTitle: "Meal prep · 5 lunches × 50 g protein"))
+    }
     func testOldTaskDecodesWithoutNewFields() throws {
         let json = #"{"id":"6A1F0000-0000-4000-8000-000000000999","title":"Weigh in","routine":"weekly","weekdays":[1],"monthDay":1,"month":1,"retryDays":1,"order":0,"createdAt":0,"enabled":true}"#
         let decoded = try JSONDecoder().decode(RoutineTask.self, from: Data(json.utf8))

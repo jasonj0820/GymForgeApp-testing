@@ -77,6 +77,16 @@ final class DayfoldStore: ObservableObject {
                 snapshot.configuration.revision = Date()
             }
         }
+        // MK28: steps that say how long they take ("…, 10 min") get that as a timer, once.
+        let timersKey = "dayfold.timersFromTitles"
+        if !UserDefaults.standard.bool(forKey: timersKey) {
+            UserDefaults.standard.set(true, forKey: timersKey)
+            for index in snapshot.configuration.tasks.indices where snapshot.configuration.tasks[index].timerMinutes == nil {
+                guard let minutes = RoutineTask.minutes(inTitle: snapshot.configuration.tasks[index].title) else { continue }
+                snapshot.configuration.tasks[index].timerMinutes = minutes
+                snapshot.configuration.revision = Date()
+            }
+        }
         #endif
         observer = NotificationCenter.default.addObserver(forName: .dayfoldReceived, object: nil, queue: .main) { [weak self] note in
             if let incoming = note.object as? DayfoldSnapshot { self?.receive(incoming) }

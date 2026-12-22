@@ -31,6 +31,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Timers you start in Splitday ring like an alarm when they're done, even on silent.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Splitday shows today's events next to your session and bedtime, skips the gym nudge when you're busy, and eases the week's goal in exam weeks. It never changes your calendar.</string>
 	<key>NSCameraUsageDescription</key>

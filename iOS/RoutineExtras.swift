@@ -15,10 +15,11 @@ extension PhoneAppStore {
         return RoutineKind.allCases.flatMap { dayfold.rows($0, now: now) }.first { $0.task.id == taskID && ($0.retryToday || $0.done) }
     }
 
-    /// From the widget, a notification or Siri.
+    /// From the widget, a notification, Siri or the step's timer (`now`: when that started, so one that runs past
+    /// midnight still ticks its own day).
     @discardableResult
-    func tickRoutineStep(_ taskID: UUID) -> String? {
-        guard let dayfold, let row = todayRow(taskID: taskID), !row.done else { return nil }
+    func tickRoutineStep(_ taskID: UUID, now: Date = .now) -> String? {
+        guard let dayfold, let row = todayRow(taskID: taskID, now: now), !row.done else { return nil }
         dayfold.setDone(row, done: true)
         return row.task.title
     }
@@ -44,6 +45,9 @@ enum RoutineStepReminders {
     nonisolated static let routineCategory = "dayfold.routine"
     nonisolated static let doneAction = "dayfold.done"
     nonisolated static let doneAllAction = "dayfold.doneAll"
+    /// MK28: a step with a timer can start it from its reminder.
+    nonisolated static let timerCategory = "dayfold.step.timer"
+    nonisolated static let startTimerAction = "dayfold.startTimer"
     nonisolated static let cap = 6
 
     /// Adds the Done buttons to routine notifications (called once at launch, next to Sergeant Cluck's).
@@ -54,28 +58,37 @@ enum RoutineStepReminders {
         let all = UNNotificationCategory(identifier: routineCategory,
                                          actions: [UNNotificationAction(identifier: doneAllAction, title: "All done", options: [])],
                                          intentIdentifiers: [], options: [])
+        // The first time, iOS has to ask about alarms: that needs the app open.
+        let start = UNNotificationAction(identifier: startTimerAction, title: "Start timer", options: TimerAlarm.permission == .notAsked ? [.foreground] : [])
+        let timed = UNNotificationCategory(identifier: timerCategory,
+                                           actions: [start, UNNotificationAction(identifier: doneAction, title: "Done", options: [])],
+                                           intentIdentifiers: [], options: [])
         UNUserNotificationCenter.current().getNotificationCategories { existing in
-            var set = existing.filter { $0.identifier != stepCategory && $0.identifier != routineCategory }
-            set.insert(one)
-            set.insert(all)
+            let set = existing.filter { ![stepCategory, routineCategory, timerCategory].contains($0.identifier) }.union([one, all, timed])
             UNUserNotificationCenter.current().setNotificationCategories(set)
         }
     }
 
-    /// Done / All done tapped on a routine notification. true if it was one of ours.
-    static func handle(_ response: UNNotificationResponse, store: PhoneAppStore) -> Bool {
+    nonisolated static func isOurs(_ action: String) -> Bool { [doneAction, doneAllAction, startTimerAction].contains(action) }
+
+    /// Done, All done or Start timer tapped on a routine notification.
+    static func handle(_ response: UNNotificationResponse, store: PhoneAppStore) async {
         let info = response.notification.request.content.userInfo
         switch response.actionIdentifier {
         case doneAction:
             if let raw = info["taskID"] as? String, let id = UUID(uuidString: raw) { store.tickRoutineStep(id) }
-            return true
         case doneAllAction:
             for raw in info["taskIDs"] as? [String] ?? [] { if let id = UUID(uuidString: raw) { store.tickRoutineStep(id) } }
-            return true
+        case startTimerAction:
+            guard let raw = info["taskID"] as? String, let task = store.dayfold?.snapshot.configuration.tasks.first(where: { $0.id.uuidString == raw }),
+                  let minutes = task.timerMinutes else { return }
+            await StepTimers.shared.start(task, minutes: minutes)?.value   // the alarm is set before iOS suspends the app again
         default:
-            return false
+            break
         }
     }
+
+    private static var run: Task<Void, Never>?
 
     static func reschedule(store: PhoneAppStore, now: Date = .now) {
         guard !Demo.isOn, let dayfold = store.dayfold else { return }
@@ -92,9 +105,9 @@ enum RoutineStepReminders {
                       !row.done, row.retryToday else { continue }
                 let content = UNMutableNotificationContent()
                 content.title = task.title
-                content.body = task.timerMinutes.map { "\($0) minutes. Tap Done when it's done." } ?? "Tap Done when it's done."
+                content.body = task.timerMinutes.map { "\($0) minutes. Press and hold to start its timer." } ?? "Tap Done when it's done."
                 content.sound = .default
-                content.categoryIdentifier = stepCategory
+                content.categoryIdentifier = task.timerMinutes == nil ? stepCategory : timerCategory
                 content.threadIdentifier = "dayfold.step"
                 content.userInfo = ["taskID": task.id.uuidString, "routine": task.routine.rawValue]
                 let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
@@ -123,9 +136,17 @@ enum RoutineStepReminders {
             }
         }
         let center = UNUserNotificationCenter.current()
-        Task {
+        let previous = run
+        run = Task {
+            await previous?.value   // one at a time, so an older plan can't land after a newer one
             let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) || $0 == homeID }
             center.removePendingNotificationRequests(withIdentifiers: pending)
+            // A reminder still on the Lock Screen goes once its step is ticked (or its timer is running).
+            let shown = await center.deliveredNotifications().map(\.request).filter { $0.identifier.hasPrefix(prefix) }
+            center.removeDeliveredNotifications(withIdentifiers: shown.filter { request in
+                guard let id = (request.content.userInfo["taskID"] as? String).flatMap(UUID.init(uuidString:)) else { return false }
+                return store.todayRow(taskID: id)?.done != false || StepTimers.shared.timer(for: id) != nil
+            }.map(\.identifier))
             for request in requests { try? await center.add(request) }
         }
     }
