@@ -81,6 +81,21 @@ struct MTSettingsView: View {
                 Text("Consistency goal")
             }
 
+            // MK28.1: on unless you turn it off.
+            Section {
+                Toggle("Ring like an alarm", isOn: settingsBinding(\.endAlarmOn))
+                    .disabled(TimerAlarm.permission == .needsUpdate)
+                if TimerAlarm.permission == .denied {
+                    Button("Allow alarms in iPhone Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
+            } header: {
+                Text("Timers")
+            } footer: {
+                Text("Every step and rest, stopwatch limit, stamina goal and cool-down rings out loud when it's up, even on silent, until you stop it. It only ever says \"Timer\". Off, or before iOS 26.1: a short ⏱ notification instead.")
+            }
+
             Section {
                 ForEach(MTType.allCases.filter { $0 != .allDayStretcher }) { type in
                     Stepper(value: limitBinding(type), in: 0...120, step: 1) {
@@ -92,13 +107,10 @@ struct MTSettingsView: View {
                         }
                     }
                 }
-                if TimerAlarm.permission != .needsUpdate {
-                    Toggle("Ring like an alarm at the end", isOn: settingsBinding(\.endAlarmOn))
-                }
             } header: {
-                Text("Time-limit alerts")
+                Text("Stopwatch limits")
             } footer: {
-                Text("When a session reaches its limit you get a notification (just ⏱, no words) and the timer turns red. Set to 0 for off. The alarm also comes at the end of a whole program. It rings out loud, even on silent, until you stop it, and only ever says \"Timer\".")
+                Text("A stopwatch that reaches its limit alerts you like any other timer, and turns red. Set to 0 for off.")
             }
 
             Section {

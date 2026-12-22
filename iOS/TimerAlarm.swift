@@ -13,6 +13,9 @@ enum TimerAlarm {
 
     /// "5 more min" on a ringing timer.
     static let again: TimeInterval = 5 * 60
+    /// iOS sometimes rings late on an iPhone that's been locked for a while. The backup notification comes this long
+    /// after a timer's end and wakes it.
+    static let backup: TimeInterval = 10
 
     static var permission: Permission {
         #if canImport(AlarmKit)
@@ -62,8 +65,8 @@ enum TimerAlarm {
     private static var lastRing: Task<Void, Never>?
 
     /// Just rings at a set time (the rest timer, More Training); nil takes it away. Handled in order, so changing it
-    /// twice in a row can't leave the older one behind. `whenSet`: it will ring.
-    static func ring(_ id: UUID, title: String = "Timer", at date: Date?, whenSet: @escaping @MainActor () -> Void = {}) {
+    /// twice in a row can't leave the older one behind.
+    static func ring(_ id: UUID, title: String = "Timer", at date: Date?) {
         #if canImport(AlarmKit)
         guard #available(iOS 26.1, *), !Demo.isOn else { return }
         let previous = lastRing
@@ -72,12 +75,16 @@ enum TimerAlarm {
             cancel(id)
             guard let date, await allowed(), date.timeIntervalSinceNow > 1 else { return }
             let presentation = AlarmPresentation(alert: AlarmPresentation.Alert(title: "\(title)"))
-            if await schedule(id, AlarmManager.AlarmConfiguration(
+            _ = await schedule(id, AlarmManager.AlarmConfiguration(
                 schedule: .fixed(date),
-                attributes: AlarmAttributes(presentation: presentation, metadata: TimerAlarmMetadata(title: title), tintColor: .orange))) { whenSet() }
+                attributes: AlarmAttributes(presentation: presentation, metadata: TimerAlarmMetadata(title: title), tintColor: .orange),
+                stopIntent: TimerAlarmIntent(.done, id)))
         }
         #endif
     }
+
+    /// Every `ring` so far has been handed to iOS. An alarm's button waits for this: iOS may suspend the app right after.
+    static func settled() async { await lastRing?.value }
 
     static func pause(_ id: UUID) {
         #if canImport(AlarmKit)

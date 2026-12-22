@@ -135,7 +135,7 @@ final class StepTimers: ObservableObject {
         }
     }
 
-    /// Without an alarm this is how it ends. With one it comes a minute later, in case the alarm didn't sound.
+    /// Without an alarm this is how it ends. With one it's the backup (see `TimerAlarm.backup`); stopping the alarm takes it away.
     private func planNotification(_ timer: StepTimer) {
         guard !Demo.isOn else { return }
         let center = UNUserNotificationCenter.current()
@@ -151,7 +151,7 @@ final class StepTimers: ObservableObject {
         content.categoryIdentifier = "dayfold.step"
         content.userInfo = ["taskID": timer.taskID.uuidString, "routine": RoutineKind.daily.rawValue]
         center.add(UNNotificationRequest(identifier: Self.notificationID(timer), content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: timer.left(at: .now) + (timer.rings ? 60 : 0.1), repeats: false)))
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: timer.left(at: .now) + (timer.rings ? TimerAlarm.backup : 0.1), repeats: false)))
     }
 
     private static func notificationID(_ timer: StepTimer) -> String { "dayfold.timer.\(timer.taskID.uuidString)" }

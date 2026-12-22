@@ -64,6 +64,7 @@ final class MTVault: ObservableObject {
             seedShortGoalIfNeeded()   // MK24.1
             advanceInterval()
             MTLiveTimer.sync(data)   // a timer that kept running while locked gets its card back
+            restoreAlarm()
             rescheduleMeasureReminder()
             rescheduleTrainingReminder()
             return true
@@ -135,6 +136,7 @@ final class MTVault: ObservableObject {
         if unsavedChanges { save() }   // changes made from the widget while the iPhone was locked
         advanceInterval(now: now)
         tickStamina(now: now)
+        restoreAlarm()
         let free = max(away, timerEndsAt ?? away)
         // After a timer: 10 minutes' grace. Otherwise your auto-lock delay (MK24).
         let grace = leftWithTimer ? 10 * 60 : Double(data.settings.autoLockMinutes ?? 0) * 60
@@ -413,38 +415,73 @@ final class MTVault: ObservableObject {
 
     private func scheduleIntervalAlerts() {
         cancelIntervalAlerts()
-        guard let run = data.activeInterval, !run.isPaused, var time = run.phaseEnd() else { return }
-        let center = UNUserNotificationCenter.current()
-        var index = run.index
-        var count = 0
         // At most 40 at a time (iOS keeps 64 pending for the whole app; Sergeant Cluck's later nags are
         // re-planned when the app is next opened). More are queued as phases end while it's open.
-        while index < run.phases.count, count < 40 {
-            let nextIndex = index + 1
-            let content = MTVault.timerContent()
-            let interval = time.timeIntervalSinceNow
-            if interval > 1 {
-                center.add(UNNotificationRequest(identifier: "\(Self.intervalPrefix)\(count)", content: content,
-                                                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))
-            }
-            count += 1
-            index = nextIndex
-            if index < run.phases.count { time = time.addingTimeInterval(run.phases[index].seconds) }
+        for (index, end) in (data.activeInterval?.phaseEnds() ?? []).prefix(40).enumerated() {
+            addTimerAlert("\(Self.intervalPrefix)\(index)", at: end)
         }
-        setEndAlarm(run.phaseEnd()?.addingTimeInterval(run.phases.dropFirst(run.index + 1).reduce(0) { $0 + $1.seconds }))
     }
 
     private func cancelIntervalAlerts() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: (0..<50).map { "\(Self.intervalPrefix)\($0)" })
-        setEndAlarm(nil)
     }
 
-    /// MK28: also rings like an alarm at the end, if that's turned on in this section's settings.
-    private func setEndAlarm(_ date: Date?) {
-        TimerAlarm.ring(Self.endAlarmID, at: data.settings.endAlarmOn ? date : nil)
+    // MARK: MK28.1 — every timer here rings like an alarm
+
+    /// Two, in turns: iOS may still be clearing away the one that was just stopped.
+    static let alarmIDs = ["5F117000-0000-4000-8000-0000000000A2", "5F117000-0000-4000-8000-0000000000A3"].compactMap { UUID(uuidString: $0) }
+    private static let alarmTimesKey = "mt.alarm.times"
+    private static let alarmTurnKey = "mt.alarm.turn"
+
+    /// When it still has to ring. Only these times are kept outside the encrypted file, so the next alarm can be set
+    /// while the iPhone is locked.
+    private static var alarmTimes: [Date] {
+        (UserDefaults.standard.array(forKey: alarmTimesKey) as? [Date] ?? []).filter { $0 > .now }
     }
 
-    private static let endAlarmID = UUID(uuidString: "5F117000-0000-4000-8000-0000000000A2")!
+    /// After every save. A timer that simply ran out changes none of the times, so its alarm keeps ringing. Pausing,
+    /// skipping or stopping changes them, which silences it.
+    private func syncAlarm() {
+        let times = data.settings.endAlarmOn ? data.timerEnds(after: .now) : []
+        if times != Self.alarmTimes { setAlarms(times) }
+    }
+
+    private func setAlarms(_ times: [Date]) {
+        UserDefaults.standard.set(times, forKey: Self.alarmTimesKey)
+        setNextAlarm()
+    }
+
+    /// Takes the current one away and sets the next. One at a time: when a second alarm goes off while the first is
+    /// still ringing, iOS silences both.
+    private func setNextAlarm() {
+        let turn = UserDefaults.standard.integer(forKey: Self.alarmTurnKey) == 0 ? 1 : 0
+        UserDefaults.standard.set(turn, forKey: Self.alarmTurnKey)
+        TimerAlarm.ring(Self.alarmIDs[1 - turn], at: nil)
+        TimerAlarm.ring(Self.alarmIDs[turn], at: Self.alarmTimes.first { $0.timeIntervalSinceNow > 2 })
+    }
+
+    /// Stopped with any button, on any screen, even with the app closed: sets the next one and moves the Lock Screen card on.
+    func alarmStopped() async {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.alertID] + Self.staminaAlertIDs)
+        setNextAlarm()
+        if isUnlocked { advanceInterval() } else { _ = applyWhileLocked { advanceInterval() } }
+        await TimerAlarm.settled()
+    }
+
+    /// Back in the app: sets it again if it's gone (iOS gave up ringing, say, so nobody pressed Stop).
+    private func restoreAlarm() {
+        guard !Self.alarmTimes.isEmpty, let alarms = TimerAlarm.states(), Self.alarmIDs.allSatisfy({ alarms[$0] == nil }) else { return }
+        setNextAlarm()
+    }
+
+    /// "⏱" when a timer here is up. With the alarm on it's the backup (see `TimerAlarm.backup`); stopping the alarm takes it away.
+    private func addTimerAlert(_ id: String, at end: Date) {
+        let seconds = end.timeIntervalSinceNow
+        guard seconds > 1 else { return }
+        let rings = data.settings.endAlarmOn && TimerAlarm.permission == .allowed
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: Self.timerContent(),
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds + (rings ? TimerAlarm.backup : 0), repeats: false)))
+    }
 
     private static let intervalPrefix = "gymforge.mt.int."
 
@@ -578,30 +615,14 @@ final class MTVault: ObservableObject {
     }
 
     private func scheduleStaminaAlerts() {
-        cancelStaminaAlerts()
-        guard let run = data.activeStamina else { return }
-        let center = UNUserNotificationCenter.current()
-        let now = Date()
-        if let since = run.runningSince, !run.goalAnnounced {
-            let fire = since.addingTimeInterval(run.goalSeconds - run.accumulated).timeIntervalSince(now)
-            if fire > 1 {
-                let content = MTVault.timerContent()
-                center.add(UNNotificationRequest(identifier: Self.staminaAlertIDs[0], content: content,
-                                                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: fire, repeats: false)))
-            }
-        }
-        if let until = run.cooldownUntil {
-            let fire = until.timeIntervalSince(now)
-            if fire > 1 {
-                let content = MTVault.timerContent()
-                center.add(UNNotificationRequest(identifier: Self.staminaAlertIDs[1], content: content,
-                                                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: fire, repeats: false)))
-            }
-        }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: Self.staminaAlertIDs)
+        guard let run = data.activeStamina, let end = run.nextEnd else { return }
+        addTimerAlert(Self.staminaAlertIDs[run.isCoolingDown ? 1 : 0], at: end)
     }
 
     private func cancelStaminaAlerts() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: Self.staminaAlertIDs)
+        setAlarms([])   // it may be ringing
     }
 
     // MARK: Daily check-in
@@ -1063,6 +1084,7 @@ final class MTVault: ObservableObject {
         // Even when the write has to wait, the card, the widget and the reminders follow the timer.
         rescheduleTrainingReminder()
         MTLiveTimer.sync(data)
+        syncAlarm()
     }
 
     private func writeEncrypted(_ bytes: Data, to url: URL) throws {
@@ -1128,12 +1150,9 @@ final class MTVault: ObservableObject {
     private static let alertID = "gymforge.mt.limit"
 
     private func scheduleLimitAlert(after seconds: TimeInterval) async {
+        let end = Date.now.addingTimeInterval(seconds)
         _ = await ReminderScheduler.requestPermission()
-        let content = MTVault.timerContent()
-        let request = UNNotificationRequest(identifier: Self.alertID, content: content,
-                                            trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false))
-        try? await UNUserNotificationCenter.current().add(request)
-        setEndAlarm(Date.now.addingTimeInterval(seconds))
+        addTimerAlert(Self.alertID, at: end)
     }
 
     /// "Reminder — Time to log your progress." every N weeks after the last measurement.
@@ -1160,7 +1179,7 @@ final class MTVault: ObservableObject {
 
     private func cancelLimitAlert() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.alertID])
-        setEndAlarm(nil)
+        setAlarms([])   // it may be ringing
     }
 }
 

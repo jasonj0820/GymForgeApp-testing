@@ -44,8 +44,8 @@ struct MTStartSheet: View {
     @Environment(\.dismiss) private var dismiss
     let type: MTType
 
-    @State private var useIntervals = false
-    @State private var rounds = 3
+    @State private var useIntervals = true
+    @State private var rounds = 1
     @State private var workMinutes = 10.0
     @State private var restMinutes = 2.0
     @State private var pressure: Double?
@@ -55,6 +55,13 @@ struct MTStartSheet: View {
     @State private var nir = false
 
     private var unit: MTWeightUnit { vault.data.settings.weightUnit }
+    private var footer: String {
+        let rings = vault.data.settings.endAlarmOn && [.allowed, .notAsked].contains(TimerAlarm.permission)
+        let ending = !useIntervals ? "Runs until you stop it."
+            : rings ? "Rings when it's up, even on silent or with the iPhone locked, until you stop it."
+            : "Buzzes and shows a discreet ⏱ notification when it's up, even with the iPhone locked."
+        return ending + " The screen stays on, More Training stays open if you leave the app, and the Lock Screen / Dynamic Island show a plain \"Timer\"."
+    }
 
     var body: some View {
         Form {
@@ -76,15 +83,16 @@ struct MTStartSheet: View {
             }
 
             Section {
+                // MK28.1: a timer first. The old "Open timer" only counts up.
                 Picker("Timer", selection: $useIntervals) {
-                    Text("Open timer").tag(false)
-                    Text("Intervals").tag(true)
+                    Text("Timer").tag(true)
+                    Text("Stopwatch").tag(false)
                 }
                 .pickerStyle(.segmented)
                 if useIntervals {
+                    Stepper("Time: \(MTStats.minutesText(workMinutes))", value: $workMinutes, in: 0.5...60, step: 0.5)
                     Stepper("Rounds: \(rounds)", value: $rounds, in: 1...20)
-                    Stepper("Work: \(MTStats.minutesText(workMinutes))", value: $workMinutes, in: 0.5...60, step: 0.5)
-                    Stepper("Rest: \(MTStats.minutesText(restMinutes))", value: $restMinutes, in: 0...30, step: 0.5)
+                    if rounds > 1 { Stepper("Rest: \(MTStats.minutesText(restMinutes))", value: $restMinutes, in: 0...30, step: 0.5) }
                     Toggle("Save as preset", isOn: $saveAsPreset)
                     if saveAsPreset {
                         TextField("Preset name", text: $presetName)
@@ -93,10 +101,7 @@ struct MTStartSheet: View {
                     Text("Time-limit alert at \(limit) min").foregroundStyle(.secondary)
                 }
             } footer: {
-                Text((useIntervals
-                     ? "Buzzes and shows a discreet ⏱ notification at each change, even with the phone locked."
-                     : "Runs until you stop it.")
-                     + " The screen stays on, More Training stays open if you leave the app, and the Lock Screen / Dynamic Island show a plain \"Timer\".")
+                Text(footer)
             }
         }
         .navigationTitle("Start \(type.shortTitle)")

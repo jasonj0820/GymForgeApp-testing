@@ -91,7 +91,6 @@ enum ReminderScheduler {
 
     /// iPhone notification when rest ends (only used when the Watch isn't there to buzz).
     static func scheduleRestEnd(at date: Date, nextExercise: String) {
-        guard !(restAlarmSet && restAlarmEnd == date) else { return }   // the alarm says it
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [restID])
         let interval = date.timeIntervalSinceNow
@@ -101,9 +100,10 @@ enum ReminderScheduler {
         content.body = "Next: \(nextExercise)"
         // Locked iPhone: the chime / ding plays as the notification sound (the spoken part needs GymForge open).
         content.sound = RestSound.mode.fileName.map { UNNotificationSound(named: UNNotificationSoundName($0)) } ?? .default
+        let rings = UserDefaults.standard.bool(forKey: restAlarmKey) && TimerAlarm.permission == .allowed
         center.add(UNNotificationRequest(identifier: restID, content: content,
-                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))
-        if UserDefaults.standard.bool(forKey: restAlarmKey) { setRestAlarm(date, title: "Rest's over: \(nextExercise)") }
+                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval + (rings ? TimerAlarm.backup : 0), repeats: false)))
+        if rings { setRestAlarm(date, title: "Rest's over: \(nextExercise)") }
     }
 
     static func cancelRestEnd() {
@@ -113,20 +113,14 @@ enum ReminderScheduler {
 
     // MK28: rest can ring like an alarm instead (Settings → Sounds and workout; off unless you turn it on).
     static let restAlarmKey = "rest.alarm"
-    private static let restAlarmID = UUID(uuidString: "5F117000-0000-4000-8000-0000000000A1")!
+    static let restAlarmID = UUID(uuidString: "5F117000-0000-4000-8000-0000000000A1")!
     private static var restAlarmEnd: Date?
-    private static var restAlarmSet = false
 
     private static func setRestAlarm(_ end: Date?, title: String = "") {
         guard end != restAlarmEnd else { return }
         restAlarmEnd = end
-        restAlarmSet = false
         // A moment after the sound inside the app, which takes the alarm away when the app is on screen.
-        TimerAlarm.ring(restAlarmID, title: title, at: end?.addingTimeInterval(2)) {
-            guard restAlarmEnd == end else { return }
-            restAlarmSet = true
-            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [restID])
-        }
+        TimerAlarm.ring(restAlarmID, title: title, at: end?.addingTimeInterval(2))
     }
 }
 

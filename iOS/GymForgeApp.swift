@@ -22,7 +22,12 @@ struct GymForgeApp: App {
         RoutineWidgetControl.handler = { PhoneAppStore.shared.tickRoutineStep($0) }
         RoutineStepReminders.registerCategories()
         // MK28: step timers. The alarm's buttons and its Lock Screen card run here, and a finished timer ticks its step.
-        TimerAlarmControl.handler = { StepTimers.shared.press($0, alarmID: $1) }
+        TimerAlarmControl.handler = { action, id in
+            StepTimers.shared.press(action, alarmID: id)
+            // MK28.1: the workout's rest alarm, and More Training's.
+            if id == ReminderScheduler.restAlarmID { ReminderScheduler.cancelRestEnd() }
+            if MTVault.alarmIDs.contains(id) { await MTVault.shared.alarmStopped() }
+        }
         StepTimers.shared.onDone = { PhoneAppStore.shared.tickRoutineStep($0.taskID, now: $0.started) }
         StepTimers.shared.onChange = { RoutineStepReminders.reschedule(store: PhoneAppStore.shared) }
         TimerAlarm.observe { StepTimers.shared.sync() }

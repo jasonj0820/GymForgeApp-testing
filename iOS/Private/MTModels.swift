@@ -189,6 +189,15 @@ struct MTActiveInterval: Codable, Hashable {
         return max(0, end.timeIntervalSince(now))
     }
 
+    /// MK28.1: when this step and each one after it is over. Empty while paused.
+    func phaseEnds() -> [Date] {
+        guard var end = phaseEnd() else { return [] }
+        return [end] + phases.dropFirst(index + 1).map { phase in
+            end = end.addingTimeInterval(phase.seconds)
+            return end
+        }
+    }
+
     /// MK26: when the whole program finishes at this pace. Paused: as if you resumed now.
     func finishTime(at now: Date) -> Date {
         now.addingTimeInterval(remaining(at: now) + phases.dropFirst(index + 1).reduce(0) { $0 + $1.seconds })
@@ -351,7 +360,7 @@ struct MTSettings: Codable, Hashable {
     var lastExport: Date?
     var exportReminderDays: Int?
 
-    /// MK28: an alarm at a timer's limit or the end of a program (nil = off). It only ever says "Timer".
+    /// MK28.1: every timer here rings like an alarm when it's up (nil = on). It only ever says "Timer".
     var endAlarm: Bool?
 
     /// MK11.3: daily routine (HTE 3×20 min + pump 2×5 min every day) instead of the PAC every-other-day plan.
@@ -372,7 +381,7 @@ struct MTSettings: Codable, Hashable {
     }
 
     var endAlarmOn: Bool {
-        get { endAlarm ?? false }
+        get { endAlarm ?? true }
         set { endAlarm = newValue }
     }
 
@@ -472,6 +481,16 @@ struct MTData: Codable {
     /// MK20.7: any timer at all, stamina runs included — More Training stays open in the background for
     /// these, so the Lock Screen card and the widget's buttons keep working.
     var timerRunning: Bool { isBusy || activeStamina != nil }
+
+    /// MK28.1: every time a timer here is still to run out: each step and rest, a time limit, a stamina goal or cool-down.
+    func timerEnds(after now: Date) -> [Date] {
+        var ends = activeInterval?.phaseEnds() ?? []
+        if let active = activeSession, let minutes = settings.limit(for: active.type) {
+            ends.append(active.start.addingTimeInterval(Double(minutes * 60)))
+        }
+        if let end = activeStamina?.nextEnd { ends.append(end) }
+        return ends.filter { $0 > now }.sorted()
+    }
 
     /// Last pressure/tension used for a type (pre-fills the next session).
     func lastPressure(for type: MTType) -> Double? {
@@ -711,6 +730,9 @@ struct MTActiveStamina: Codable, Hashable {
     }
 
     var isCoolingDown: Bool { cooldownUntil != nil }
+
+    /// MK28.1: when the cool-down is over, or the goal is reached.
+    var nextEnd: Date? { cooldownUntil ?? runningSince?.addingTimeInterval(goalSeconds - accumulated) }
 }
 
 enum MTStamina {

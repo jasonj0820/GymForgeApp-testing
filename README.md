@@ -1,4 +1,10 @@
-# Splitday MK28 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK28.1 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK28.1 — More Training timers ring too
+- Every timer there rings like an alarm when it's up, through silent mode and Focus, until it's stopped: each step and rest of a program, a stopwatch's limit, a stamina goal and its cool-downs. On by default (its Settings → Timers). It only ever says "Timer".
+- One alarm at a time. Stopping it, on any screen and even with the app closed, sets the next and moves the Lock Screen card on; pausing, skipping or stopping the timer silences it. (iOS mutes both when a second alarm goes off while the first is still ringing.) Only the times are kept outside the encrypted file.
+- Starting a single session gives a **timer** (minutes, rounds, rest); the old open timer is now called **Stopwatch**.
+- iOS can ring an alarm late on an iPhone that's been locked for a while. Every alarm in Splitday now has a backup notification 10 seconds after the end (step timers: it was a minute; the workout's rest alarm had none), gone once the alarm is stopped.
 
 ## MK28 — timers that ring, one plan everywhere, fewer repeats
 **Timers**

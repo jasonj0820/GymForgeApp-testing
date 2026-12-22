@@ -36,10 +36,10 @@ struct TimerAlarmIntent: LiveActivityIntent {
 /// Set by the app at launch; does nothing in the widget extension.
 @MainActor
 enum TimerAlarmControl {
-    static var handler: ((TimerAlarmIntent.Action, UUID) -> Void)?
-    static func press(_ action: String, _ id: String) {
+    static var handler: (@MainActor (TimerAlarmIntent.Action, UUID) async -> Void)?
+    static func press(_ action: String, _ id: String) async {
         guard let action = TimerAlarmIntent.Action(rawValue: action), let id = UUID(uuidString: id) else { return }
-        handler?(action, id)
+        await handler?(action, id)
     }
 }
 

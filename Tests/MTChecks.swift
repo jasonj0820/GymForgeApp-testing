@@ -222,6 +222,29 @@ struct MTChecks {
         finishing.pausedRemaining = 30 * 60   // paused with 30 min of the first step left
         check(finishing.finishTime(at: t0.addingTimeInterval(1200)) == t0.addingTimeInterval(1200 + (30 + 23) * 60),
               "paused: the rest of the program counted from now")
+        // MK28.1: when the alarm rings.
+        var running = MTData()
+        running.activeInterval = MTActiveInterval.build(name: "Test", steps: finishSteps, now: t0)
+        let ends = running.timerEnds(after: t0)
+        check(ends.count == 8 && ends.first == t0.addingTimeInterval(40 * 60) && ends.last == t0.addingTimeInterval(63 * 60),
+              "it rings after each of the 8 steps and rests, the last time when the program is over")
+        running.activeInterval?.index = 1
+        running.activeInterval?.phaseStartedAt = ends[0]
+        check(running.timerEnds(after: ends[0]) == Array(ends.dropFirst()), "a step running out changes none of the later times")
+        running.activeInterval?.pausedRemaining = 60
+        check(running.timerEnds(after: ends[0]).isEmpty, "paused: nothing rings")
+        var open = MTData()
+        open.activeSession = MTActiveSession(type: .pump, start: t0)
+        check(open.timerEnds(after: t0).isEmpty, "a stopwatch without a limit never rings")
+        open.settings.limitMinutes[MTType.pump.rawValue] = 10
+        check(open.timerEnds(after: t0) == [t0.addingTimeInterval(600)], "with one it rings at the limit")
+        check(open.timerEnds(after: t0.addingTimeInterval(601)).isEmpty, "…once")
+        var stamina = MTData()
+        stamina.activeStamina = MTActiveStamina(start: t0, goalSeconds: 1200, accumulated: 300, runningSince: t0.addingTimeInterval(400))
+        check(stamina.timerEnds(after: t0.addingTimeInterval(400)) == [t0.addingTimeInterval(1300)], "the goal counts what's already done")
+        stamina.activeStamina?.runningSince = nil
+        stamina.activeStamina?.cooldownUntil = t0.addingTimeInterval(700)
+        check(stamina.timerEnds(after: t0.addingTimeInterval(640)) == [t0.addingTimeInterval(700)], "cooling down: it rings when that's over")
         print("PASS: More Training checks")
     }
 }
