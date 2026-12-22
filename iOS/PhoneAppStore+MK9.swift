@@ -195,19 +195,28 @@ extension PhoneAppStore {
         return nil
     }
 
-    /// Today's gym session, ready to start: the split's, adjusted for the week, or the one you picked.
+    var sessionToday: WorkoutRoutine? { session(on: .now) }
+
+    /// The next three days' sessions, for the Watch.
+    var nextSessions: [PlannedSession] {
+        let today = Calendar.current.startOfDay(for: .now)
+        return (0..<3).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }
+            .compactMap { day in session(on: day).map { PlannedSession(day: day, routine: $0) } }
+    }
+
+    /// A day's gym session, ready to start: the split's, adjusted for the week, or the one you picked.
     /// nil once you've trained, and on days without one.
-    var sessionToday: WorkoutRoutine? {
-        guard case .gym(let slot, let id, let chosen) = dayOn(.now), !trainedOn(.now),
+    private func session(on date: Date) -> WorkoutRoutine? {
+        guard case .gym(let slot, let id, let chosen) = dayOn(date), !trainedOn(date),
               var routine = routines.first(where: { $0.id == id && !$0.exercises.isEmpty }) else { return nil }
         if chosen { return routine }
-        guard let slot, let day = splitDay(on: .now) else { return FixedSplit.lighter(routine) }   // rotating routines: moved here for a night out
+        guard let slot, let day = splitDay(on: date) else { return FixedSplit.lighter(routine) }   // rotating routines: moved here for a night out
         if day.compensate { routine = FixedSplit.compensated(routine, slot: slot) }
         if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4/24.5: moved for a night out, one set less per muscle
         if day.beforeBasketball { routine = FixedSplit.easierBeforeBasketball(routine) }   // MK25.2
         routine = FixedSplit.withAbs(routine, slot: slot)   // MK27: chest and back days end with one abs exercise
         // MK25: Saturday and Sunday are the longer sessions, finished with a 10–20 min run.
-        if [1, 7].contains(Calendar.current.component(.weekday, from: .now)) { routine = FixedSplit.withWeekendRun(routine) }
+        if [1, 7].contains(Calendar.current.component(.weekday, from: date)) { routine = FixedSplit.withWeekendRun(routine) }
         return routine
     }
 

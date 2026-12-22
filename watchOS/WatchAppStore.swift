@@ -5,6 +5,7 @@ import Combine
 
 private struct WatchPersistedState: Codable {
     var routines: [WorkoutRoutine]
+    var sessions: [PlannedSession]?
     var workoutLogs: [WorkoutLog]
     var activeWorkout: ActiveWorkoutState?
     var profile: UserProfile?
@@ -15,6 +16,14 @@ final class WatchAppStore: ObservableObject {
     static let shared = WatchAppStore()
 
     @Published var routines: [WorkoutRoutine] = []
+    /// MK28: what the iPhone has planned for the next days.
+    @Published private(set) var sessions: [PlannedSession] = []
+
+    /// Today's session with its abs, make-up sets or weekend run; nil once you've trained.
+    var todaySession: WorkoutRoutine? {
+        guard !workoutLogs.contains(where: { $0.countsAsTraining && Calendar.current.isDateInToday($0.startedAt) }) else { return nil }
+        return sessions.first { Calendar.current.isDateInToday($0.day) }?.routine
+    }
     @Published var workoutLogs: [WorkoutLog] = []
     @Published var profile = UserProfile()
     @Published var activeWorkout: ActiveWorkoutState?
@@ -117,6 +126,7 @@ final class WatchAppStore: ObservableObject {
 
     private func applySnapshot(_ snapshot: AppSnapshot) {
         routines = snapshot.routines
+        sessions = snapshot.sessions ?? []
         if let incoming = snapshot.profile { profile = incoming }
         // Keep any Watch-only workouts the iPhone hasn't received yet.
         let phoneIDs = Set(snapshot.workoutLogs.map(\.id))
@@ -608,6 +618,7 @@ final class WatchAppStore: ObservableObject {
         guard let data = try? Data(contentsOf: stateURL),
               let saved = try? JSONDecoder.gymForge.decode(WatchPersistedState.self, from: data) else { return }
         routines = saved.routines
+        sessions = saved.sessions ?? []
         workoutLogs = saved.workoutLogs
         if let savedProfile = saved.profile { profile = savedProfile }
         if let active = saved.activeWorkout, abs(active.startedAt.timeIntervalSinceNow) < 6 * 3600 {
@@ -616,7 +627,7 @@ final class WatchAppStore: ObservableObject {
     }
 
     private func saveToDisk() {
-        let state = WatchPersistedState(routines: routines, workoutLogs: workoutLogs, activeWorkout: activeWorkout, profile: profile)
+        let state = WatchPersistedState(routines: routines, sessions: sessions, workoutLogs: workoutLogs, activeWorkout: activeWorkout, profile: profile)
         do {
             let data = try JSONEncoder.gymForge.encode(state)
             try data.write(to: stateURL, options: [.atomic])

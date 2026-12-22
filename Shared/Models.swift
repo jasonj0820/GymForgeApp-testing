@@ -605,6 +605,16 @@ public struct UserProfile: Codable, Hashable {
 
 // MARK: - Snapshot (persistence + iPhone -> Watch sync)
 
+public struct PlannedSession: Codable {
+    public var day: Date
+    public var routine: WorkoutRoutine
+
+    public init(day: Date, routine: WorkoutRoutine) {
+        self.day = day
+        self.routine = routine
+    }
+}
+
 public struct AppSnapshot: Codable {
     public var routines: [WorkoutRoutine]
     public var workoutLogs: [WorkoutLog]
@@ -614,6 +624,8 @@ public struct AppSnapshot: Codable {
     public var extras: GymExtras?
     /// Runs and basketball (details: route, splits, zones). iPhone only.
     public var cardioSessions: [CardioSession]?
+    /// MK28: the next days' gym sessions as they'll be done (abs, make-up sets, weekend run). Sent to the Watch only.
+    public var sessions: [PlannedSession]?
 
     public init(routines: [WorkoutRoutine], workoutLogs: [WorkoutLog], weeklyGoal: Int, profile: UserProfile? = nil,
                 extras: GymExtras? = nil) {
@@ -633,7 +645,7 @@ public struct AppSnapshot: Codable {
         var latest = Set<UUID>()
         var bests = Set<UUID>()
         var seenKeys = Set<String>()
-        for exercise in routines.flatMap(\.allExercises) where seenKeys.insert(exercise.historyKey).inserted {
+        for exercise in (routines + (sessions ?? []).map(\.routine)).flatMap(\.allExercises) where seenKeys.insert(exercise.historyKey).inserted {
             var lastNormal: UUID?
             var lastAny: UUID?
             var lastEachWay: [String: UUID] = [:]   // MK24.6: each grip keeps its own weight, on the Watch too

@@ -185,6 +185,21 @@ struct GymForgeChecks {
         skip.jump(toExercise: 0)
         check(!skip.isSkipped(skip.routine.exercises[0]) && skip.exerciseIndex == 0, "tapping a skipped exercise brings it back")
 
+        // MK28: today's abs exercise isn't in any routine; the Watch still gets its last session.
+        do {
+            let withAbs = FixedSplit.withAbs(SeedData.homeSplitRoutines[0], slot: .chest)
+            let raise = withAbs.exercises.last!.exercise
+            let log = WorkoutLog(routineID: UUID(), routineName: "Chest 1", startedAt: now, endedAt: now, exercises: [
+                ExerciseLog(exerciseID: raise.id, exerciseName: raise.name, repMinAtTime: 10, repMaxAtTime: 15, weightIncrementKgAtTime: 0,
+                            sets: [WorkoutSetLog(setNumber: 1, weightKg: 0, reps: 12)])])
+            var snapshot = AppSnapshot(routines: SeedData.homeSplitRoutines, workoutLogs: [log], weeklyGoal: 5)
+            check(snapshot.trimmedForWatch().workoutLogs.isEmpty, "an exercise in no routine isn't sent")
+            snapshot.sessions = [PlannedSession(day: now, routine: withAbs)]
+            let sent = snapshot.trimmedForWatch()
+            check(sent.workoutLogs.count == 1 && sent.sessions?.first?.routine.exercises.last?.exercise.name == raise.name,
+                  "today's session goes to the Watch with its abs and their last session")
+        }
+
         // Watch sync codec
         if let packed = try? SyncCodec.pack(.snapshot, AppSnapshot(routines: SeedData.starterRoutines, workoutLogs: logs, weeklyGoal: 4)),
            let unpacked = try? SyncCodec.unpack(packed), let snap = try? unpacked.decode(AppSnapshot.self) {

@@ -11,7 +11,7 @@
 - Eight functions each worked it out their own way and disagreed. Now your own choice (rest, sick, another workout) wins, then a session moved for a night out, then the split; a planned run or basketball sits on top of the session. Today, Plan week, the week row, the morning brief, the training nudge, bedtime, the skip question and the lock-in all use it.
 - So: "rest" and another workout really change Today; Plan week shows the split's sessions; the week row shows what's coming and the split's rest day isn't a red ✗; the gym-bag step, wake-up list and bedtime know about split sessions; the abs step no longer shows up on training days.
 - Changing a day replans what was already scheduled for it straight away (the "head to the gym" nudge used to still come on a day marked as rest).
-- Today's session keeps its abs, make-up sets and weekend run wherever it's started or previewed from.
+- Today's session keeps its abs, make-up sets and weekend run wherever it's started or previewed from. The **Watch** lists it first ("TODAY"; the iPhone sends the next three days' sessions).
 
 **Merged or removed**
 - **Change today** on the top card replaces "Going out?", "Rest day today", "Going out this week?", the two going-out items in the + menu and Sergeant Cluck's "Not today". Resting asks why and uses his weekly snooze if it's free. "Tonight's a big one" is in the going-out planner.

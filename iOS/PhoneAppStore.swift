@@ -1319,10 +1319,16 @@ final class PhoneAppStore: ObservableObject {
     }
 
     /// MK23: at most one send per burst of changes. Every tick of a box used to pack and send the lot.
+    private var watchSnapshot: AppSnapshot {
+        var copy = snapshot
+        copy.sessions = nextSessions
+        return copy.trimmedForWatch()
+    }
+
     func pushSnapshotToWatch() {
         guard writer.isActive else {
             // Not on screen (a notification button, a Watch message): send now, the app may be paused next.
-            watchBridge.sync(snapshot: snapshot.trimmedForWatch())
+            watchBridge.sync(snapshot: watchSnapshot)
             return
         }
         guard !watchPushWaiting else { return }
@@ -1331,7 +1337,7 @@ final class PhoneAppStore: ObservableObject {
             try? await Task.sleep(nanoseconds: 700_000_000)
             guard let self else { return }
             self.watchPushWaiting = false
-            self.watchBridge.sync(snapshot: self.snapshot.trimmedForWatch())
+            self.watchBridge.sync(snapshot: self.watchSnapshot)
         }
     }
     private var watchPushWaiting = false

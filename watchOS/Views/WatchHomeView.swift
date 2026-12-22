@@ -4,26 +4,18 @@ struct WatchHomeView: View {
     @EnvironmentObject private var store: WatchAppStore
 
     var body: some View {
+        let today = store.todaySession
         NavigationStack {
             List {
+                if let today {
+                    Section { row(today, label: "TODAY") }
+                }
                 if store.routines.isEmpty {
                     Text("Open Splitday on iPhone to sync your routines.")
                         .foregroundStyle(.secondary)
                     Button("Sync now", systemImage: "arrow.triangle.2.circlepath") { store.requestSync() }
                 } else {
-                    ForEach(store.routines) { routine in
-                        Button {
-                            Task { await store.beginFromWatch(routine) }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(routine.name).font(.headline)
-                                Text("\(routine.exercises.count) exercises")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .disabled(routine.exercises.isEmpty)
-                    }
+                    ForEach(store.routines.filter { $0.id != today?.id }) { row($0) }
                 }
 
                 Section {
@@ -60,5 +52,20 @@ struct WatchHomeView: View {
             }
             .navigationTitle("Splitday")
         }
+    }
+
+    private func row(_ routine: WorkoutRoutine, label: String? = nil) -> some View {
+        Button {
+            Task { await store.beginFromWatch(routine) }
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                if let label { Text(label).font(.caption2.bold()).foregroundStyle(.orange) }
+                Text(routine.name).font(.headline)
+                Text("\(routine.exercises.count) exercises")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .disabled(routine.exercises.isEmpty)
     }
 }
