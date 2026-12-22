@@ -585,7 +585,7 @@ struct GymForgeChecks {
                                      suggestions: [CoachSuggestion(exerciseKey: press11.historyKey, exerciseName: press11.name, text: "Drop to 3 sets", kind: .other)])
         check(intro11.moment == .intro && intro11.headline.contains("First up: Bench Press") && intro11.reminders.count == 1,
               "session intro names the first exercise and reminds you of the accepted plan")
-        check(intro11.reasons.contains("Beat 24 reps") && intro11.reasons.contains { $0.contains("equipment unavailable") },
+        check(intro11.reasons.contains("Beat 24 reps") && intro11.reasons.contains { $0.contains("equipment taken") },
               "Explain, Sergeant includes the plan reason and today's context")
 
         // MK11.2: bedtime nags
