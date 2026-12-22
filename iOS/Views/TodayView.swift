@@ -66,7 +66,7 @@ extension PhoneAppStore {
         case .rest(let chosen):
             if !chosen, let abs = restDayAbs(next: next) { return abs }
             if chosen, goingOut(on: .now) == nil {
-                return .rest(title: "Rest day", notes: ["You're resting today. Changed your mind? It's under Change today."], next: next)
+                return .rest(title: "Rest day", notes: ["Changed your mind? It's under Change today."], next: next)
             }
             let split = splitDay(on: .now)
             return .rest(title: split?.title ?? "Going out: no gym today", notes: split?.notes ?? [], next: next)

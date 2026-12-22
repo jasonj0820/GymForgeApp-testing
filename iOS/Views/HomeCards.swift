@@ -146,6 +146,7 @@ struct HomeHeroCard: View {
             Button("Start now") { Task { await store.startWorkout(routine) } }
                 .buttonStyle(.quiet)
                 .controlSize(.small)
+                .font(.subheadline)
                 .disabled(routine.exercises.isEmpty)
         }
         .padding(.top, 2)
@@ -162,6 +163,7 @@ struct HomeHeroCard: View {
                 Button("Start") { cardioSetup = kind }
                     .buttonStyle(.quiet)
                     .controlSize(.small)
+                    .font(.subheadline)
                     .disabled(store.phoneRecorder.isActive)
             }
         }
@@ -247,7 +249,7 @@ struct HomeHeroCard: View {
 
     private func rest(title: String, lines: [String], next: WorkoutRoutine?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            eyebrow("Rest day", "moon.zzz.fill")
+            eyebrow(title == "Rest day" ? "Today" : "Rest day", "moon.zzz.fill")
             Text(title).font(.title.bold())
             notes(lines)
             blockLine
