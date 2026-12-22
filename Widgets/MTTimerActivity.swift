@@ -353,11 +353,11 @@ struct MTWidgetControlIntent: LiveActivityIntent {
 /// Set by the app at launch; does nothing in the widget extension.
 @MainActor
 enum MTWidgetControl {
-    static var handler: ((MTWidgetAction) -> Void)?
+    static var handler: (@MainActor (MTWidgetAction) async -> Void)?
 
-    static func run(_ raw: String) {
+    static func run(_ raw: String) async {
         guard let action = MTWidgetAction(rawValue: raw) else { return }
-        handler?(action)
+        await handler?(action)
     }
 }
 

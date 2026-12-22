@@ -15,7 +15,10 @@ struct GymForgeApp: App {
 
     init() {
         // MK20.6: the More Training widget's buttons run here (LiveActivityIntent → app process).
-        MTWidgetControl.handler = { MTLiveTimer.handleWidget($0) }
+        MTWidgetControl.handler = {
+            MTLiveTimer.handleWidget($0)
+            await TimerAlarm.settled()   // MK28.1
+        }
         // MK24: the workout Live Activity's Done button logs the planned set here.
         WorkoutWidgetControl.handler = { PhoneAppStore.shared.completeSetFromLockScreen() }
         // MK24 (111, 117): the routine widget's ticks and the routine reminders' Done buttons.
@@ -26,7 +29,8 @@ struct GymForgeApp: App {
             StepTimers.shared.press(action, alarmID: id)
             // MK28.1: the workout's rest alarm, and More Training's.
             if id == ReminderScheduler.restAlarmID { ReminderScheduler.cancelRestEnd() }
-            if MTVault.alarmIDs.contains(id) { await MTVault.shared.alarmStopped() }
+            if MTVault.isAlarm(id) { MTVault.shared.alarmStopped() }
+            await TimerAlarm.settled()
         }
         StepTimers.shared.onDone = { PhoneAppStore.shared.tickRoutineStep($0.taskID, now: $0.started) }
         StepTimers.shared.onChange = { RoutineStepReminders.reschedule(store: PhoneAppStore.shared) }
