@@ -5,10 +5,18 @@ import Foundation
 extension PhoneAppStore {
     // MARK: Lift goals (72)
 
-    func liftGoal(for exercise: ExerciseDefinition) -> Double? { extras.liftGoals[exercise.historyKey] }
+    /// MK29: on the usual lift's scale, also one set on other kit before it was linked.
+    func liftGoal(for exercise: ExerciseDefinition) -> Double? {
+        let usual = usualLift(exercise).historyKey
+        return extras.liftGoals[usual] ?? liftLinks.compactMap { key, link in
+            link.usualKey == usual ? extras.liftGoals[key].map { ($0 / link.ratio * 2).rounded() / 2 } : nil
+        }.max()
+    }
 
     func setLiftGoal(_ kg: Double?, for exercise: ExerciseDefinition) {
-        extras.liftGoals[exercise.historyKey] = kg.flatMap { $0 > 0 ? $0 : nil }
+        let usual = usualLift(exercise).historyKey
+        for (key, link) in liftLinks where link.usualKey == usual { extras.liftGoals[key] = nil }
+        extras.liftGoals[usual] = kg.flatMap { $0 > 0 ? $0 : nil }
         saveExtras()
     }
 
@@ -26,7 +34,8 @@ extension PhoneAppStore {
 
     /// Exercises with a goal, matched back to their definitions.
     var goalExercises: [ExerciseDefinition] {
-        progressExercises.filter { extras.liftGoals[$0.historyKey] != nil }
+        var seen = Set<String>()
+        return progressExercises.map(usualLift).filter { liftGoal(for: $0) != nil && seen.insert($0.historyKey).inserted }
     }
 
     // MARK: Week changes (73)

@@ -92,8 +92,8 @@ struct ComparePeriodsView: View {
             .pickerStyle(.segmented)
             .listRowBackground(Color.clear)
             if let periods {
-                let before = PeriodStats.make(store.workoutLogs, from: periods.0.start, to: periods.0.end)
-                let now = PeriodStats.make(store.workoutLogs, from: periods.1.start, to: periods.1.end)
+                let before = PeriodStats.make(store.progressLogs, from: periods.0.start, to: periods.0.end)
+                let now = PeriodStats.make(store.progressLogs, from: periods.1.start, to: periods.1.end)
                 let labels = periods.2
                 Section {
                     row("Sessions", before.sessions, now.sessions)
@@ -183,7 +183,7 @@ struct YearInReviewView: View {
     @State private var year = Calendar.current.component(.year, from: .now)
 
     var body: some View {
-        let review = YearReview.make(store.workoutLogs, year: year, weekGoal: max(1, store.weeklyGoal - 1))
+        let review = YearReview.make(store.progressLogs, year: year, weekGoal: max(1, store.weeklyGoal - 1))
         ScrollView {
             VStack(spacing: 16) {
                 Stepper("\(String(year))", value: $year, in: 2015...Calendar.current.component(.year, from: .now))
