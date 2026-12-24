@@ -283,7 +283,7 @@ struct DemoRoot: View {
 
     static let tabs = ["today", "workouts", "routine", "progress", "body"]
     /// Today, with something going on.
-    static let todays = ["workout", "grip", "lockin", "timer", "rest", "done"]
+    static let todays = ["workout", "grip", "kit", "outlier", "lockin", "timer", "rest", "done"]
 
     /// Tonight if it's Friday, else the next Friday.
     static var comingFriday: Date {
@@ -314,10 +314,25 @@ struct DemoRoot: View {
                         if name == "workout" || name == "grip", let routine = store.routines.first { await store.startWorkout(routine) }
                         // MK24.6: a different grip today, to show "its own weight" and Same weight.
                         if name == "grip", let item = store.activeWorkout?.currentItem { store.setVariation("Wide grip", for: item) }
+                        // MK29: a lift on other kit, between sets; and a weight that's far off.
+                        if name == "kit" || name == "outlier" {
+                            store.demoOtherKit()
+                            await store.startWorkout(SeedData.homeChest1)
+                            if let target = store.activeWorkout?.currentItem.map({ store.prefill(for: $0) }) {
+                                store.completeSetOnPhone(weightKg: name == "kit" ? target.weightKg : 2 * target.weightKg, reps: target.reps, rir: 2)
+                            }
+                        }
                     }
             } else if name == "lockinsummary" {
                 Color.clear.task { store.demoLockIn() }
                     .overlay { if let lock = store.lockIn { LockInSummaryView(lockIn: lock) } }
+            } else if name == "liftkit" || name == "link", let smith = SeedData.homeChest1.exercises.first?.exercise {
+                // MK29: the usual lift's page with the other kit on it, and changing the conversion.
+                Group {
+                    if store.liftLinks.isEmpty { Color.clear.task { store.demoOtherKit() } }
+                    else if name == "link" { LiftLinkSheet(exercise: smith) }
+                    else { NavigationStack { LiftDetailView(exercise: smith, range: .threeMonths) } }
+                }
             } else if name == "nightout" || name == "nightouts" {
                 // MK24.5: the night-out planner has its own navigation: the coming Friday, or the list of nights.
                 NightOutPlanner(night: name == "nightout" ? Self.comingFriday : nil)

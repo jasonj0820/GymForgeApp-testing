@@ -137,6 +137,22 @@ extension PhoneAppStore {
                                usualReps: usual.reps, rir: rir)
     }
 
+    /// For the pictures of demo mode: the last two weeks' chest presses done on a Smith machine.
+    func demoOtherKit() {
+        let since = Date.now.addingTimeInterval(-14 * 86_400)
+        guard Demo.isOn, let smith = SeedData.homeChest1.exercises.first?.exercise else { return }
+        workoutLogs = withRecords(workoutLogs.map { workout in
+            var workout = workout
+            for index in workout.exercises.indices where workout.startedAt > since && workout.exercises[index].exerciseName == "Chest Press" {
+                workout.exercises[index].exerciseName = smith.name
+                for set in workout.exercises[index].sets.indices {
+                    workout.exercises[index].sets[set].weightKg = (workout.exercises[index].sets[set].weightKg * 1.2 / 5).rounded() * 5
+                }
+            }
+            return workout
+        })
+    }
+
     /// Your answer: it counts, or it's kept in the log but left out of records, progress and next time's targets.
     func answerOutlier(_ question: OutlierQuestion, outlier: Bool) {
         completeSetOnPhone(weightKg: question.weightKg, reps: question.reps, rir: question.rir, checked: true, outlier: outlier)
