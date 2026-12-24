@@ -23,6 +23,7 @@ struct EditSetView: View {
     @State private var minutesText = ""
     @State private var kmText = ""
     @State private var effort: Int?
+    @State private var outlier = false   // MK29
     @State private var loaded = false
     @State private var confirmDelete = false
     @State private var originalMinutesText = ""
@@ -58,6 +59,7 @@ struct EditSetView: View {
                             Text("3").tag(Int?.some(3))
                             Text("4+").tag(Int?.some(4))
                         }
+                        Toggle("Outlier: leave it out of my progress", isOn: $outlier)
                     }
                 } header: {
                     Text("\(exercise.name) · " + (exercise.isCardio ? "Cardio" : "Set \(set.setNumber)"))
@@ -114,6 +116,7 @@ struct EditSetView: View {
         originalMinutesText = minutesText
         kmText = set.distanceKm.map { GFFormat.km($0) } ?? ""
         effort = set.rir
+        outlier = set.outlier == true
     }
 
     private func save() {
@@ -127,7 +130,7 @@ struct EditSetView: View {
                           distanceKm: (km ?? 0) > 0 ? km : nil, rir: nil)
         } else {
             guard let weight = number(weightText), let reps = Int(repsText.trimmingCharacters(in: .whitespaces)) else { return }
-            store.editSet(id: target.id, weightKg: max(0, weight), reps: max(0, reps), rir: effort)
+            store.editSet(id: target.id, weightKg: max(0, weight), reps: max(0, reps), rir: effort, outlier: outlier)
         }
         dismiss()
     }

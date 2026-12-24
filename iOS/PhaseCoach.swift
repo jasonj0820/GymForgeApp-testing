@@ -1,20 +1,20 @@
 import Foundation
 
-/// Phase-aware analysis: plateaus (and why), muscle / strength trends, bulk & cut rate,
-/// deload and mini-cut suggestions, weak points, weekly wins and phase report cards.
+/// Phase-aware analysis: muscle / strength trends, bulk & cut rate, strength drops on a cut, mini-cut suggestions,
+/// weekly wins and phase report cards. MK29: stuck lifts, deloads and sets per muscle are CoachBrain's.
 /// "Cautious" by design: 4-week averages, and muscle-loss warnings need strength to drop too.
 struct PhaseCoach {
     let phase: NutritionPhase
     let phaseRecord: PhaseRecord?
     let logs: [WorkoutLog]
-    let routines: [WorkoutRoutine]
+    /// The lifts you train now.
+    let exercises: [ExerciseDefinition]
     let weights: [BodyMetricPoint]
     let fats: [BodyMetricPoint]
     let sleep: [SleepNight]
     let nutrition: [NutritionDay]
     let proteinTarget: Double?
     let weeklyGoal: Int
-    let deloadUntil: Date?
     let miniCutThreshold: Double
     var now: Date = .now
 
@@ -153,7 +153,7 @@ struct PhaseCoach {
                        severe: true)
     }
 
-    // MARK: - Plateaus
+    // MARK: - Lifts that need attention
 
     struct Plateau: Identifiable {
         let id: String
@@ -161,41 +161,32 @@ struct PhaseCoach {
         let kind: Kind
         let headline: String
         let advice: [String]
+        /// MK29: a stuck lift's one answer, the same as in Coach → Suggested changes.
+        var answer: CoachProposal? = nil
         enum Kind { case stalled, strengthDrop }
     }
 
-    /// Plateau / cut strength-drop check for one exercise (nil = fine).
-    func plateau(for exercise: ExerciseDefinition) -> Plateau? {
+    /// On a cut, flat strength is the goal: only a real drop (5%+ since the start of the cut) is flagged.
+    var strengthDrops: [Plateau] {
+        guard phase == .cutting else { return [] }
+        var seen = Set<String>()
+        return exercises.filter { seen.insert($0.historyKey).inserted }.compactMap(strengthDrop)
+    }
+
+    private func strengthDrop(_ exercise: ExerciseDefinition) -> Plateau? {
         guard !exercise.isCardio else { return nil }
-        // MK11.1: more cautious — 4 normal sessions spanning 3+ weeks before anything is called a plateau.
         let points = history(exercise).filter { $0.date >= daysAgo(84) }
         guard points.count >= 5, let last = points.last, last.date >= daysAgo(30) else { return nil }
-        let recent = points.suffix(4)
-        let earlier = points.dropLast(4)
-        guard let firstRecent = recent.first?.date, last.date.timeIntervalSince(firstRecent) >= 21 * 86_400 else { return nil }
-        let recentBest = recent.map { $0.log.estimatedOneRepMaxKg }.max() ?? 0
-        let earlierBest = earlier.map { $0.log.estimatedOneRepMaxKg }.max() ?? 0
-        guard earlierBest > 0 else { return nil }
-
-        if phase == .cutting {
-            // On a cut, flat strength is the goal. Only flag a real drop.
-            let phaseStart = phaseRecord?.start ?? daysAgo(84)
-            let reference = points.filter { $0.date <= phaseStart.addingTimeInterval(21 * 86_400) }
-                .map { $0.log.estimatedOneRepMaxKg }.max() ?? earlierBest
-            // Both of the last two sessions have to be down — one bad day isn't strength loss.
-            let lastTwo = points.suffix(2).map { $0.log.estimatedOneRepMaxKg }.max() ?? 0
-            guard lastTwo < reference * 0.95 else { return nil }
-            let drop = (1 - lastTwo / reference) * 100
-            return Plateau(id: exercise.historyKey, exercise: exercise, kind: .strengthDrop,
-                           headline: String(format: "Strength down %.0f%% since the start of the cut", drop),
-                           advice: Array(cutAdvice(exercise).prefix(3)))
-        }
-
-        guard recentBest <= earlierBest else { return nil }
-        let weeks = Int(last.date.timeIntervalSince(firstRecent) / (7 * 86_400))
-        return Plateau(id: exercise.historyKey, exercise: exercise, kind: .stalled,
-                       headline: "No progress in \(recent.count) sessions over \(weeks) weeks",
-                       advice: Array(stallCauses(exercise, recent: Array(recent.map { $0.log }), all: points).prefix(3)))
+        let earlierBest = points.dropLast(4).map { $0.log.estimatedOneRepMaxKg }.max() ?? 0
+        let phaseStart = phaseRecord?.start ?? daysAgo(84)
+        let reference = points.filter { $0.date <= phaseStart.addingTimeInterval(21 * 86_400) }
+            .map { $0.log.estimatedOneRepMaxKg }.max() ?? earlierBest
+        // Both of the last two sessions have to be down — one bad day isn't strength loss.
+        let lastTwo = points.suffix(2).map { $0.log.estimatedOneRepMaxKg }.max() ?? 0
+        guard reference > 0, lastTwo < reference * 0.95 else { return nil }
+        return Plateau(id: exercise.historyKey, exercise: exercise, kind: .strengthDrop,
+                       headline: String(format: "Strength down %.0f%% since the start of the cut", (1 - lastTwo / reference) * 100),
+                       advice: Array(cutAdvice(exercise).prefix(3)))
     }
 
     private func cutAdvice(_ exercise: ExerciseDefinition) -> [String] {
@@ -235,115 +226,12 @@ struct PhaseCoach {
         return "Protein is averaging \(Int(avg)) g vs your \(Int(target)) g target — fix that before changing the program."
     }
 
-    private func stallCauses(_ exercise: ExerciseDefinition, recent: [ExerciseLog], all: [(date: Date, log: ExerciseLog)]) -> [String] {
-        var tips: [String] = []
-        let recentSets = recent.flatMap(\.sets)
-        let rated = recentSets.compactMap(\.rir)
-        if (rated.count >= 3 && Double(rated.filter { $0 == 0 }.count) / Double(rated.count) >= 0.5) || (averageSleep.map { $0 < 6.5 } ?? false) {
-            tips.append("Fatigue, not strength: lots of sets to failure or short sleep. Take a light session (or a deload week), then come back.")
-        }
+    /// MK29: what the scale or the food log says is holding a stuck lift back (nil: nothing).
+    var foodNote: String? {
         if phase == .bulking, let pct = weeklyWeightPercent, pct < 0.1 {
-            tips.append("You're not actually gaining weight (\(String(format: "%+.2f", pct))%/week). Add about 200 kcal a day — muscle needs a surplus.")
+            return "You're not actually gaining weight (\(String(format: "%+.2f", pct))% a week). Add about 200 kcal a day: muscle needs a surplus."
         }
-        if let protein = proteinShortfall { tips.append(protein) }
-        if let first = all.first?.date, first <= daysAgo(56) {
-            let swap = exercise.alternativeList.first?.name
-            tips.append(swap.map { "You've done this for 8+ weeks — swap to \($0) for 4–6 weeks, then come back." }
-                        ?? "You've done this for 8+ weeks — switch to a variation (incline, dumbbell, machine) for 4–6 weeks.")
-        }
-        let topReps = recent.map(\.repsAtBestWeight)
-        if !topReps.isEmpty, topReps.allSatisfy({ $0 <= exercise.repMin + 1 }) {
-            tips.append("Reps are stuck at the bottom of the range — drop the weight ~5–10% and rebuild to \(exercise.repMax) reps.")
-        } else {
-            tips.append("Add one set, or run a lower rep range (e.g. \(max(exercise.repMin - 3, 4))–\(max(exercise.repMax - 4, 6))) for 4 weeks with 3-second lowering.")
-        }
-        return tips
-    }
-
-    func plateaus(in routine: WorkoutRoutine) -> [Plateau] {
-        var seen = Set<String>()
-        return routine.exercises.compactMap { item in
-            guard seen.insert(item.exercise.historyKey).inserted else { return nil }
-            return plateau(for: item.exercise)
-        }
-    }
-
-    /// All distinct exercises in your routines that are stalled.
-    var allPlateaus: [Plateau] {
-        var seen = Set<String>()
-        return routines.flatMap(\.exercises).compactMap { item in
-            guard seen.insert(item.exercise.historyKey).inserted else { return nil }
-            return plateau(for: item.exercise)
-        }
-    }
-
-    // MARK: - Auto deload
-
-    var deloadSuggestion: Warning? {
-        if let until = deloadUntil, until > daysAgo(28) { return nil }
-        if logs.contains(where: { $0.isDeload == true && $0.startedAt >= daysAgo(28) }) { return nil }
-        let trained = Set(logs.filter { $0.startedAt >= daysAgo(21) }.flatMap(\.exercises).filter { !$0.isCardio }
-            .map { ExerciseLog.key(for: $0.exerciseName) })
-        let stalled = allPlateaus.filter { $0.kind == .stalled && trained.contains($0.exercise.historyKey) }
-        guard stalled.count >= 3 || (trained.count >= 4 && Double(stalled.count) / Double(trained.count) >= 0.4) else { return nil }
-        var signals: [String] = []
-        if failureShare >= 0.4 { signals.append("\(Int(failureShare * 100))% of rated sets to failure") }
-        if let sleep = averageSleep, sleep < 6.5 { signals.append(String(format: "sleep averaging %.1f h", sleep)) }
-        if let hr = RecoveryTrend.change(logs: logs), hr.recent < hr.baseline * 0.9 { signals.append("heart-rate recovery down") }
-        guard !signals.isEmpty else { return nil }
-        return Warning(id: "deload", title: "Time for a deload week",
-                       message: "\(stalled.count) lifts have stalled and " + signals.joined(separator: ", ") + ". A week at one less set and ~10% lighter usually brings strength back.",
-                       severe: false)
-    }
-
-    // MARK: - Weak points
-
-    struct WeakPoint: Identifiable {
-        let id: ExerciseCategory
-        let sets: Double
-        let progress: Double?
-        let message: String
-    }
-
-    var weakPoints: [WeakPoint] {
-        let lookup = MuscleVolume.lookup(from: routines)
-        let volume = MuscleVolume.weeklyAverage(logs: logs, weeks: 4, now: now, categoryLookup: lookup)
-        // Strength progress per muscle: best e1RM in the last 4 weeks vs weeks 5–8.
-        var progress: [ExerciseCategory: [Double]] = [:]
-        var best: [String: (category: ExerciseCategory, recent: Double, old: Double)] = [:]
-        for workout in logs where workout.startedAt >= daysAgo(56) && !workout.isAtypical {
-            for exercise in workout.exercises where !exercise.isCardio && exercise.estimatedOneRepMaxKg > 0 {
-                let key = exercise.trendKey
-                let category = exercise.category ?? lookup[ExerciseLog.key(for: exercise.exerciseName)] ?? ExerciseCategory.guess(from: exercise.exerciseName)
-                var entry = best[key] ?? (category, 0, 0)
-                if workout.startedAt >= daysAgo(28) { entry.recent = max(entry.recent, exercise.estimatedOneRepMaxKg) }
-                else { entry.old = max(entry.old, exercise.estimatedOneRepMaxKg) }
-                best[key] = entry
-            }
-        }
-        for entry in best.values where entry.recent > 0 && entry.old > 0 {
-            progress[entry.category, default: []].append((entry.recent / entry.old - 1) * 100)
-        }
-        let main: [ExerciseCategory] = [.chest, .back, .shoulders, .legs, .biceps, .triceps]
-        let trainedGroups = main.filter { (volume[$0] ?? 0) > 0 || progress[$0] != nil }
-        guard trainedGroups.count >= 3 else { return [] }
-        let avgProgress: [ExerciseCategory: Double] = progress.mapValues { $0.reduce(0, +) / Double($0.count) }
-        let overall = avgProgress.values.isEmpty ? 0 : avgProgress.values.reduce(0, +) / Double(avgProgress.count)
-
-        var result: [WeakPoint] = []
-        for group in main {
-            let sets = volume[group] ?? 0
-            let prog = avgProgress[group]
-            let minimum: Double = (group == .biceps || group == .triceps) ? 6 : 10
-            if sets < minimum {
-                result.append(WeakPoint(id: group, sets: sets, progress: prog,
-                    message: String(format: "%@: %.0f sets/week — below the ~%.0f that grows muscle. Add 2–3 sets (a new exercise or an extra set on an existing one).", group.title, sets, minimum)))
-            } else if let prog, prog < overall - 3, prog < 1 {
-                result.append(WeakPoint(id: group, sets: sets, progress: prog,
-                    message: String(format: "%@: strength %+.1f%% vs %+.1f%% overall. Train it first in the session and add a set.", group.title, prog, overall)))
-            }
-        }
-        return Array(result.sorted { ($0.progress ?? -99) < ($1.progress ?? -99) }.prefix(3))
+        return proteinShortfall
     }
 
     // MARK: - Mini-cut

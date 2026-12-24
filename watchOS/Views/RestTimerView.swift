@@ -4,6 +4,8 @@ struct RestTimerView: View {
     @EnvironmentObject private var store: WatchAppStore
     @EnvironmentObject private var workout: WatchWorkoutManager
     let state: ActiveWorkoutState
+    /// MK29: your coach between sets: how that one went, and what's next.
+    @State private var said: String?
 
     var body: some View {
         ScrollView {
@@ -29,6 +31,8 @@ struct RestTimerView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+
+                if let said { Text(said).font(.caption2).multilineTextAlignment(.center) }
 
                 HStack {
                     Button("+30s") { store.addRest(seconds: 30) }
@@ -62,6 +66,7 @@ struct RestTimerView: View {
                 }
             }
         }
+        .task(id: state.revision) { said = CluckCoach.afterSet(state: state, logs: store.workoutLogs) }
     }
 }
 

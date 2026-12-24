@@ -56,6 +56,8 @@ public struct ExerciseDefinition: Identifiable, Codable, Hashable {
     public var equipment: String?
     /// What the typed number means on this machine (total, per side, per hand, pin-stack level).
     public var load: LoadConvention?
+    /// MK29: today's last set goes to failure (the split's make-up days), so its target says so too.
+    public var lastSetToFailure: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -189,6 +191,8 @@ public struct WorkoutSetLog: Identifiable, Codable, Hashable {
     /// MK25.3: the weight on the machine when an equivalent weight was in use (home gym…);
     /// `weightKg` is then on your usual scale, so progress stays continuous.
     public var actualWeightKg: Double?
+    /// MK29: you said this one's an outlier: it stays in the log, but not in records, progress or next time's targets.
+    public var outlier: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -241,7 +245,7 @@ public struct WorkoutSetLog: Identifiable, Codable, Hashable {
             if let km = distanceKm, km > 0 { text += " · \(GFFormat.km(km)) km" }
             return text
         }
-        let effort = rir.map { $0 >= 3 ? " · 3+ left" : " · \($0) left" } ?? ""
+        let effort = (rir.map { $0 >= 3 ? " · 3+ left" : " · \($0) left" } ?? "") + (outlier == true ? " · outlier" : "")
         if let here = actualWeightKg {
             return "\(GFFormat.kg(here)) kg × \(reps) (≈ \(GFFormat.kg(weightKg)) usual)" + effort
         }
@@ -287,16 +291,18 @@ public struct ExerciseLog: Identifiable, Codable, Hashable {
         self.swappedFromName = swappedFromName
     }
 
-    public var totalReps: Int { sets.reduce(0) { $0 + $1.reps } }
+    /// MK29: the sets that count (all but the outliers).
+    public var counted: [WorkoutSetLog] { sets.contains { $0.outlier == true } ? sets.filter { $0.outlier != true } : sets }
+    public var totalReps: Int { counted.reduce(0) { $0 + $1.reps } }
     /// Total kg moved (per-side and per-hand numbers doubled; pin-stack levels left out).
-    public var volumeKg: Double { sets.reduce(0) { $0 + $1.volumeKg } * (load?.volumeMultiplier ?? 1) }
-    public var bestWeightKg: Double { sets.map(\.weightKg).max() ?? 0 }
+    public var volumeKg: Double { counted.reduce(0) { $0 + $1.volumeKg } * (load?.volumeMultiplier ?? 1) }
+    public var bestWeightKg: Double { counted.map(\.weightKg).max() ?? 0 }
     /// Not meaningful for assisted exercises (less weight = stronger), so 0 keeps them out of 1RM analytics.
-    public var estimatedOneRepMaxKg: Double { isAssisted ? 0 : (sets.map(\.estimatedOneRepMaxKg).max() ?? 0) }
+    public var estimatedOneRepMaxKg: Double { isAssisted ? 0 : (counted.map(\.estimatedOneRepMaxKg).max() ?? 0) }
     public var isAssisted: Bool { ExerciseLog.isAssisted(name: exerciseName) }
     /// Assisted: the least assistance used for a full working set (lower = better).
-    public var leastAssistanceKg: Double? { sets.filter { $0.reps > 0 }.map(\.weightKg).min() }
-    public var bestSet: WorkoutSetLog? { sets.max { $0.estimatedOneRepMaxKg < $1.estimatedOneRepMaxKg } }
+    public var leastAssistanceKg: Double? { counted.filter { $0.reps > 0 }.map(\.weightKg).min() }
+    public var bestSet: WorkoutSetLog? { counted.max { $0.estimatedOneRepMaxKg < $1.estimatedOneRepMaxKg } }
     public var isCardio: Bool { category == .cardio || (!sets.isEmpty && sets.allSatisfy(\.isCardio)) }
     public var totalDurationSeconds: Double { sets.reduce(0) { $0 + ($1.durationSeconds ?? 0) } }
     public var totalDistanceKm: Double { sets.reduce(0) { $0 + ($1.distanceKm ?? 0) } }
@@ -305,7 +311,7 @@ public struct ExerciseLog: Identifiable, Codable, Hashable {
     /// Most reps achieved at the heaviest weight used.
     public var repsAtBestWeight: Int {
         let top = bestWeightKg
-        return sets.filter { abs($0.weightKg - top) < 0.001 }.map(\.reps).max() ?? 0
+        return counted.filter { abs($0.weightKg - top) < 0.001 }.map(\.reps).max() ?? 0
     }
 
     public func matches(_ exercise: ExerciseDefinition) -> Bool {
@@ -316,6 +322,22 @@ public struct ExerciseLog: Identifiable, Codable, Hashable {
     public func matches(_ other: ExerciseLog) -> Bool {
         (exerciseID == other.exerciseID || ExerciseLog.key(for: exerciseName) == ExerciseLog.key(for: other.exerciseName))
             && variationKey == other.variationKey
+    }
+
+    /// The exercise as it was set up that day.
+    public var definition: ExerciseDefinition {
+        var definition = ExerciseDefinition(name: exerciseName, category: category ?? .other, repMin: repMinAtTime, repMax: repMaxAtTime,
+                                            defaultSets: Swift.max(sets.count, 1), weightIncrementKg: weightIncrementKgAtTime)
+        definition.load = load
+        return definition
+    }
+
+    /// MK29: what "last time" and the charts read (nil when every set was an outlier).
+    public var withoutOutliers: ExerciseLog? {
+        guard sets.contains(where: { $0.outlier == true }) else { return self }
+        var copy = self
+        copy.sets = counted
+        return copy.sets.isEmpty ? nil : copy
     }
 
     public var variationKey: String { ExerciseLog.key(for: variation ?? "") }
@@ -336,8 +358,17 @@ public struct ExerciseLog: Identifiable, Codable, Hashable {
         return lower.contains("assisted") || lower.contains("assist ")
     }
 
+    /// MK29: a screen asks thousands of times, for the same few dozen names.
+    private static var keys: [String: String] = [:]
+    private static let keyLock = NSLock()
+
     public static func key(for name: String) -> String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        keyLock.lock()
+        defer { keyLock.unlock() }
+        if let known = keys[name] { return known }
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        keys[name] = key
+        return key
     }
 }
 
@@ -365,6 +396,8 @@ public struct WorkoutLog: Identifiable, Codable, Hashable {
     /// MK11.1: why this wasn't a normal session (short on time, kit taken, easy on purpose, run down).
     public var sessionTags: [SessionTag]?
     public var sessionNote: String?
+    /// MK29: done at home (nil: at the gym, or before MK29).
+    public var atHome: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -732,7 +765,7 @@ public extension Array where Element == WorkoutLog {
         var best: ExerciseLog?
         for workout in self where !workout.skipsProgression {
             if let date, workout.startedAt >= date { continue }
-            guard let match = workout.exercises.first(where: predicate) else { continue }
+            guard let match = workout.exercises.first(where: predicate)?.withoutOutliers else { continue }
             if best == nil || workout.startedAt > bestDate {
                 best = match
                 bestDate = workout.startedAt
@@ -755,7 +788,7 @@ public extension Array where Element == WorkoutLog {
     func history(for exercise: ExerciseDefinition) -> [ExerciseHistoryPoint] {
         var points: [ExerciseHistoryPoint] = []
         for workout in self {
-            if let match = workout.exercises.first(where: { $0.matches(exercise) }) {
+            if let match = workout.exercises.first(where: { $0.matches(exercise) })?.withoutOutliers {
                 points.append(ExerciseHistoryPoint(workoutID: workout.id, date: workout.startedAt, log: match))
             }
         }
@@ -802,8 +835,10 @@ public struct PRHit: Codable, Hashable, Identifiable {
     public var kind: Kind
     public var previousBest: Double
     public var newBest: Double
+    /// MK29: what it's worth on your usual kit ("54.2 kg on Bench Press"), when that's something else.
+    public var onUsual: String?
 
-    public init(id: UUID, exerciseName: String, weightKg: Double, reps: Int, kind: Kind, previousBest: Double, newBest: Double) {
+    public init(id: UUID, exerciseName: String, weightKg: Double, reps: Int, kind: Kind, previousBest: Double, newBest: Double, onUsual: String? = nil) {
         self.id = id
         self.exerciseName = exerciseName
         self.weightKg = weightKg
@@ -811,6 +846,7 @@ public struct PRHit: Codable, Hashable, Identifiable {
         self.kind = kind
         self.previousBest = previousBest
         self.newBest = newBest
+        self.onUsual = onUsual
     }
 
     public var headline: String {
@@ -824,9 +860,9 @@ public struct PRHit: Codable, Hashable, Identifiable {
     public var detail: String {
         switch kind {
         case .heaviestWeight:
-            return "+\(GFFormat.kg(newBest - previousBest)) kg over your previous best"
+            return "+\(GFFormat.kg(((newBest - previousBest) * 10).rounded() / 10)) kg over your previous best" + (onUsual.map { " · \($0)" } ?? "")
         case .estimatedOneRepMax:
-            return "Est. 1RM \(GFFormat.kg(newBest.rounded())) kg (was \(GFFormat.kg(previousBest.rounded())))"
+            return "Est. 1RM \(GFFormat.kg(newBest.rounded())) kg (was \(GFFormat.kg(previousBest.rounded())))" + (onUsual.map { " · \($0)" } ?? "")
         case .leastAssistance:
             return "\(GFFormat.kg(newBest)) kg assist (was \(GFFormat.kg(previousBest)) kg) — less help, more you"
         }
@@ -870,6 +906,10 @@ public struct ActiveWorkoutState: Codable, Hashable {
     /// MK25.3: exercise history key → equivalent-weight ratio for today (this machine ÷ usual, e.g. 32/39 at home).
     /// Targets show in this machine's kg; sets are saved on the usual scale (and the machine's number kept).
     public var equivalents: [String: Double]?
+    /// MK29: lifts that carry on another one on different kit (history key → link), so records are checked against both.
+    public var links: [String: LiftLink]?
+    /// MK29: today's at home.
+    public var atHome: Bool?
 
     public init(
         workoutID: UUID = UUID(),
@@ -1072,6 +1112,7 @@ public extension ActiveWorkoutState {
         durationSeconds: Double? = nil,
         distanceKm: Double? = nil,
         rir: Int? = nil,
+        outlier: Bool = false,
         targetWeightKg: Double?,
         targetReps: Int?,
         history: [WorkoutLog] = [],
@@ -1096,6 +1137,7 @@ public extension ActiveWorkoutState {
             rir: rir,
             actualWeightKg: ratio == nil ? nil : weightKg
         )
+        if outlier { newSet.outlier = true }
 
         if let hit = prHit(for: exercise, set: newSet, earlier: list, history: history) {
             newSet.isPR = true
@@ -1145,7 +1187,8 @@ public extension ActiveWorkoutState {
 
     /// The PR a set counts as (if any), compared with history and the sets logged before it today.
     func prHit(for exercise: ExerciseDefinition, set: WorkoutSetLog, earlier: [WorkoutSetLog], history: [WorkoutLog]) -> PRHit? {
-        guard !deload, !exercise.isCardio else { return nil }
+        guard !deload, !exercise.isCardio, set.outlier != true, !setsHomeScale(exercise, history: history) else { return nil }
+        let earlier = earlier.filter { $0.outlier != true }
         let weightKg = set.weightKg
         let reps = set.reps
         if exercise.isAssisted {
@@ -1161,21 +1204,41 @@ public extension ActiveWorkoutState {
         }
         guard reps > 0, weightKg > 0 else { return nil }
         var bests = history.personalBests(for: exercise, before: startedAt)
+        // MK29: records carry on across kit: what the usual lift (and anything else linked to it) did counts too, on
+        // this machine's scale.
+        let link = links?[exercise.historyKey]
+        if let links, link != nil || links.values.contains(where: { $0.usualKey == exercise.historyKey }) {
+            let usual = history.onUsualScale(links)
+                .personalBests(for: ExerciseDefinition(name: link?.usualName ?? exercise.loggedName, category: exercise.category), before: startedAt)
+            let scale = link?.ratio ?? 1
+            bests.hasHistory = bests.hasHistory || usual.hasHistory
+            bests.estimatedOneRepMaxKg = Swift.max(bests.estimatedOneRepMaxKg, usual.estimatedOneRepMaxKg * scale)
+            bests.heaviestWeightKg = Swift.max(bests.heaviestWeightKg, usual.heaviestWeightKg * scale)
+        }
+        let onUsual = link.map { "\(GFFormat.kg(Self.usualKg(weightKg, ratio: $0.ratio))) kg on \($0.usualName)" }
+            ?? (set.actualWeightKg == nil ? nil : "\(GFFormat.kg(weightKg)) kg on your usual scale")
         for previousSet in earlier {
             bests.estimatedOneRepMaxKg = Swift.max(bests.estimatedOneRepMaxKg, previousSet.estimatedOneRepMaxKg)
             bests.heaviestWeightKg = Swift.max(bests.heaviestWeightKg, previousSet.weightKg)
         }
         guard bests.hasHistory else { return nil }
         if weightKg > bests.heaviestWeightKg + 0.001 {
-            return PRHit(id: set.id, exerciseName: exercise.name, weightKg: weightKg, reps: reps,
-                         kind: .heaviestWeight, previousBest: bests.heaviestWeightKg, newBest: weightKg)
+            return PRHit(id: set.id, exerciseName: exercise.name, weightKg: set.shownWeightKg, reps: reps,
+                         kind: .heaviestWeight, previousBest: bests.heaviestWeightKg, newBest: weightKg, onUsual: onUsual)
         }
         if set.estimatedOneRepMaxKg > bests.estimatedOneRepMaxKg + 0.001 {
-            return PRHit(id: set.id, exerciseName: exercise.name, weightKg: weightKg, reps: reps,
+            return PRHit(id: set.id, exerciseName: exercise.name, weightKg: set.shownWeightKg, reps: reps,
                          kind: .estimatedOneRepMax, previousBest: bests.estimatedOneRepMaxKg,
-                         newBest: set.estimatedOneRepMaxKg)
+                         newBest: set.estimatedOneRepMaxKg, onUsual: onUsual)
         }
         return nil
+    }
+
+    /// MK29: the first session at home of an exercise you know from the gym: its weights set the conversion when the
+    /// workout's saved, so a bigger number on another machine isn't a record yet.
+    private func setsHomeScale(_ exercise: ExerciseDefinition, history: [WorkoutLog]) -> Bool {
+        guard atHome == true, equivalents?[exercise.historyKey] == nil else { return false }
+        return !history.contains { $0.atHome == true && $0.exercises.contains { $0.matches(exercise) } }
     }
 
     // MARK: Editing logged sets & the plan
@@ -1187,7 +1250,7 @@ public extension ActiveWorkoutState {
 
     /// Changes a logged set's numbers (PRs are re-checked).
     mutating func editSet(id: UUID, weightKg: Double, reps: Int, durationSeconds: Double? = nil,
-                          distanceKm: Double? = nil, rir: Int?, history: [WorkoutLog]) {
+                          distanceKm: Double? = nil, rir: Int?, outlier: Bool = false, history: [WorkoutLog]) {
         guard let key = completedSets.first(where: { $0.value.contains { $0.id == id } })?.key,
               var list = completedSets[key],
               let index = list.firstIndex(where: { $0.id == id }) else { return }
@@ -1204,6 +1267,7 @@ public extension ActiveWorkoutState {
         list[index].durationSeconds = durationSeconds
         list[index].distanceKm = distanceKm
         list[index].rir = rir
+        list[index].outlier = outlier ? true : nil
         completedSets[key] = list
         recomputePRs(exerciseID: key, changedSetID: id, history: history)
         revision += 1
@@ -1433,7 +1497,7 @@ public extension ActiveWorkoutState {
         }
         var weight = target.weightKg
         // First time (no planned weight yet): carry the weight you picked on your first set.
-        if weight <= 0, let last = today.last, last.weightKg > 0 { weight = last.shownWeightKg }
+        if weight <= 0, let last = today.last(where: { $0.outlier != true }), last.weightKg > 0 { weight = last.shownWeightKg }
         return (weight, target.reps)
     }
 
@@ -1509,7 +1573,7 @@ public extension ActiveWorkoutState {
             maxHeartRateBPM: maxHeartRate,
             isDeload: isDeload,
             phaseName: phaseName
-        ).withTarget(targetRIR).withTags(sessionTags)
+        ).withTarget(targetRIR).withTags(sessionTags).withPlace(atHome)
     }
 }
 
@@ -1517,6 +1581,12 @@ extension WorkoutLog {
     func withTarget(_ rir: Int?) -> WorkoutLog {
         var copy = self
         copy.targetRIR = rir
+        return copy
+    }
+
+    func withPlace(_ atHome: Bool?) -> WorkoutLog {
+        var copy = self
+        copy.atHome = atHome
         return copy
     }
 

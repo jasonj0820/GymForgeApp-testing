@@ -7,7 +7,7 @@ struct SessionPreviewView: View {
     @Environment(\.dismiss) private var dismiss
     let routine: WorkoutRoutine
     @State private var plateaus: [PhaseCoach.Plateau] = []
-    @State private var deload: PhaseCoach.Warning?
+    @State private var deload: CoachProposal?
     @State private var showPlateaus = false
     @State private var checkedPlateaus = false
     /// Time budget in minutes (nil = the full session).
@@ -18,7 +18,8 @@ struct SessionPreviewView: View {
         let current = store.asToday(routine)
         let saved = Set(store.routines.first { $0.id == routine.id }?.exercises.map(\.id) ?? [])
         let readiness = store.readiness
-        let plan = SessionCoach.plan(for: current, logs: store.workoutLogs, profile: store.profile, readiness: readiness)
+        let isToday = store.sessionToday?.id == current.id
+        let plan = store.sessionPlan(current, day: isToday ? store.splitDay(on: .now) : nil)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -55,15 +56,15 @@ struct SessionPreviewView: View {
             // Every time you open a routine: check its lifts for plateaus (or strength loss on a cut).
             guard !checkedPlateaus else { return }
             checkedPlateaus = true
-            let coach = store.phaseCoach
-            plateaus = coach.plateaus(in: current)
-            deload = coach.deloadSuggestion
+            let lifts = Set(current.exercises.flatMap { [$0.exercise.historyKey, store.usualLift($0.exercise).historyKey] })
+            plateaus = store.plateaus.filter { lifts.contains($0.id) }
+            deload = store.deloadProposal
             showPlateaus = !plateaus.isEmpty
         }
         .sheet(isPresented: $addingExercise) {
             NavigationStack {
                 ExercisePickerSheet(title: "Add to \(current.name)",
-                                    suggestions: ExerciseLibrary.addSuggestions(for: current)) { name, _ in
+                                    suggestions: ExerciseLibrary.addSuggestions(for: current, home: store.extras.trainingAtHome)) { name, _ in
                     if let exercise = store.makeExercise(named: name) { store.addExercise(exercise, toRoutine: current.id) }
                 }
             }
@@ -100,19 +101,13 @@ struct SessionPreviewView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            let warnings = CoachBrain.recoveryWarnings(for: routine, logs: store.workoutLogs, cardio: store.cardioSessions)
-            ForEach(warnings, id: \.self) { warning in
-                Label(warning, systemImage: "battery.25")
-                    .font(.subheadline)
-                    .foregroundStyle(.orange)
-            }
-            if !plan.headline.isEmpty {
+            if !plan.brief.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Coach · \(store.profile.coachStyle.title)", systemImage: "figure.strengthtraining.traditional")
                         .font(.caption.bold())
                         .foregroundStyle(.tint)
-                    ForEach(plan.headline, id: \.self) { line in
-                        Text(line).font(.subheadline)
+                    ForEach(plan.brief, id: \.self) { line in
+                        Text(line).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -262,7 +257,8 @@ struct ExercisePreviewCard: View {
                 NavigationStack {
                     ExercisePickerSheet(title: "Replace \(preview.exercise.name)",
                                         suggestions: ExerciseLibrary.swapSuggestions(for: preview.exercise,
-                                                                                    in: store.routines.first { $0.id == routineID })) { name, _ in
+                                                                                    in: store.routines.first { $0.id == routineID },
+                                                                                    home: store.extras.trainingAtHome)) { name, _ in
                         if let routineID, let exercise = store.makeExercise(named: name, sets: preview.exercise.defaultSets, like: preview.exercise) {
                             store.replaceExercise(routineID: routineID, itemID: preview.id, with: exercise)
                         }

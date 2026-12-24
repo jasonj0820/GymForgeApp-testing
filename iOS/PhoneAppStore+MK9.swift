@@ -6,10 +6,12 @@ extension PhoneAppStore {
     // MARK: Week planning
 
     /// This week's goal after sick / travel days (each one takes a session off), or a break's goal (MK11.3).
-    var thisWeekGoal: Int {
-        let goal = GymBreakRules.breakInWeek(of: .now, breaks: extras.breaks)?.weekGoal(normal: weeklyGoal) ?? weeklyGoal
+    var thisWeekGoal: Int { goal(weekOf: .now) }
+
+    func goal(weekOf date: Date) -> Int {
+        let goal = GymBreakRules.breakInWeek(of: date, breaks: extras.breaks)?.weekGoal(normal: weeklyGoal) ?? weeklyGoal
         // MK24: a busy week (exams, deadlines) takes sessions off too. MK24.4: so does a session skipped for a night out.
-        return max(goal - extras.excusedDays(inWeekOf: .now) - (busyWeek(of: .now)?.fewer ?? 0) - skippedSessionsThisWeek, 0)
+        return max(goal - extras.excusedDays(inWeekOf: date) - (busyWeek(of: date)?.fewer ?? 0) - skippedSessions(weekOf: date), 0)
     }
 
     enum DayChoice: Hashable {
@@ -208,7 +210,7 @@ extension PhoneAppStore {
 
     /// A day's gym session, ready to start: the split's, adjusted for the week, or the one you picked.
     /// nil once you've trained, and on days without one.
-    private func session(on date: Date) -> WorkoutRoutine? {
+    func session(on date: Date) -> WorkoutRoutine? {
         guard case .gym(let slot, let id, let chosen) = dayOn(date), !trainedOn(date),
               var routine = routines.first(where: { $0.id == id && !$0.exercises.isEmpty }) else { return nil }
         if chosen { return routine }
@@ -240,9 +242,9 @@ extension PhoneAppStore {
         extras.sessionMoves.last { $0.movedTo.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false }
     }
 
-    /// Sessions skipped this week (each takes one off the week's goal, like a sick day).
-    var skippedSessionsThisWeek: Int {
-        guard let week = Calendar.current.mondayFirst.dateInterval(of: .weekOfYear, for: .now) else { return 0 }
+    /// Sessions skipped for a night out that week (each takes one off the week's goal, like a sick day).
+    private func skippedSessions(weekOf date: Date) -> Int {
+        guard let week = Calendar.current.mondayFirst.dateInterval(of: .weekOfYear, for: date) else { return 0 }
         return extras.sessionMoves.filter { $0.skipped && $0.day >= week.start && $0.day < week.end && !extras.isExcused($0.day) }.count
     }
 
@@ -433,7 +435,7 @@ extension PhoneAppStore {
         }
         logs.removeAll { $0.exercises.allSatisfy(\.sets.isEmpty) }
         logs.sort { $0.startedAt < $1.startedAt }
-        workoutLogs = logs.recomputingPRs()
+        workoutLogs = withRecords(logs)
         persistAndSync()
         rescheduleReminders()
     }
@@ -467,17 +469,6 @@ extension PhoneAppStore {
         saveExtras()
     }
 
-    /// A weak-point tip: followed up by that muscle's weekly sets.
-    func acceptMuscleTip(_ muscle: ExerciseCategory) {
-        let key = "muscle:\(muscle.rawValue)"
-        let text = "\(muscle.title): add 2–3 sets a week"
-        guard !isAccepted(text, exerciseKey: key) else { return }
-        let weekly = MuscleVolume.weeklyAverage(logs: workoutLogs, weeks: 4, categoryLookup: categoryLookup)[muscle] ?? 0
-        extras.suggestions.append(CoachSuggestion(exerciseKey: key, exerciseName: muscle.title, text: text,
-                                                  kind: .addSet, baselineSets: weekly))
-        saveExtras()
-    }
-
     func resolveSuggestion(_ id: UUID) {
         guard let index = extras.suggestions.firstIndex(where: { $0.id == id }) else { return }
         extras.suggestions[index].resolved = true
@@ -498,7 +489,7 @@ extension PhoneAppStore {
     /// How important each exercise is when time is short: big compound lifts, weak / priority muscles,
     /// muscles behind on this week's sets, and earlier exercises come first. Cardio goes first.
     func budgetPriority(for state: ActiveWorkoutState) -> (RoutineExercise) -> Double {
-        let weak = Set(phaseCoach.weakPoints.map(\.id))
+        let weak = Set(muscleStatus.filter { $0.low > 0 && $0.current < $0.low }.map(\.muscle.category))
         let priorities = Set(extras.priorityMuscles)
         let start = Calendar.current.mondayFirst.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
         let thisWeek = MuscleVolume.sets(logs: workoutLogs, from: start, to: .now, categoryLookup: categoryLookup)
@@ -563,7 +554,8 @@ extension PhoneAppStore {
             .map { WeeklyReviewBuilder.followUp($0, logs: workoutLogs, now: min(end, .now)) }
         return WeeklyReview(
             weekStart: weekStart, weekEnd: end,
-            sessions: logs.count, goal: max(weeklyGoal - excused, 0), excusedDays: excused,
+            // MK29: gym sessions against that week's own goal, as everywhere else (runs and games counted as sessions here).
+            sessions: logs.filter(\.countsAsTraining).count, goal: goal(weekOf: weekStart), excusedDays: excused,
             planned: planned.count, plannedDone: planned.filter(trainedOn).count,
             prs: logs.reduce(0) { $0 + $1.prCount },
             muscles: WeeklyReviewBuilder.muscles(logs: workoutLogs, from: weekStart, to: end, lookup: categoryLookup),

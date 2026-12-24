@@ -31,6 +31,9 @@ struct PhoneActiveWorkoutView: View {
     @State private var reordering = false
     @State private var nothingElse = false
     @State private var equivalentFor: ExerciseDefinition?   // MK25.3
+    @State private var linkFor: ExerciseDefinition?   // MK29
+    /// MK29: today's stuck lifts, worked out once when the screen opens.
+    @State private var stuck: [PhaseCoach.Plateau] = []
     @State private var typingVariation = false
     @State private var variationDraft = ""
     @FocusState private var focusedField: Field?
@@ -103,6 +106,7 @@ struct PhoneActiveWorkoutView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             Usage.opened("Workout screen")
+            stuck = store.plateaus
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .onChange(of: weightText) { _, _ in sendDraft() }
@@ -174,7 +178,7 @@ struct PhoneActiveWorkoutView: View {
         .sheet(isPresented: $addingExercise) {
             NavigationStack {
                 ExercisePickerSheet(title: "Add exercise",
-                                    suggestions: ExerciseLibrary.addSuggestions(for: store.activeWorkout?.routine),
+                                    suggestions: ExerciseLibrary.addSuggestions(for: store.activeWorkout?.routine, home: store.extras.trainingAtHome),
                                     showRoutineToggle: true) { name, alsoToRoutine in
                     if let exercise = store.makeExercise(named: name) {
                         store.addExerciseToWorkout(exercise, alsoToRoutine: alsoToRoutine)
@@ -193,6 +197,18 @@ struct PhoneActiveWorkoutView: View {
             EquivalentWeightSheet(exercise: exercise) { weightText = "" }
                 .environmentObject(store)
                 .presentationDetents([.medium])
+        }
+        .sheet(item: $linkFor) { exercise in
+            LiftLinkSheet(exercise: exercise).environmentObject(store).presentationDetents([.medium, .large])
+        }
+        // MK29: "usually 50, logged 100": asked before it counts for anything.
+        .alert(store.outlierAsk?.title ?? "", isPresented: Binding(get: { store.outlierAsk != nil }, set: { if !$0 { store.outlierAsk = nil } }),
+               presenting: store.outlierAsk) { question in
+            Button("No, count it") { store.answerOutlier(question, outlier: false) }
+            Button("Yes, leave it out of my progress") { store.answerOutlier(question, outlier: true) }
+            Button("Fix the number", role: .cancel) { focusedField = .weight }
+        } message: { question in
+            Text(question.message)
         }
         .alert("Today's variation", isPresented: $typingVariation) {
             TextField("e.g. Wide grip", text: $variationDraft)
@@ -368,6 +384,13 @@ struct PhoneActiveWorkoutView: View {
             if state.isResting, let end = state.restEndDate {
                 restRow(state: state, end: end)
                     .font(.subheadline)
+                // MK29: your coach between sets: how that one went, and what's next.
+                if let said = CluckCoach.afterSet(state: state, logs: store.workoutLogs) {
+                    Text(said)
+                        .font(.footnote)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             spokenBanner
             if let item = state.currentItem, !state.isComplete {
@@ -518,6 +541,7 @@ struct PhoneActiveWorkoutView: View {
                 strengthFields(item).fullSeparator()
                 sameWeightRow(state, item)   // MK24.6
                 equivalentRow(state, item)   // MK25.3
+                linkRow(state, item)   // MK29
                 effortPicker
             }
 
@@ -561,7 +585,8 @@ struct PhoneActiveWorkoutView: View {
 
             if !exercise.isCardio, done.count >= 2,
                let advice = SetComparison.advice(current: done, previous: previous, repMin: exercise.repMin,
-                                                 repMax: exercise.repMax, assisted: exercise.isAssisted) {
+                                                 repMax: ProgressionEngine.topReps(for: exercise, at: done.map(\.weightKg).max() ?? 0),
+                                                 assisted: exercise.isAssisted) {
                 Label((done.count >= exercise.defaultSets ? "" : "So far: ") + advice, systemImage: "lightbulb")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -675,7 +700,7 @@ struct PhoneActiveWorkoutView: View {
                     .foregroundStyle(.orange)
             }
 
-            if let plateau = store.phaseCoach.plateau(for: exercise) {
+            if let plateau = stuck.first(where: { [exercise.historyKey, store.usualLift(exercise).historyKey].contains($0.id) }) {
                 WorkoutPlateauBanner(plateau: plateau)
                     .id(exercise.historyKey)
             }
@@ -723,7 +748,8 @@ struct PhoneActiveWorkoutView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if let note = plan.adjustment {
+                // While you rest, the bar at the bottom says it (MK29).
+                if let note = plan.adjustment, store.activeWorkout?.isResting != true {
                     Label(note, systemImage: "arrow.triangle.branch")
                         .font(.footnote)
                         .foregroundStyle(.orange)
@@ -856,6 +882,31 @@ struct PhoneActiveWorkoutView: View {
         }
     }
 
+    /// MK29: a lift on other kit (Smith bench): what today's weight is worth on your usual one. The first time, the
+    /// session itself sets the conversion.
+    @ViewBuilder
+    private func linkRow(_ state: ActiveWorkoutState, _ item: RoutineExercise) -> some View {
+        let exercise = item.exercise
+        if let link = state.links?[exercise.historyKey] {
+            let weight = typedWeight ?? store.prefill(for: item).weightKg
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(GFFormat.kg(weight)) kg here = \(GFFormat.kg(ActiveWorkoutState.usualKg(weight, ratio: link.ratio))) kg on \(link.usualName)")
+                        .font(.footnote.bold())
+                    Text("Records and progress carry on from your \(link.usualName).").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Button("Edit") { linkFor = exercise }
+                    .buttonStyle(.borderless)
+                    .font(.caption.bold())
+            }
+        } else if let usual = store.newKitFor(exercise) {
+            Text("New kit for your \(usual). Today's weight sets the conversion, then records and progress carry on.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     /// One typed-in number in a box: small title, big number, unit. Tapping anywhere in the box starts typing.
     private func entryBox<Input: View>(_ title: String, note: String? = nil, unit: String, focus: Field,
                                        @ViewBuilder input: () -> Input) -> some View {
@@ -922,7 +973,7 @@ struct PhoneActiveWorkoutView: View {
         return "\(GFFormat.kg(warm)) kg × 10 (40% of \(GFFormat.kg(working)) kg)"
     }
 
-    /// Reps left in the tank: guides progression (failure on the last set = repeat the weight).
+    /// Reps left in the tank: guides the next set and the next session.
     private var effortPicker: some View {
         HStack(spacing: 6) {
             Text("Reps left")
@@ -1015,6 +1066,8 @@ struct PhoneActiveWorkoutView: View {
             spokenSetID = store.activeWorkout?.lastLoggedSet?.id
             spokenResult = "Logged \(logged)"
             Haptics.success()
+        } else if store.outlierAsk != nil {
+            return   // MK29: it heard you, and is asking about the weight
         } else {
             spokenSetID = nil
             spokenResult = "Didn't catch a set in “\(heard)”. Try “80 for 10”."
@@ -1184,6 +1237,87 @@ struct EquivalentWeightSheet: View {
                 } else if let last = store.previousLog(for: exercise)?.bestWeightKg, last > 0 {
                     usualText = GFFormat.kg(last)
                 }
+            }
+        }
+    }
+}
+
+/// MK29: which lift this one counts toward, and at what rate ("60 kg here = 50 kg on Bench Press").
+struct LiftLinkSheet: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    @Environment(\.dismiss) private var dismiss
+    let exercise: ExerciseDefinition
+    @State private var linked = true
+    @State private var usualName = ""
+    @State private var usualText = ""
+    @State private var hereText = ""
+
+    private func number(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
+    }
+
+    /// Lifts you've logged for the same muscles.
+    private var choices: [String] {
+        let names = store.progressExercises
+            .filter { $0.category == exercise.category && $0.historyKey != exercise.historyKey && !$0.isAssisted && !$0.isCardio }
+            .map(\.loggedName)
+        return usualName.isEmpty || names.contains(usualName) ? names : [usualName] + names
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Counts toward another lift", isOn: $linked)
+                    if linked {
+                        Picker("Your usual lift", selection: $usualName) {
+                            ForEach(choices, id: \.self) { Text($0).tag($0) }
+                        }
+                        field("On this kit", $hereText)
+                        field("Is worth, usually", $usualText)
+                    }
+                } footer: {
+                    Text("The two weights that feel the same for the same reps. Splitday works them out from your first session here; change them if they feel off. Records and the progress chart use your usual lift's kg. Your next targets stay in this kit's own kg.")
+                }
+                if store.extras.liftLinks[exercise.historyKey] != nil {
+                    Section { Button("Work it out for me") { store.setLiftLink(nil, for: exercise); dismiss() } }
+                }
+            }
+            .navigationTitle(exercise.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if !linked {
+                            store.setLiftLink(LiftLinkChoice(link: nil), for: exercise)
+                        } else if let here = number(hereText), let usual = number(usualText) {
+                            store.setLiftLink(LiftLinkChoice(link: LiftLink(usualName: usualName, hereKg: here, usualKg: usual)), for: exercise)
+                        }
+                        dismiss()
+                    }
+                    .disabled(linked && (usualName.isEmpty || (number(hereText) ?? 0) <= 0 || (number(usualText) ?? 0) <= 0))
+                }
+            }
+            .onAppear {
+                if let link = store.liftLinks[exercise.historyKey] {
+                    usualName = link.usualName
+                    hereText = GFFormat.kg(link.hereKg)
+                    usualText = GFFormat.kg((link.usualKg * 10).rounded() / 10)
+                } else {
+                    linked = store.extras.liftLinks[exercise.historyKey] == nil
+                    usualName = store.newKitFor(exercise) ?? choices.first ?? ""
+                    hereText = store.previousLog(for: exercise).map { GFFormat.kg($0.bestWeightKg) } ?? ""
+                }
+            }
+        }
+    }
+
+    private func field(_ title: String, _ text: Binding<String>) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 4) {
+                TextField("kg", text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                Text("kg").foregroundStyle(.secondary)
             }
         }
     }

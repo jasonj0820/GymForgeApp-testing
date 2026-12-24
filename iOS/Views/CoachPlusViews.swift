@@ -9,22 +9,31 @@ struct ProposalRow: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(proposal.title).font(.subheadline.bold())
             Text(proposal.reason).font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Button(proposal.change == .info ? "Got it" : "Accept") {
-                    withAnimation { store.acceptProposal(proposal) }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                if proposal.change != .info {
-                    Button("Not now") {
-                        withAnimation { store.declineProposal(proposal) }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
+            ProposalButtons(proposal: proposal)
         }
         .padding(.vertical, 2)
+    }
+}
+
+struct ProposalButtons: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    let proposal: CoachProposal
+
+    var body: some View {
+        HStack {
+            Button(proposal.change == .info ? "Got it" : "Accept") {
+                withAnimation { store.acceptProposal(proposal) }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            if proposal.change != .info {
+                Button("Not now") {
+                    withAnimation { store.declineProposal(proposal) }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
     }
 }
 
@@ -154,7 +163,7 @@ struct RoutineBuilderView: View {
 
     var body: some View {
         let built = RoutineBuilder.build(RoutineBuildRequest(daysPerWeek: days, minutes: minutes, focus: focus,
-                                                             priorities: Array(priorities)))
+                                                             priorities: Array(priorities), home: store.extras.trainingAtHome))
         let weekly = CoachBrain.plannedSets(routines: built, frequency: Dictionary(uniqueKeysWithValues: built.map { ($0.id, 1.0) }))
         Form {
             Section {
@@ -185,7 +194,8 @@ struct RoutineBuilderView: View {
             } header: {
                 Text("Priority muscles")
             } footer: {
-                Text("Priorities get an extra set and their isolation work moves earlier in the session.")
+                Text("Priorities get an extra set and their isolation work moves earlier in the session."
+                     + (store.extras.trainingAtHome ? " You train at home, so it only uses a Smith machine, cables, a bench and a pull-up bar." : ""))
             }
 
             ForEach(built) { routine in

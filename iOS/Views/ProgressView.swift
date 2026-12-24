@@ -94,7 +94,10 @@ enum LiftTrends {
     /// The session's best, in words: "106 × 12", "20 kg help", "14 reps", "25 min".
     static func bestText(_ log: ExerciseLog, unit: LiftTrend.Unit) -> String {
         switch unit {
-        case .oneRepMax: return log.bestSet.map { "\(GFFormat.kg($0.weightKg)) kg × \($0.reps)" } ?? "–"
+        // MK29: on other kit, with the number that was on it: "54.2 kg × 10 (65 there)".
+        case .oneRepMax: return log.bestSet.map { set in
+            "\(GFFormat.kg(set.weightKg)) kg × \(set.reps)" + (set.actualWeightKg.map { " (\(GFFormat.kg($0)) there)" } ?? "")
+        } ?? "–"
         case .assistance: return log.leastAssistanceKg.map { "\(GFFormat.kg($0)) kg help" } ?? "–"
         case .reps: return "\(log.sets.map(\.reps).max() ?? 0) reps"
         case .minutes: return "\(Int((log.totalDurationSeconds / 60).rounded())) min"
@@ -221,12 +224,17 @@ struct ExerciseProgressView: View {
 
     var body: some View {
         let atypical = Set(store.workoutLogs.filter(\.isAtypical).map(\.id))
-        let index = LiftHistoryIndex(store.workoutLogs)
-        let trends = store.progressExercises
+        // MK29: a lift on other kit (Smith bench) is one line with its usual one (bench).
+        let index = LiftHistoryIndex(store.progressLogs)
+        let links = store.liftLinks
+        let trends = store.progressExercises.filter { links[$0.historyKey] == nil }
             .map { LiftTrends.make($0, history: index.history(for: $0), range: range, atypical: atypical) }
             .filter { $0.latest != nil }
         let query = search.trimmingCharacters(in: .whitespaces)
-        let shown = query.isEmpty ? trends : trends.filter { $0.exercise.name.localizedCaseInsensitiveContains(query) }
+        let shown = query.isEmpty ? trends : trends.filter { trend in
+            trend.exercise.name.localizedCaseInsensitiveContains(query)
+                || links.contains { $0.value.usualKey == trend.exercise.historyKey && $0.key.localizedCaseInsensitiveContains(query) }
+        }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Picker("Range", selection: $range) {
@@ -515,7 +523,10 @@ private enum LiftMetric: String, CaseIterable, Identifiable {
 /// MK21.1: one lift — best ever, latest and the change, one chart, the coach's next step, recent sessions.
 struct LiftDetailView: View {
     @EnvironmentObject private var store: PhoneAppStore
-    let exercise: ExerciseDefinition
+    /// The lift you tapped. MK29: its page is the usual lift's, with every kit it's been done on.
+    private let tapped: ExerciseDefinition
+    private var exercise: ExerciseDefinition { store.usualLift(tapped) }
+    @State private var linkFor: ExerciseDefinition?
     @State private var range: ChartRange
     @State private var metric: LiftMetric?
     // MK24 (80, 84, 85)
@@ -524,7 +535,7 @@ struct LiftDetailView: View {
     @AppStorage("lift.showMarkers") private var showMarkers = false
 
     init(exercise: ExerciseDefinition, range: ChartRange) {
-        self.exercise = exercise
+        tapped = exercise
         _range = State(initialValue: range)
     }
 
@@ -549,11 +560,13 @@ struct LiftDetailView: View {
                 chart(all.filter { range.includes($0.date) }, metric: shown,
                       records: records(all, unit: unit))
                 nextStep
+                otherKit
                 LiftGoalCard(exercise: exercise)   // MK24
                 recent(all)
             }
             .padding()
         }
+        .sheet(item: $linkFor) { LiftLinkSheet(exercise: $0).environmentObject(store).presentationDetents([.medium, .large]) }
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -693,11 +706,38 @@ struct LiftDetailView: View {
             .sorted { $0.date < $1.date }.map { (date: $0.date, value: $0.value) }
     }
 
+    /// MK29: the kit that counts here ("60 kg on the Smith machine = 50 kg"), and changing that.
+    @ViewBuilder
+    private var otherKit: some View {
+        let kit = store.otherKit(for: exercise)
+        if !kit.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Also counts here").font(.headline)
+                ForEach(kit, id: \.exercise.historyKey) { other in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(other.exercise.name).font(.subheadline.weight(.semibold))
+                            Text("\(GFFormat.kg(other.link.hereKg)) kg there = \(GFFormat.kg((other.link.usualKg * 10).rounded() / 10)) kg here")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Change") { linkFor = other.exercise }.font(.subheadline)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card()
+        }
+    }
+
     private var nextStep: some View {
-        let previous = store.previousLog(for: exercise)
-        let recommendation = ProgressionEngine.recommendation(for: exercise, previous: previous)
+        // MK29: for the kit you're on now, in its own kg.
+        let current = store.currentKit(for: exercise)
+        let previous = store.previousLog(for: current)
+        let recommendation = ProgressionEngine.recommendation(for: current, previous: previous)
         return VStack(alignment: .leading, spacing: 6) {
-            Label("Next session", systemImage: "arrow.forward.circle.fill")
+            Label("Next session" + (current.historyKey == exercise.historyKey ? "" : " · \(current.name)"), systemImage: "arrow.forward.circle.fill")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.tint)
             Text(recommendation.title).font(.headline)

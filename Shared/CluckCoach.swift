@@ -1,15 +1,7 @@
 import Foundation
 
-/// MK11.1: Sergeant Cluck as your coach during a workout — what he says right now, the plans you
-/// accepted that apply today, and his reasoning when you tap "Explain, Sergeant".
-public struct CluckCue: Equatable {
-    public enum Moment: Equatable { case intro, set, rest, done }
-    public var moment: Moment
-    public var headline: String
-    public var reminders: [String]
-    public var reasons: [String]
-}
-
+/// MK11.1: Sergeant Cluck as your coach during a workout: the plans you accepted that apply today, and (MK29) what he
+/// says after each set.
 public enum CluckCoach {
     /// Accepted, unresolved coaching from the last 8 weeks that names an exercise in today's session
     /// (or a light session, if today is one).
@@ -26,62 +18,39 @@ public enum CluckCoach {
             .map { "You agreed: \($0.text)" }
     }
 
-    public static func cue(state: ActiveWorkoutState, plan: SetPlan?, recommendation: ProgressionRecommendation?,
-                           formCue: String?, suggestions: [CoachSuggestion], now: Date = .now) -> CluckCue {
-        let reminders = reminders(for: state, suggestions: suggestions, now: now)
-        var reasons: [String] = []
-        let effort = state.targetRIR.map { EffortTarget.text($0) }
-        if let label = state.blockLabel, let effort {
-            reasons.append("\(label): working sets \(effort). Effort climbs through a block, then a deload resets fatigue.")
-        } else if let effort {
-            reasons.append("Working sets \(effort) — close enough to failure to grow, far enough to recover.")
+    /// MK29: after a set, on the iPhone's rest bar and the Watch's rest screen: how it went against last time, then what's
+    /// next (or what to change, when it went clearly better or worse than planned).
+    public static func afterSet(state: ActiveWorkoutState, logs: [WorkoutLog]) -> String? {
+        guard let last = state.lastLoggedSet,
+              let done = state.completedSets.first(where: { $0.value.contains { $0.id == last.id } }),
+              let exercise = state.exerciseDefinition(id: done.key), !exercise.isCardio,
+              let index = done.value.firstIndex(where: { $0.id == last.id }) else { return nil }
+        var said: [String] = []
+        let before = state.previousLog(for: exercise, logs: logs)?.sets ?? []
+        if last.isPR == true {
+            said.append("New best.")
+        } else if index < before.count, abs(before[index].weightKg - last.weightKg) < 0.01 {
+            let more = last.reps - before[index].reps
+            said.append(more > 0 ? "\(more) more than last time." : more == 0 ? "Same as last time." : "\(-more) fewer than last time.")
         }
-        if let tag = SessionTag.explaining(Set(state.sessionTags ?? [])) {
-            reasons.append("Today is tagged \"\(tag.title.lowercased())\" — a lower number won't be read as lost strength.")
+        if let item = state.currentItem, !state.isComplete {
+            let plan = state.setPlan(for: item, logs: logs)
+            let next = targetText(item.exercise, plan.target(at: state.sets(for: item).count))
+            if item.exercise.id != exercise.id {
+                said.append("Next: \(item.exercise.name)\(next.isEmpty ? "" : ", \(next)").")
+            } else if let note = plan.adjustment, note.lowercased().contains("set \(index + 1) ") {
+                said.append(note)   // what this set changed
+            } else if !next.isEmpty {
+                said.append("Next: \(next).")
+            }
         }
-        reasons += reminders.map { $0.replacingOccurrences(of: "You agreed: ", with: "Accepted plan: ") }
-
-        guard let item = state.currentItem, !state.isComplete else {
-            return CluckCue(moment: .done, headline: "All planned sets done. Finish it and log it, recruit.",
-                            reminders: [], reasons: reasons)
-        }
-        let exercise = item.exercise
-        let done = state.sets(for: item).count
-        let target = plan?.target(at: done)
-        if let recommendation, !exercise.isCardio {
-            reasons.insert("\(exercise.name): \(recommendation.title). \(recommendation.message)", at: 0)
-        }
-        if let plan, !plan.reason.isEmpty { reasons.insert(plan.reason, at: min(1, reasons.count)) }
-        if let adjustment = plan?.adjustment { reasons.insert(adjustment, at: 0) }
-
-        // First thing: what today is.
-        if state.totalCompletedSets == 0 && !state.isResting {
-            let lifts = state.routine.exercises.filter { !$0.exercise.isCardio }
-            var text = "\(state.routine.name): \(lifts.count) exercise\(lifts.count == 1 ? "" : "s"), \(state.totalPlannedSets) sets, ~\(TimeBudget.estimateMinutes(state)) min."
-            if state.deload { text += " Light day — leave plenty in the tank." }
-            else if let effort { text += " Working sets \(effort)." }
-            text += " First up: \(exercise.name)."
-            return CluckCue(moment: .intro, headline: text, reminders: reminders, reasons: reasons)
-        }
-
-        let next = targetText(exercise, target)
-        if state.isResting {
-            let rest = "\(exercise.restSeconds / 60):\(String(format: "%02d", exercise.restSeconds % 60))"
-            let failed = state.lastLoggedSet?.rir == 0
-            var text = "Rest \(rest). Next: \(exercise.name) set \(done + 1)\(next.isEmpty ? "" : " — \(next)")."
-            if failed { text += " That last one was to failure — breathe, take the full rest." }
-            return CluckCue(moment: .rest, headline: text, reminders: [], reasons: reasons)
-        }
-
-        var text = "Set \(done + 1) of \(exercise.defaultSets)\(next.isEmpty ? "" : ": \(next)")."
-        if let formCue, !formCue.isEmpty { text += " \(formCue)" }
-        return CluckCue(moment: .set, headline: text, reminders: done == 0 ? reminders : [], reasons: reasons)
+        return said.isEmpty ? nil : said.joined(separator: " ")
     }
 
     /// "80 kg × 8, ~2 reps left"
     static func targetText(_ exercise: ExerciseDefinition, _ target: SetTarget?) -> String {
         guard let target, !exercise.isCardio else { return exercise.isCardio ? "\(exercise.cardioMinutes) min" : "" }
-        var text = target.weightKg > 0 ? "\(GFFormat.kg(target.weightKg)) kg × \(target.reps)" : "\(target.reps) reps"
+        var text = target.weightKg > 0 ? "\(exercise.formatLoad(target.weightKg)) × \(target.reps)" : "\(target.reps) reps"
         if let rir = target.rir { text += ", \(EffortTarget.text(rir))" }
         return text
     }

@@ -41,7 +41,7 @@ extension PhoneAppStore {
         if let last = state.lastLoggedSet?.completedAt, Date().timeIntervalSince(last) < 8 { return }
         let target = state.prefill(for: item, logs: workoutLogs)
         guard target.reps > 0, item.exercise.isBodyweight || target.weightKg > 0 else { return }
-        completeSetOnPhone(weightKg: item.exercise.isBodyweight ? 0 : target.weightKg, reps: target.reps)
+        completeSetOnPhone(weightKg: item.exercise.isBodyweight ? 0 : target.weightKg, reps: target.reps, checked: true)
     }
 
     /// "Machine taken": do the next exercise first, this one after it. false = nothing else to do first.
@@ -70,6 +70,7 @@ extension PhoneAppStore {
         // "80 10" misheard as "8010" must not be logged as a set.
         guard reps > 0, reps <= 100, weight <= 500, item.exercise.isBodyweight || weight > 0 else { return nil }
         completeSetOnPhone(weightKg: weight, reps: reps)
+        guard outlierAsk == nil else { return nil }   // MK29: it's asking you about that weight
         return item.exercise.isBodyweight && weight <= 0 ? "\(reps) reps" : "\(item.exercise.formatLoad(weight)) × \(reps)"
     }
 }

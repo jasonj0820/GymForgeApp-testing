@@ -133,7 +133,7 @@ enum DataCheck {
         for log in logs {
             for exercise in log.exercises where !exercise.isCardio {
                 let normal = usual[ExerciseLog.key(for: exercise.exerciseName)] ?? 0
-                for set in exercise.sets {
+                for set in exercise.counted {
                     let tooHeavy = set.weightKg > 500 || (normal > 0 && set.weightKg > normal * 2.5 && set.weightKg - normal > 20)
                     let tooMany = set.reps >= 100
                     guard tooHeavy || tooMany else { continue }

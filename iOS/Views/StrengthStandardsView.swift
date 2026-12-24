@@ -46,7 +46,7 @@ struct StrengthStandardsView: View {
     private func best(for lift: Lift) -> (name: String, e1rm: Double)? {
         let cutoff = Calendar.current.date(byAdding: .month, value: -6, to: .now) ?? .distantPast
         var result: (String, Double)?
-        for log in store.workoutLogs where log.startedAt >= cutoff {
+        for log in store.progressLogs where log.startedAt >= cutoff {
             for exercise in log.exercises where !exercise.isCardio {
                 let name = exercise.exerciseName.lowercased()
                 guard lift.keywords.contains(where: { name.contains($0) }),

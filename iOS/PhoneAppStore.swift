@@ -8,8 +8,15 @@ import UserNotifications
 final class PhoneAppStore: ObservableObject {
     @Published var routines: [WorkoutRoutine] = []
     @Published var workoutLogs: [WorkoutLog] = [] {
-        didSet { refreshCluck() }
+        didSet {
+            progressCache = nil
+            refreshCluck()
+        }
     }
+    /// MK29: the linked lifts and the log on their usual scale (`progressData`), until the log changes.
+    var progressCache: ProgressData?
+    /// MK29: a set far above the usual one, waiting for your answer before it's logged.
+    @Published var outlierAsk: OutlierQuestion?
     @Published var weeklyGoal: Int = 5
     @Published var profile = UserProfile()
     @Published var activeWorkout: ActiveWorkoutState? {
@@ -40,7 +47,9 @@ final class PhoneAppStore: ObservableObject {
     /// Day this week's "Not today" snooze was used.
     @Published var cluckSnoozedDay: Date? = CluckStore.load()?.snoozedDay
     /// Rest days, pain flags, nutrition, tape measurements.
-    @Published var extras = GymExtras()
+    @Published var extras = GymExtras() {
+        didSet { if extras.liftLinks != oldValue.liftLinks { progressCache = nil } }
+    }
     /// MK23: why the last save failed (nil = saving normally). Shown on Today and in Diagnostics.
     @Published private(set) var saveProblem: String?
     /// MK24: how many readings the last Apple Health export import added.
@@ -223,7 +232,6 @@ final class PhoneAppStore: ObservableObject {
         CoachEngine.insights(CoachContext(
             profile: profile,
             weeklyGoal: weeklyGoal,
-            routines: routines,
             logs: workoutLogs,
             bodyWeight: healthKit.bodyWeight,
             bodyFat: healthKit.bodyFat,
@@ -272,14 +280,15 @@ final class PhoneAppStore: ObservableObject {
         workoutLogs.previousLog(for: exercise, before: date)
     }
 
+    /// MK29: across every kit it's been done on, on the usual lift's scale.
     func history(for exercise: ExerciseDefinition) -> [ExerciseHistoryPoint] {
-        workoutLogs.history(for: exercise)
+        progressLogs.history(for: usualLift(exercise))
     }
 
     func monthlyReport(for month: Date) -> MonthlyReport {
         MonthlyReportBuilder.build(
             month: month,
-            logs: workoutLogs,
+            logs: progressLogs,
             weeklyGoal: weeklyGoal,
             style: profile.coachStyle,
             bodyWeight: healthKit.bodyWeight,
@@ -400,7 +409,7 @@ final class PhoneAppStore: ObservableObject {
 
     func deleteWorkout(_ log: WorkoutLog) {
         // Later sets may become PRs once this session is gone.
-        workoutLogs = workoutLogs.filter { $0.id != log.id }.recomputingPRs()
+        workoutLogs = withRecords(workoutLogs.filter { $0.id != log.id })
         persistAndSync()
         rescheduleReminders()
     }
@@ -466,7 +475,6 @@ final class PhoneAppStore: ObservableObject {
 
     func perform(_ action: CoachAction) {
         switch action {
-        case .startDeloadWeek: startDeloadWeek()
         case .endDeload: endDeload()
         }
     }
@@ -719,10 +727,10 @@ final class PhoneAppStore: ObservableObject {
     }
 
     var phaseCoach: PhaseCoach {
-        PhaseCoach(phase: nutritionPhase, phaseRecord: currentPhaseRecord, logs: workoutLogs, routines: routines,
+        PhaseCoach(phase: nutritionPhase, phaseRecord: currentPhaseRecord, logs: progressLogs, exercises: coachedRoutines.flatMap { $0.exercises.map { usualLift($0.exercise) } },
                    weights: healthKit.bodyWeight, fats: healthKit.bodyFat, sleep: healthKit.sleep,
                    nutrition: extras.nutrition, proteinTarget: proteinTargetG, weeklyGoal: weeklyGoal,
-                   deloadUntil: profile.deloadUntil, miniCutThreshold: miniCutThreshold)
+                   miniCutThreshold: miniCutThreshold)
     }
 
     var latestBodyWeightKg: Double? {
@@ -972,7 +980,7 @@ final class PhoneAppStore: ObservableObject {
            !(state.sessionTags ?? []).contains(.intentionallyEasier) {
             state.sessionTags = (state.sessionTags ?? []) + [.intentionallyEasier]
         }
-        state.setEquivalents(homeRatios)   // MK25.3: home machines' equivalent weights
+        setKit(&state)
         activeWorkout = state
         showWorkout = true
         WorkoutStartAction.runSoon()   // MK24: your playlist / Shortcut
@@ -997,8 +1005,14 @@ final class PhoneAppStore: ObservableObject {
         return state.cardioPrefill(for: item, logs: workoutLogs)
     }
 
-    func completeSetOnPhone(weightKg: Double, reps: Int, durationSeconds: Double? = nil, distanceKm: Double? = nil, rir: Int? = nil) {
+    /// MK29: a weight far above your usual one is asked about first (`outlierAsk`), unless it's `checked` already.
+    func completeSetOnPhone(weightKg: Double, reps: Int, durationSeconds: Double? = nil, distanceKm: Double? = nil, rir: Int? = nil,
+                            checked: Bool = false, outlier: Bool = false) {
         guard var state = activeWorkout, let item = state.currentItem else { return }
+        if !checked, let question = outlierQuestion(weightKg: weightKg, reps: reps, rir: rir, item: item, in: state) {
+            outlierAsk = question
+            return
+        }
         let target = state.prefill(for: item, logs: workoutLogs)
         let isCardio = item.exercise.isCardio
         _ = state.completeSet(
@@ -1007,6 +1021,7 @@ final class PhoneAppStore: ObservableObject {
             durationSeconds: durationSeconds,
             distanceKm: distanceKm,
             rir: isCardio ? nil : rir,
+            outlier: outlier,
             targetWeightKg: isCardio ? nil : target.weightKg,
             targetReps: isCardio ? nil : target.reps,
             history: workoutLogs
@@ -1058,10 +1073,10 @@ final class PhoneAppStore: ObservableObject {
     }
 
     /// Fixes a set you already logged (any exercise in this workout).
-    func editSet(id: UUID, weightKg: Double, reps: Int, durationSeconds: Double? = nil, distanceKm: Double? = nil, rir: Int?) {
+    func editSet(id: UUID, weightKg: Double, reps: Int, durationSeconds: Double? = nil, distanceKm: Double? = nil, rir: Int?, outlier: Bool = false) {
         guard var state = activeWorkout else { return }
         state.editSet(id: id, weightKg: weightKg, reps: reps, durationSeconds: durationSeconds,
-                      distanceKm: distanceKm, rir: rir, history: workoutLogs)
+                      distanceKm: distanceKm, rir: rir, outlier: outlier, history: workoutLogs)
         activeWorkout = state
         watchBridge.sendActiveState(state, reliable: true)
     }
@@ -1293,7 +1308,8 @@ final class PhoneAppStore: ObservableObject {
 
     // MARK: Incoming from Watch
 
-    private func receiveCompletedWorkout(_ log: WorkoutLog) {
+    private func receiveCompletedWorkout(_ finished: WorkoutLog) {
+        var log = withHomeWeights(finished)   // MK29
         endedWorkoutIDs.insert(log.id)
         if let idx = workoutLogs.firstIndex(where: { $0.id == log.id }) {
             let existing = workoutLogs[idx]
@@ -1302,6 +1318,12 @@ final class PhoneAppStore: ObservableObject {
             }
         } else if log.totalSets > 0 {
             workoutLogs.append(log)
+        }
+
+        // MK29: records are settled once the new weights are on the usual scale.
+        if log.atHome == true || !liftLinks.isEmpty {
+            workoutLogs = withRecords(workoutLogs)
+            log = workoutLogs.first { $0.id == log.id } ?? log
         }
 
         let wasActive = activeWorkout?.workoutID == log.id
@@ -1352,6 +1374,9 @@ final class PhoneAppStore: ObservableObject {
             guard abs(state.startedAt.timeIntervalSinceNow) < 6 * 3600 else { return }
             // A workout started on the Watch: open it here too.
             showWorkout = true
+            activeWorkout = state
+            applyHomeRatios()   // MK29: the Watch doesn't know which kit you're on
+            return
         }
         activeWorkout = state
     }

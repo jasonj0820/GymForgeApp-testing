@@ -5,6 +5,8 @@ struct WorkoutSummaryView: View {
     @EnvironmentObject private var store: PhoneAppStore
     @Environment(\.dismiss) private var dismiss
     let log: WorkoutLog
+    @State private var linkFor: ExerciseDefinition?
+    @State private var equivalentFor: ExerciseDefinition?
 
     private var heartText: String {
         let average = log.averageHeartRateBPM.map { "\(Int($0))" } ?? "–"
@@ -45,6 +47,30 @@ struct WorkoutSummaryView: View {
 
             // MK11.1: the saved version, so tagging the day updates the brief right away.
             let live = store.workoutLogs.first { $0.id == log.id } ?? log
+            // MK29: first time on other kit: what its weights are worth from now on.
+            let conversions = store.newConversions(in: live)
+            if !conversions.isEmpty {
+                Section {
+                    ForEach(conversions, id: \.exercise.historyKey) { conversion in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(conversion.exercise.name).font(.subheadline.bold())
+                                Text(conversion.text).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Change") {
+                                if store.liftLinks[conversion.exercise.historyKey] != nil { linkFor = conversion.exercise } else { equivalentFor = conversion.exercise }
+                            }
+                            .buttonStyle(.borderless)
+                            .font(.caption.bold())
+                        }
+                    }
+                } header: {
+                    Text("New kit")
+                } footer: {
+                    Text("Records and progress carry on from your usual weights.")
+                }
+            }
             CoachBriefSection(log: live)
             SessionTagSection(log: live)
             HeartRateSection(log: log)
@@ -77,8 +103,9 @@ struct WorkoutSummaryView: View {
                             .foregroundStyle(color(for: comparison.kind))
                             .multilineTextAlignment(.trailing)
                     }
-                    if let advice = SetComparison.advice(current: exercise.sets, previous: previous, repMin: exercise.repMinAtTime,
-                                                         repMax: exercise.repMaxAtTime, assisted: exercise.isAssisted) {
+                    if let advice = SetComparison.advice(current: exercise.counted, previous: previous, repMin: exercise.repMinAtTime,
+                                                         repMax: ProgressionEngine.topReps(for: exercise.definition, at: exercise.bestWeightKg),
+                                                         assisted: exercise.isAssisted) {
                         Label(advice, systemImage: "lightbulb")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -89,7 +116,7 @@ struct WorkoutSummaryView: View {
             Section("Next time") {
                 ForEach(log.exercises) { exercise in
                     if let definition = store.progressExercises.first(where: { exercise.matches($0) }) {
-                        let recommendation = ProgressionEngine.recommendation(for: definition, previous: exercise)
+                        let recommendation = ProgressionEngine.recommendation(for: definition, previous: exercise, now: log.endedAt)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(exercise.exerciseName).font(.subheadline.bold())
                             Text(recommendation.message).font(.caption).foregroundStyle(.secondary)
@@ -98,6 +125,8 @@ struct WorkoutSummaryView: View {
                 }
             }
         }
+        .sheet(item: $linkFor) { LiftLinkSheet(exercise: $0).environmentObject(store).presentationDetents([.medium, .large]) }
+        .sheet(item: $equivalentFor) { EquivalentWeightSheet(exercise: $0).environmentObject(store).presentationDetents([.medium]) }
         .navigationTitle("Summary")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
