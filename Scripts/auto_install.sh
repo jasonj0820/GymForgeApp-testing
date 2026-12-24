@@ -1,7 +1,6 @@
 #!/bin/zsh
-# Rebuilds Splitday with YOUR Xcode Personal Team and installs it straight onto your iPhone.
-# Nothing re-signs it afterwards, so Apple Health keeps working, and running this every few days
-# means the free 7-day signature never runs out (Scripts/schedule_refresh.sh sets that up).
+# Rebuilds Splitday with the team picked in the Xcode project (README, MK29) and installs it straight onto your iPhone.
+# Signed for a year with a paid account. With a free one it's 7 days: Scripts/schedule_refresh.sh repeats this.
 #
 #   zsh Scripts/auto_install.sh "Jason's iPhone"      (the name shown by: xcrun devicectl list devices)
 #
@@ -37,4 +36,4 @@ APP="$DD/Build/Products/Release-iphoneos/GymForge.app"
 echo "$(date): installing on $DEVICE…"
 # Installing over the existing app keeps all your data (same bundle ID, same team).
 xcrun devicectl device install app --device "$DEVICE" "$APP"
-echo "$(date): done ✓ (signed for another 7 days)"
+echo "$(date): done ✓"
