@@ -2,10 +2,14 @@ name: Move test
 on: {push: {branches: [alarm-test]}}
 jobs:
   move:
-    runs-on: macos-latest
+    strategy: {fail-fast: false, matrix: {os: [macos-latest, macos-26, macos-15]}}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: {ref: mk28.2, path: old}
-      - run: zsh MoveTest/run.sh
+      - run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+          zsh MoveTest/run.sh
