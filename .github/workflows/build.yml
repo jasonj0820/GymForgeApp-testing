@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: xcode-27   # the Xcode it's installed with; macos-latest is still on 26 and lets things through that 27 doesn't
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
