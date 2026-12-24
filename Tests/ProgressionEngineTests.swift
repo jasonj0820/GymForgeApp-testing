@@ -1385,6 +1385,20 @@ struct GymForgeChecks {
         check(MoreTrainingWatch.daysMissed(days: [mtDay(4)], holds: [], at: mtNow, calendar: gregorian) == 5, "5 days missed")
         check(MoreTrainingWatch.daysMissed(days: [], holds: [], at: mtNow, calendar: gregorian) == nil, "never used: nothing to say")
 
+        // MK28.2: what "Export everything" takes from Settings.
+        let kept = ["split.fixed", "brief.minutes", "weighin.weekday", "gymforge.sleep.bedLog", "streak.best", "time.cluck.1", "quotes.topics", "home.lat"]
+        let left = ["autobackup.folderBookmark", "safetycopy.lastBuild", "mt.alarm.times", "dayfold.timers", "gymforge.lastBackup",
+                    "gymforge.sleepStartedAt", "healthbridge.last", "whatsnew.seenBuild", "com.apple.keyboard", "AppleLanguages", "_private"]
+        check(kept.allSatisfy(BackupSettings.keep) && !left.contains(where: BackupSettings.keep), "your settings go in the backup, this install's own don't")
+        check(BackupSettings.isShared("time.cluck.1") && BackupSettings.isShared("quotes.topics") && !BackupSettings.isShared("split.fixed"),
+              "the widgets' settings go back where the widgets read them")
+        var whole = AppSnapshot(routines: [], workoutLogs: [], weeklyGoal: 5)
+        let old = try? JSONEncoder.gymForge.encode(whole)
+        whole.dailyRoutine = Data("steps".utf8)
+        let whole2 = (try? JSONEncoder.gymForge.encode(whole)).flatMap { try? JSONDecoder.gymForge.decode(AppSnapshot.self, from: $0) }
+        check(whole2?.dailyRoutine == whole.dailyRoutine, "a backup brings the daily routine back")
+        check(old.flatMap { try? JSONDecoder.gymForge.decode(AppSnapshot.self, from: $0) }.map { $0.dailyRoutine == nil } == true, "older backups still open")
+
         print("PASS: all GymForge checks")
     }
 }

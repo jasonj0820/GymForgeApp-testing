@@ -39,14 +39,14 @@ final class CloudBackup: ObservableObject {
 
     var isSignedIn: Bool { FileManager.default.ubiquityIdentityToken != nil }
 
-    /// Debounced so a burst of edits makes one backup.
-    func scheduleBackup(_ snapshot: AppSnapshot) {
+    /// Debounced so a burst of edits makes one backup, put together only then.
+    func scheduleBackup(_ backup: @escaping @MainActor () -> AppSnapshot?) {
         guard isEnabled, isSignedIn else { return }
         pending?.cancel()
         pending = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
-            guard !Task.isCancelled else { return }
-            await self?.backupNow(snapshot)
+            guard !Task.isCancelled, let backup = backup() else { return }
+            await self?.backupNow(backup)
         }
     }
 

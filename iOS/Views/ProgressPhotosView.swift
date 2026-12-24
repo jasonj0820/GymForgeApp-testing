@@ -54,7 +54,7 @@ struct ProgressPhotosView: View {
                         }
                     }
                 }
-                Text("Encrypted on this iPhone and never added to Photos or iCloud. They aren't in backups: use Export (top right) to keep copies, especially before re-installing with another Apple ID.")
+                Text("Encrypted on this iPhone and never added to Photos or iCloud. They're in Settings → Export & import everything, but not in the automatic backup. Export (top right) gives plain copies.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -1,4 +1,10 @@
-# Splitday MK28.1 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK28.2 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK28.2 — "Export everything" really is everything
+- No backup had the **daily routine** (steps, reminder times, check-offs and streaks); every one has it now: the full export, the automatic backup to Files, iCloud and the gym-only file.
+- The full export and the automatic backup also take what Settings keeps outside the data file (reminder times, sounds, the split, quiet hours, quote topics, bedtime streak). Left out: what belongs to one install, like the backup folder and running timers.
+- The full export has the **progress photos** with their dates (they can't be read by an app signed with another Apple ID otherwise). The automatic backup doesn't, to keep it small.
+- Not in any backup: imported speech audio.
 
 ## MK28.1 — More Training timers ring too
 - Every timer there rings like an alarm when it's up, through silent mode and Focus, until it's stopped: each step and rest of a program, a stopwatch's limit, a stamina goal and its cool-downs. On by default (its Settings → Timers). It only ever says "Timer".

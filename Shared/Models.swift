@@ -626,6 +626,8 @@ public struct AppSnapshot: Codable {
     public var cardioSessions: [CardioSession]?
     /// MK28: the next days' gym sessions as they'll be done (abs, make-up sets, weekend run). Sent to the Watch only.
     public var sessions: [PlannedSession]?
+    /// MK28.2: the daily routine (steps, reminder times, check-offs). It has its own file, so only backups carry it.
+    public var dailyRoutine: Data?
 
     public init(routines: [WorkoutRoutine], workoutLogs: [WorkoutLog], weeklyGoal: Int, profile: UserProfile? = nil,
                 extras: GymExtras? = nil) {

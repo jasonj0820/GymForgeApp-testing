@@ -201,6 +201,11 @@ final class DayfoldStore: ObservableObject {
         } else { snapshot.configuration.routines.append(settings) }
         configChanged()
     }
+    /// MK28.2: from a backup. A new revision, so the Watch takes it too.
+    func restore(_ saved: DayfoldSnapshot) {
+        snapshot = saved
+        configChanged()
+    }
     private func configChanged() {
         snapshot.configuration.revision = Date()
         changed()

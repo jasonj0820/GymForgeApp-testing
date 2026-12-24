@@ -182,6 +182,13 @@ final class PhoneAppStore: ObservableObject {
         return snapshot
     }
 
+    /// MK28.2: what every backup holds. The daily routine has a file of its own, and none of them had it.
+    var backup: AppSnapshot {
+        var backup = snapshot
+        backup.dailyRoutine = dayfold.flatMap { try? JSONEncoder().encode($0.snapshot) }
+        return backup
+    }
+
     var consistency: ConsistencyStats {
         var stats = ConsistencyCalculator.stats(logs: workoutLogs, weeklyGoal: weeklyGoal, breaks: extras.breaks.map(\.interval),
                                                 freezes: StreakFreeze.enabled)   // MK24 (151)
@@ -910,11 +917,13 @@ final class PhoneAppStore: ObservableObject {
         save()
         pushSnapshotToWatch()
         rescheduleReminders()
+        // Older backups have none: yours stays as it is.
+        if let saved = snapshot.dailyRoutine.flatMap({ try? JSONDecoder().decode(DayfoldSnapshot.self, from: $0) }) { dayfold?.restore(saved) }
     }
 
     func backupNow() async {
         backupReady = true
-        await cloud.backupNow(snapshot)
+        await cloud.backupNow(backup)
     }
 
     private func restoreFromCloudIfFreshInstall() async {
@@ -1457,7 +1466,7 @@ final class PhoneAppStore: ObservableObject {
 
     private func save() {
         writer.write(snapshot)
-        if backupReady, !Demo.isOn { cloud.scheduleBackup(snapshot) }
+        if backupReady, !Demo.isOn { cloud.scheduleBackup { [weak self] in self?.backup } }
     }
 
     private func saveFinished(_ problem: String?) {

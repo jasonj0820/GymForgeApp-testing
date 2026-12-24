@@ -377,7 +377,7 @@ struct SettingsDataPage: View {
             } header: {
                 Text("Backup")
             } footer: {
-                Text("\"Everything\" is one encrypted file: routines, history, settings, imported Health data, and More Training with its photos. It's the only backup that survives re-signing the app with a different Apple ID or tool, because More Training's key lives in this iPhone's Keychain and doesn't move with the app. Keep one that's less than two weeks old.")
+                Text("\"Everything\" is one encrypted file: routines, history, your daily routine, settings, imported Health data, and More Training with its photos. It's the only backup that survives re-signing the app with a different Apple ID or tool, because More Training's key lives in this iPhone's Keychain and doesn't move with the app. Keep one that's less than two weeks old.")
             }
 
             Section {
@@ -415,7 +415,7 @@ struct SettingsDataPage: View {
             } header: {
                 Text("Files")
             } footer: {
-                Text("A plain file with routines, workout history and settings, without More Training. Save it to Files or AirDrop it.")
+                Text("A plain file with routines, workout history and your daily routine, without More Training. Save it to Files or AirDrop it.")
             }
 
             cloudSection
@@ -452,7 +452,7 @@ struct SettingsDataPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { refresh += 1 }
         .onReceive(NotificationCenter.default.publisher(for: AppLog.changed)) { _ in refresh += 1 }
-        .fileExporter(isPresented: $exporting, document: BackupDocument(snapshot: store.snapshot), contentType: .json,
+        .fileExporter(isPresented: $exporting, document: BackupDocument(snapshot: store.backup), contentType: .json,
                       defaultFilename: "GymForge-backup-\(Date().formatted(.iso8601.year().month().day()))") { result in
             if case .failure(let error) = result { message = error.localizedDescription }
         }
