@@ -30,6 +30,7 @@ xcodebuild test -project HealthTest/HealthTest.xcodeproj -scheme HealthUITests -
   -parallel-testing-enabled NO > build/uitest.log 2>&1
 grep -E "error:|Test Case.*(passed|failed)|TEST " build/uitest.log | head -30
 echo "---- log"; cat $OUT/log.txt
+echo "---- host"; xcrun simctl spawn "$DEVICE" log show --last 10m --style compact --predicate 'process == "Host"' 2>/dev/null | grep -i "terminating\|exception\|reason\|error" | head -12
 xcrun simctl spawn "$DEVICE" log show --last 10m --style compact --predicate 'process == "GymForge" AND (subsystem CONTAINS[c] "health" OR eventMessage CONTAINS[c] "healthkit")' 2>/dev/null \
   | grep -i "error\|entitle\|background" | tail -60 > $OUT/system.txt
 tail -30 $OUT/system.txt

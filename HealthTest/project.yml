@@ -11,8 +11,8 @@ targets:
       path: Host/Info.plist
       properties:
         UILaunchScreen: {}
-        NSHealthShareUsageDescription: Test
-        NSHealthUpdateUsageDescription: Test scale and sleep tracker
+        NSHealthShareUsageDescription: This test app checks which workouts Splitday saved to Apple Health.
+        NSHealthUpdateUsageDescription: This test app plays a scale and a sleep tracker that save to Apple Health.
     entitlements: {path: Host/Host.entitlements, properties: {com.apple.developer.healthkit: true}}
   HealthUITests:
     type: bundle.ui-testing
