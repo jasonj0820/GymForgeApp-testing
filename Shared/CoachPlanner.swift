@@ -252,10 +252,10 @@ public extension CoachBrain {
                                  change: .sets(routineID: stall.routineID, itemID: stall.item.id, to: exercise.defaultSets - 1),
                                  muscle: status.muscle, priority: 66)
         }
-        if let status, status.low > 0, status.current < status.low, exercise.defaultSets < 5 {
+        if let status, status.low > 0, status.onPlan < status.low, exercise.defaultSets < 5 {
             return CoachProposal(id: "stall-\(stall.item.id)-more",
                                  title: "\(name): \(exercise.defaultSets) → \(exercise.defaultSets + 1) sets",
-                                 reason: "\(stuck) on only ~\(format(status.current)) \(status.muscle.title.lowercased()) sets a week — a bit more work should get it moving.",
+                                 reason: "\(stuck) on only ~\(format(status.onPlan)) \(status.muscle.title.lowercased()) sets a week — a bit more work should get it moving.",
                                  change: .sets(routineID: stall.routineID, itemID: stall.item.id, to: exercise.defaultSets + 1),
                                  muscle: status.muscle, priority: 64)
         }

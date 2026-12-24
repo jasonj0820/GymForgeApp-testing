@@ -102,7 +102,10 @@ enum SessionCoach {
                 let sets = exercise.defaultSets
                 totalSets += sets
                 let range = "\(exercise.repMin)–\(exercise.repMax) reps"
-                if previous == nil || prefill.weightKg <= 0 {
+                if exercise.isBodyweight, prefill.weightKg <= 0 {
+                    title = "\(sets) × \(range)"
+                    lines.append(setPlan.reason)   // MK29: it said "find a weight", every time
+                } else if previous == nil || prefill.weightKg <= 0 {
                     title = "\(sets) × \(range)"
                     detail = "Pick a weight you can control for \(exercise.repMax) reps."
                     lines.append(line(.first(repMin: exercise.repMin, repMax: exercise.repMax), style))

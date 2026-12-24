@@ -115,11 +115,11 @@ public enum CoachEngine {
 
         let message: String
         switch style {
-        case .pushMe: message = "\(done)/\(goal). \(remaining) to go — get in today."
-        case .motivating: message = "You're at \(done) / \(goal) this week. One workout today gets you moving again."
+        case .pushMe: message = "\(done)/\(goal). \(remaining) to go. No skipping."
+        case .motivating: message = done == 0 ? "A fresh week: \(remaining) to go." : "\(done) done, \(remaining) to go. Keep it rolling."
         case .analytical: message = "Week adherence \(GFFormat.percent(stats.thisWeekAdherence)). Last 4 weeks: \(stats.last4WeeksCount)/\(stats.last4WeeksTarget) (\(GFFormat.percent(stats.last4WeeksAdherence)))."
         case .supportive: message = "\(remaining) more this week would hit your goal — and any session counts."
-        case .hardTruth: message = "\(done)/\(goal). Nobody is coming to do your \(remaining) remaining sessions for you. Today."
+        case .hardTruth: message = "\(done)/\(goal). Nobody is coming to do your \(remaining) remaining sessions for you."
         case .heartbreak: message = "\(done)/\(goal). Missing her won't add a rep. \(remaining) more sessions will."
         }
         return CoachInsight(kind: .consistency, title: "\(done) / \(goal) workouts this week", message: message + streakNote + trendNote, priority: 6)
