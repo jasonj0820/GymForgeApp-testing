@@ -453,26 +453,10 @@ final class MTVault: ObservableObject {
         Self.alarmTimes = []
     }
 
-    /// Throwaway: opens an empty section without Face ID and runs a real program with steps this long.
-    func testStart(_ seconds: [Double]) async {
-        data = MTData()
-        isUnlocked = true
-        _ = await ReminderScheduler.requestPermission()
-        AlarmTest.log("alarms allowed: \(await TimerAlarm.allowed())")
-        var run = MTActiveInterval.build(name: "Test", steps: [MTPresetStep(type: .pump, rounds: 1, workMinutes: 1, restMinutes: 1)], now: .now)
-        run.phases = seconds.enumerated().map { MTPhase(stepIndex: 0, round: $0.offset + 1, kind: $0.offset % 2 == 0 ? .work : .rest, seconds: $0.element) }
-        data.activeInterval = run
-        AlarmTest.log("program started: \(seconds)")
-        save()
-        scheduleIntervalAlerts()
-        await TimerAlarm.settled()
-        AlarmTest.log("all set, file \(unsavedChanges ? "NOT saved" : "saved")")
-    }
-
     /// One of its alarms was stopped, even with the app closed: its backup isn't needed, and the Lock Screen card moves on.
     func alarmStopped() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.alertID] + Self.staminaAlertIDs)
-        if isUnlocked { advanceInterval() } else { AlarmTest.log("changed while locked: \(applyWhileLocked { advanceInterval() })") }
+        if isUnlocked { advanceInterval() } else { _ = applyWhileLocked { advanceInterval() } }
     }
 
     /// "⏱" when a timer here is up. With the alarm on it's the backup (see `TimerAlarm.backup`); stopping the alarm takes it away.

@@ -4,27 +4,31 @@ struct CoachView: View {
     @EnvironmentObject private var store: PhoneAppStore
 
     var body: some View {
-        let proposals = store.coachProposals
+        let call = store.coachCall
+        let others = store.coachProposals.filter { $0.id != call.proposal?.id }
         List {
-            // MK24: plain-English questions, and why this week looks the way it does.
+            // MK29: one message at a time: what matters most now, and the change that goes with it.
             Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(call.title, systemImage: call.icon).font(.headline)
+                    Text(call.message).font(.subheadline)
+                    if let proposal = call.proposal { ProposalButtons(proposal: proposal) }
+                }
+                .padding(.vertical, 4)
+                NavigationLink { WeekChangesView() } label: { Label("What each lift does next, and why", systemImage: "arrow.up.arrow.down") }
                 NavigationLink { AskCoachView() } label: { Label("Ask the coach", systemImage: "bubble.left.and.text.bubble.right") }
-                NavigationLink { WeekChangesView() } label: { Label("This week's changes and why", systemImage: "arrow.up.arrow.down") }
+            } header: {
+                Text("Your coach · \(store.profile.coachStyle.title)")
             }
             Section {
                 FocusPicker()
-                ForEach(proposals.prefix(3)) { ProposalRow(proposal: $0) }
-                if proposals.isEmpty {
-                    Label("No changes suggested — your plan looks good.", systemImage: "checkmark.seal")
-                        .foregroundStyle(.green)
-                }
-                if proposals.count > 3 {
-                    NavigationLink("All \(proposals.count) suggestions") { CoachSuggestionsView() }
+                if !others.isEmpty {
+                    NavigationLink("\(others.count) more idea\(others.count == 1 ? "" : "s") for later") { CoachSuggestionsView() }
                 }
             } header: {
-                Text("Suggested changes")
+                Text("Training focus")
             } footer: {
-                Text("Nothing changes until you accept.")
+                Text("Nothing changes until you accept. Two changes a week at most, so you can tell what worked.")
             }
 
             Section {
@@ -40,9 +44,9 @@ struct CoachView: View {
                     .padding(.vertical, 4)
                 }
             } header: {
-                Text("Insights")
+                Text("Where you stand")
             } footer: {
-                Text("Goal: \(store.profile.goal.title) · Style: \(store.profile.coachStyle.title). Change these in Settings → Training and coach.")
+                Text("Goal: \(store.profile.goal.title). Change it, or the coach's style, in Settings → Training and coach.")
             }
 
             TrainingBlockSection()

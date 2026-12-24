@@ -7,7 +7,7 @@ struct PlateauSheet: View {
     @Environment(\.dismiss) private var dismiss
     let routineName: String
     let plateaus: [PhaseCoach.Plateau]
-    let deload: PhaseCoach.Warning?
+    let deload: CoachProposal?
 
     var body: some View {
         NavigationStack {
@@ -24,10 +24,9 @@ struct PlateauSheet: View {
                             Label(deload.title, systemImage: "battery.25")
                                 .font(.headline)
                                 .foregroundStyle(.orange)
-                            Text(deload.message).font(.subheadline)
+                            Text(deload.reason).font(.subheadline)
                             Button("Start a deload week") {
-                                store.startDeloadWeek()
-                                store.acceptSuggestion("Take a deload week. " + deload.message, exercise: nil)
+                                store.acceptProposal(deload)
                                 dismiss()
                             }
                             .buttonStyle(.borderedProminent)
@@ -61,9 +60,7 @@ struct PlateauSheet: View {
 }
 
 struct PlateauCard: View {
-    @EnvironmentObject private var store: PhoneAppStore
     let plateau: PhaseCoach.Plateau
-    var compact = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -73,12 +70,16 @@ struct PlateauCard: View {
                 Text(plateau.exercise.name).font(.headline)
             }
             Text(plateau.headline).font(.subheadline.bold()).foregroundStyle(.secondary)
-            ForEach(Array((compact ? Array(plateau.advice.prefix(1)) : plateau.advice).enumerated()), id: \.offset) { _, tip in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("•").bold()
-                    Text(tip).font(.subheadline)
-                    Spacer(minLength: 4)
-                    AcceptTipButton(text: tip, exercise: plateau.exercise)
+            if let answer = plateau.answer {
+                ProposalRow(proposal: answer)
+            } else {
+                ForEach(plateau.advice, id: \.self) { tip in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("•").bold()
+                        Text(tip).font(.subheadline)
+                        Spacer(minLength: 4)
+                        AcceptTipButton(text: tip, exercise: plateau.exercise)
+                    }
                 }
             }
         }
@@ -123,7 +124,7 @@ struct PhaseCard: View {
     var body: some View {
         let coach = store.phaseCoach
         let record = store.currentPhaseRecord
-        let alert = coach.muscleWarning ?? coach.deloadSuggestion ?? coach.miniCutPrompt
+        let alert = coach.muscleWarning ?? coach.miniCutPrompt
         NavigationLink {
             PhaseView()
         } label: {
@@ -148,7 +149,7 @@ struct PhaseCard: View {
                         .font(.subheadline)
                         .foregroundStyle(rate.level == .good ? Color.green : (rate.level == .needData ? Color.secondary : Color.orange))
                 }
-                let stalled = coach.allPlateaus.count
+                let stalled = store.plateaus.count
                 if stalled > 0 {
                     Text("\(stalled) lift\(stalled == 1 ? "" : "s") need attention").font(.caption).foregroundStyle(.secondary)
                 }
@@ -178,8 +179,7 @@ struct PhaseView: View {
                 alerts(coach)
                 rateCard(coach)
                 trendsCard(coach)
-                plateauSection(coach)
-                weakPointSection(coach)
+                plateauSection
                 reportSection(coach)
             }
             .padding()
@@ -232,8 +232,8 @@ struct PhaseView: View {
         if let warning = coach.muscleWarning {
             alertCard(title: warning.title, message: warning.message, color: .red, button: nil) {}
         }
-        if let deload = coach.deloadSuggestion {
-            alertCard(title: deload.title, message: deload.message, color: .orange, button: "Start a deload week") { store.startDeloadWeek() }
+        if let deload = store.deloadProposal {
+            alertCard(title: deload.title, message: deload.reason, color: .orange, button: "Start a deload week") { store.acceptProposal(deload) }
         }
         if let miniCut = coach.miniCutPrompt {
             alertCard(title: miniCut.title, message: miniCut.message, color: .purple, button: "Start a 5-week mini-cut") { store.startMiniCut() }
@@ -292,8 +292,8 @@ struct PhaseView: View {
     }
 
     @ViewBuilder
-    private func plateauSection(_ coach: PhaseCoach) -> some View {
-        let plateaus = coach.allPlateaus
+    private var plateauSection: some View {
+        let plateaus = store.plateaus
         Text(store.nutritionPhase == .cutting ? "Strength check" : "Plateaus").font(.title3.bold())
         if plateaus.isEmpty {
             Text(store.nutritionPhase == .cutting ? "No lift has dropped more than 5% — muscle is being held. 👍" : "Nothing stalled. Keep stacking reps.")
@@ -302,30 +302,11 @@ struct PhaseView: View {
         } else {
             ForEach(plateaus) { PlateauCard(plateau: $0) }
         }
-    }
-
-    @ViewBuilder
-    private func weakPointSection(_ coach: PhaseCoach) -> some View {
-        let points = coach.weakPoints
-        Text("Weak points").font(.title3.bold())
-        if points.isEmpty {
-            Text("No muscle group is falling behind (needs a few weeks of training data).")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        } else {
-            ForEach(points) { point in
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(point.message, systemImage: "scope")
-                        .font(.subheadline)
-                    HStack {
-                        Spacer()
-                        AcceptMuscleTipButton(muscle: point.id)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .card()
-            }
+        NavigationLink { MuscleVolumeView() } label: {
+            LinkRow(icon: "figure.arms.open", title: "Muscles & routine check", detail: "Sets and strength per muscle, and what's missing")
         }
+        .buttonStyle(.plain)
+        .card()
     }
 
     @ViewBuilder
@@ -448,26 +429,6 @@ struct AcceptTipButton: View {
         let accepted = store.isAccepted(text, exerciseKey: exercise?.historyKey)
         Button {
             store.acceptSuggestion(text, exercise: exercise)
-        } label: {
-            Label(accepted ? "Accepted" : "I'll do this", systemImage: accepted ? "checkmark.circle.fill" : "plus.circle")
-                .font(.caption.bold())
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.mini)
-        .tint(accepted ? .green : .accentColor)
-        .disabled(accepted)
-    }
-}
-
-/// "I'll do this" for a weak muscle: followed up by its weekly sets in the review.
-struct AcceptMuscleTipButton: View {
-    @EnvironmentObject private var store: PhoneAppStore
-    let muscle: ExerciseCategory
-
-    var body: some View {
-        let accepted = store.isAccepted("\(muscle.title): add 2–3 sets a week", exerciseKey: "muscle:\(muscle.rawValue)")
-        Button {
-            store.acceptMuscleTip(muscle)
         } label: {
             Label(accepted ? "Accepted" : "I'll do this", systemImage: accepted ? "checkmark.circle.fill" : "plus.circle")
                 .font(.caption.bold())

@@ -8,8 +8,15 @@ import UserNotifications
 final class PhoneAppStore: ObservableObject {
     @Published var routines: [WorkoutRoutine] = []
     @Published var workoutLogs: [WorkoutLog] = [] {
-        didSet { refreshCluck() }
+        didSet {
+            progressCache = nil
+            refreshCluck()
+        }
     }
+    /// MK29: the linked lifts and the log on their usual scale (`progressData`), until the log changes.
+    var progressCache: ProgressData?
+    /// MK29: a set far above the usual one, waiting for your answer before it's logged.
+    @Published var outlierAsk: OutlierQuestion?
     @Published var weeklyGoal: Int = 5
     @Published var profile = UserProfile()
     @Published var activeWorkout: ActiveWorkoutState? {
@@ -40,7 +47,9 @@ final class PhoneAppStore: ObservableObject {
     /// Day this week's "Not today" snooze was used.
     @Published var cluckSnoozedDay: Date? = CluckStore.load()?.snoozedDay
     /// Rest days, pain flags, nutrition, tape measurements.
-    @Published var extras = GymExtras()
+    @Published var extras = GymExtras() {
+        didSet { if extras.liftLinks != oldValue.liftLinks { progressCache = nil } }
+    }
     /// MK23: why the last save failed (nil = saving normally). Shown on Today and in Diagnostics.
     @Published private(set) var saveProblem: String?
     /// MK24: how many readings the last Apple Health export import added.
@@ -182,6 +191,13 @@ final class PhoneAppStore: ObservableObject {
         return snapshot
     }
 
+    /// MK28.2: what every backup holds. The daily routine has a file of its own, and none of them had it.
+    var backup: AppSnapshot {
+        var backup = snapshot
+        backup.dailyRoutine = dayfold.flatMap { try? JSONEncoder().encode($0.snapshot) }
+        return backup
+    }
+
     var consistency: ConsistencyStats {
         var stats = ConsistencyCalculator.stats(logs: workoutLogs, weeklyGoal: weeklyGoal, breaks: extras.breaks.map(\.interval),
                                                 freezes: StreakFreeze.enabled)   // MK24 (151)
@@ -216,7 +232,6 @@ final class PhoneAppStore: ObservableObject {
         CoachEngine.insights(CoachContext(
             profile: profile,
             weeklyGoal: weeklyGoal,
-            routines: routines,
             logs: workoutLogs,
             bodyWeight: healthKit.bodyWeight,
             bodyFat: healthKit.bodyFat,
@@ -265,14 +280,15 @@ final class PhoneAppStore: ObservableObject {
         workoutLogs.previousLog(for: exercise, before: date)
     }
 
+    /// MK29: across every kit it's been done on, on the usual lift's scale.
     func history(for exercise: ExerciseDefinition) -> [ExerciseHistoryPoint] {
-        workoutLogs.history(for: exercise)
+        progressLogs.history(for: usualLift(exercise))
     }
 
     func monthlyReport(for month: Date) -> MonthlyReport {
         MonthlyReportBuilder.build(
             month: month,
-            logs: workoutLogs,
+            logs: progressLogs,
             weeklyGoal: weeklyGoal,
             style: profile.coachStyle,
             bodyWeight: healthKit.bodyWeight,
@@ -287,6 +303,13 @@ final class PhoneAppStore: ObservableObject {
     func requestHealthAccess() async {
         guard !Demo.isOn else { return }
         await healthKit.requestAuthorization()
+        if healthKit.authorizationError == nil { observeHealth() }
+    }
+
+    /// MK29: sleep, weight and heart rate come in by themselves, also while the app is closed.
+    func observeHealth() {
+        guard !Demo.isOn else { return }
+        healthKit.observe { [weak self] in self?.healthDataChanged() }
     }
 
     @Published var notificationStatus: UNAuthorizationStatus = .notDetermined
@@ -316,7 +339,7 @@ final class PhoneAppStore: ObservableObject {
         await ensureNotifications()
         await healthKit.refreshBodyMetrics()
         await healthKit.refreshRecovery()
-        checkBodyAlerts()
+        healthDataChanged()
         ProteinNotifier.reschedule(store: self)   // target follows your latest weight
         QuoteNotifier.reschedule()
         refreshSleep()
@@ -386,7 +409,7 @@ final class PhoneAppStore: ObservableObject {
 
     func deleteWorkout(_ log: WorkoutLog) {
         // Later sets may become PRs once this session is gone.
-        workoutLogs = workoutLogs.filter { $0.id != log.id }.recomputingPRs()
+        workoutLogs = withRecords(workoutLogs.filter { $0.id != log.id })
         persistAndSync()
         rescheduleReminders()
     }
@@ -452,7 +475,6 @@ final class PhoneAppStore: ObservableObject {
 
     func perform(_ action: CoachAction) {
         switch action {
-        case .startDeloadWeek: startDeloadWeek()
         case .endDeload: endDeload()
         }
     }
@@ -705,10 +727,10 @@ final class PhoneAppStore: ObservableObject {
     }
 
     var phaseCoach: PhaseCoach {
-        PhaseCoach(phase: nutritionPhase, phaseRecord: currentPhaseRecord, logs: workoutLogs, routines: routines,
+        PhaseCoach(phase: nutritionPhase, phaseRecord: currentPhaseRecord, logs: progressLogs, exercises: coachedRoutines.flatMap { $0.exercises.map { usualLift($0.exercise) } },
                    weights: healthKit.bodyWeight, fats: healthKit.bodyFat, sleep: healthKit.sleep,
                    nutrition: extras.nutrition, proteinTarget: proteinTargetG, weeklyGoal: weeklyGoal,
-                   deloadUntil: profile.deloadUntil, miniCutThreshold: miniCutThreshold)
+                   miniCutThreshold: miniCutThreshold)
     }
 
     var latestBodyWeightKg: Double? {
@@ -821,6 +843,11 @@ final class PhoneAppStore: ObservableObject {
     /// MK24: readings sent from a Shortcuts automation (see HealthBridge) — pick them up straight away.
     func healthBridgeChanged() {
         healthKit.setImported(HealthImportData.load())
+        healthDataChanged()
+    }
+
+    /// New readings, from Apple Health itself (MK29) or the Shortcut.
+    private func healthDataChanged() {
         adoptHealthWeighIn(force: false)   // MK24.2: a weight from today on your weigh-in day counts as the weigh-in
         checkBodyAlerts()
         dayfold?.autoTickWeighIn(weightDates: healthKit.bodyWeight.map(\.date))
@@ -910,11 +937,13 @@ final class PhoneAppStore: ObservableObject {
         save()
         pushSnapshotToWatch()
         rescheduleReminders()
+        // Older backups have none: yours stays as it is.
+        if let saved = snapshot.dailyRoutine.flatMap({ try? JSONDecoder().decode(DayfoldSnapshot.self, from: $0) }) { dayfold?.restore(saved) }
     }
 
     func backupNow() async {
         backupReady = true
-        await cloud.backupNow(snapshot)
+        await cloud.backupNow(backup)
     }
 
     private func restoreFromCloudIfFreshInstall() async {
@@ -951,7 +980,7 @@ final class PhoneAppStore: ObservableObject {
            !(state.sessionTags ?? []).contains(.intentionallyEasier) {
             state.sessionTags = (state.sessionTags ?? []) + [.intentionallyEasier]
         }
-        state.setEquivalents(homeRatios)   // MK25.3: home machines' equivalent weights
+        setKit(&state)
         activeWorkout = state
         showWorkout = true
         WorkoutStartAction.runSoon()   // MK24: your playlist / Shortcut
@@ -976,8 +1005,14 @@ final class PhoneAppStore: ObservableObject {
         return state.cardioPrefill(for: item, logs: workoutLogs)
     }
 
-    func completeSetOnPhone(weightKg: Double, reps: Int, durationSeconds: Double? = nil, distanceKm: Double? = nil, rir: Int? = nil) {
+    /// MK29: a weight far above your usual one is asked about first (`outlierAsk`), unless it's `checked` already.
+    func completeSetOnPhone(weightKg: Double, reps: Int, durationSeconds: Double? = nil, distanceKm: Double? = nil, rir: Int? = nil,
+                            checked: Bool = false, outlier: Bool = false) {
         guard var state = activeWorkout, let item = state.currentItem else { return }
+        if !checked, let question = outlierQuestion(weightKg: weightKg, reps: reps, rir: rir, item: item, in: state) {
+            outlierAsk = question
+            return
+        }
         let target = state.prefill(for: item, logs: workoutLogs)
         let isCardio = item.exercise.isCardio
         _ = state.completeSet(
@@ -986,6 +1021,7 @@ final class PhoneAppStore: ObservableObject {
             durationSeconds: durationSeconds,
             distanceKm: distanceKm,
             rir: isCardio ? nil : rir,
+            outlier: outlier,
             targetWeightKg: isCardio ? nil : target.weightKg,
             targetReps: isCardio ? nil : target.reps,
             history: workoutLogs
@@ -1037,10 +1073,10 @@ final class PhoneAppStore: ObservableObject {
     }
 
     /// Fixes a set you already logged (any exercise in this workout).
-    func editSet(id: UUID, weightKg: Double, reps: Int, durationSeconds: Double? = nil, distanceKm: Double? = nil, rir: Int?) {
+    func editSet(id: UUID, weightKg: Double, reps: Int, durationSeconds: Double? = nil, distanceKm: Double? = nil, rir: Int?, outlier: Bool = false) {
         guard var state = activeWorkout else { return }
         state.editSet(id: id, weightKg: weightKg, reps: reps, durationSeconds: durationSeconds,
-                      distanceKm: distanceKm, rir: rir, history: workoutLogs)
+                      distanceKm: distanceKm, rir: rir, outlier: outlier, history: workoutLogs)
         activeWorkout = state
         watchBridge.sendActiveState(state, reliable: true)
     }
@@ -1156,7 +1192,12 @@ final class PhoneAppStore: ObservableObject {
 
     private func saveLocally(_ state: ActiveWorkoutState) {
         if state.totalCompletedSets > 0 {
-            receiveCompletedWorkout(state.makeLog())
+            let log = state.makeLog()
+            receiveCompletedWorkout(log)
+            // MK29: the Watch saves the workouts it was part of to Apple Health itself. The rest go from here.
+            if Capabilities.healthWorks(self), (watchBridge.lastReceived ?? .distantPast) < state.startedAt {
+                Task { await healthKit.saveStrength(log) }
+            }
         } else {
             endedWorkoutIDs.insert(state.workoutID)
             showWorkout = false
@@ -1267,7 +1308,8 @@ final class PhoneAppStore: ObservableObject {
 
     // MARK: Incoming from Watch
 
-    private func receiveCompletedWorkout(_ log: WorkoutLog) {
+    private func receiveCompletedWorkout(_ finished: WorkoutLog) {
+        var log = withHomeWeights(finished)   // MK29
         endedWorkoutIDs.insert(log.id)
         if let idx = workoutLogs.firstIndex(where: { $0.id == log.id }) {
             let existing = workoutLogs[idx]
@@ -1276,6 +1318,12 @@ final class PhoneAppStore: ObservableObject {
             }
         } else if log.totalSets > 0 {
             workoutLogs.append(log)
+        }
+
+        // MK29: records are settled once the new weights are on the usual scale.
+        if log.atHome == true || !liftLinks.isEmpty {
+            workoutLogs = withRecords(workoutLogs)
+            log = workoutLogs.first { $0.id == log.id } ?? log
         }
 
         let wasActive = activeWorkout?.workoutID == log.id
@@ -1326,6 +1374,9 @@ final class PhoneAppStore: ObservableObject {
             guard abs(state.startedAt.timeIntervalSinceNow) < 6 * 3600 else { return }
             // A workout started on the Watch: open it here too.
             showWorkout = true
+            activeWorkout = state
+            applyHomeRatios()   // MK29: the Watch doesn't know which kit you're on
+            return
         }
         activeWorkout = state
     }
@@ -1399,6 +1450,9 @@ final class PhoneAppStore: ObservableObject {
             extras = loaded.extras ?? GymExtras()
             cardioSessions = loaded.cardioSessions ?? []
         } catch {
+            // MK29: started in the background (Health does that now) after a restart, before the iPhone's first unlock: nothing
+            // can be read yet, and an empty app left in memory would be saved over your data. iOS starts it again.
+            if (error as? CocoaError)?.code == .fileReadNoPermission { exit(0) }
             // Never overwrite data we couldn't read (e.g. an older build installed over a newer one):
             // keep a copy, then behave like a fresh install (offers the iCloud backup, holds new backups until then).
             AppLog.error("Data", "Your data file couldn't be read, so it was set aside untouched: \(error.localizedDescription)")
@@ -1457,7 +1511,7 @@ final class PhoneAppStore: ObservableObject {
 
     private func save() {
         writer.write(snapshot)
-        if backupReady, !Demo.isOn { cloud.scheduleBackup(snapshot) }
+        if backupReady, !Demo.isOn { cloud.scheduleBackup { [weak self] in self?.backup } }
     }
 
     private func saveFinished(_ problem: String?) {

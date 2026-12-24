@@ -1,0 +1,27 @@
+name: HealthTest
+options: {bundleIdPrefix: test.health}
+settings: {base: {SWIFT_VERSION: "5.0", CODE_SIGN_IDENTITY: "-", CODE_SIGN_STYLE: Manual}}
+targets:
+  Host:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [Host]
+    info:
+      path: Host/Info.plist
+      properties:
+        UILaunchScreen: {}
+        NSHealthShareUsageDescription: Test
+        NSHealthUpdateUsageDescription: Test scale and sleep tracker
+    entitlements: {path: Host/Host.entitlements, properties: {com.apple.developer.healthkit: true}}
+  HealthUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [UITests]
+    dependencies: [{target: Host}]
+    settings: {base: {GENERATE_INFOPLIST_FILE: YES}}
+schemes:
+  HealthUITests:
+    build: {targets: {Host: all, HealthUITests: all}}
+    test: {targets: [HealthUITests]}

@@ -1,12 +1,12 @@
-name: Alarm test
+name: Health test
 on: {push: {branches: [alarm-test]}}
 jobs:
-  alarm:
+  health:
     runs-on: macos-latest
-    timeout-minutes: 75
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: zsh AlarmTest/run.sh
+      - run: zsh HealthTest/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: alarm-test, path: /tmp/alarmtest, if-no-files-found: ignore, retention-days: 1}
+        with: {name: health-test, path: /tmp/healthtest, if-no-files-found: ignore, retention-days: 1}

@@ -7,18 +7,100 @@ extension PhoneAppStore {
         return Set(extras.declinedProposals.filter { $0.value > cutoff }.map(\.key))
     }
 
+    /// MK29: the routines the coach looks at: on the split, the ones it uses. An old "Chest Day" that "Chest 1" replaced
+    /// isn't counted, judged or changed any more.
+    var coachedRoutines: [WorkoutRoutine] {
+        let used = splitDays
+        return used.isEmpty ? routines : routines.filter { used[$0.id] != nil }
+    }
+
+    /// How often each comes round a week (nil: no split, so it goes by what you've been doing).
+    private var perWeek: [UUID: Double]? {
+        let used = splitDays
+        return used.isEmpty ? nil : used.mapValues { Double($0.count) }
+    }
+
+    private var coachInputs: CoachInputs {
+        let phase = phaseCoach
+        return CoachInputs(priorities: extras.priorityMuscles, readinessLow: readiness?.level == .low, declined: activeDeclines,
+                           nutritionPhase: nutritionPhase, painFlags: extras.painFlags, dayPlans: extras.dayPlans, cardio: cardioSessions,
+                           perWeek: perWeek, missingSessions: attendance.missing, home: extras.trainingAtHome,
+                           shortSleep: (phase.averageSleep ?? 8) < 6.5, foodNote: phase.foodNote)
+    }
+
+    /// MK29: sessions done and due over the last 4 weeks. Sick, travel, busy and break weeks, and nights out, aren't due.
+    var attendance: Attendance {
+        ConsistencyCalculator.attendance(logs: workoutLogs, weeklyGoal: weeklyGoal, breaks: extras.breaks.map(\.interval)) { weeklyGoal - goal(weekOf: $0) }
+    }
+
+    /// MK29: changes you accepted in the last 7 days.
+    var recentChanges: [String] {
+        let weekAgo = Date.now.addingTimeInterval(-7 * 86_400)
+        return extras.suggestions.filter { $0.kind != .deload && $0.acceptedAt > weekAgo }.map(\.text)
+    }
+
+    /// MK29: the coach's one message right now (Today, Coach and the weekly review).
+    var coachCall: CoachCall {
+        CoachEngine.call(proposals: coachProposals, goal: thisWeekGoal, attendance: attendance, next: nextSessionLine,
+                         recentChanges: recentChanges, goingUp: weekChanges.up.map(\.exercise), style: profile.coachStyle)
+    }
+
+    /// MK29: a session with the coach's brief: the same targets the workout will use, and what's different about today
+    /// (`day`: the split's own notes).
+    func sessionPlan(_ routine: WorkoutRoutine, day: FixedSplit.Day? = nil) -> SessionPlan {
+        var notes = day?.notes ?? []
+        notes += CoachBrain.recoveryWarnings(for: routine, logs: workoutLogs, cardio: cardioSessions)
+        notes += CluckCoach.reminders(for: ActiveWorkoutState(routine: routine), suggestions: extras.suggestions)
+        return SessionCoach.plan(for: routine, logs: workoutLogs, profile: profile, readiness: readiness, notes: notes, equivalents: homeRatios)
+    }
+
+    /// MK29: that day's main lift and its weight, for the "time to train" nudge.
+    func focusLine(on date: Date) -> String? {
+        guard let routine = session(on: date) else { return nil }
+        let lifts = SessionCoach.plan(for: routine, logs: workoutLogs, profile: profile, readiness: nil, equivalents: homeRatios, now: date)
+            .exercises.filter { !$0.exercise.isCardio && $0.lastTime != nil }
+        guard let main = lifts.first(where: \.goesUp) ?? lifts.first else { return nil }
+        return main.goesUp ? "\(main.exercise.name) goes up to \(main.load)." : "\(main.exercise.name) at \(main.load): beat last time by a rep."
+    }
+
+    /// MK29: the week in the coach's words, for the weekly review.
+    func checkIn(_ review: WeeklyReview) -> String {
+        var coach = phaseCoach
+        coach.now = min(review.weekEnd.addingTimeInterval(-1), .now)
+        let missed = skipItems(weekOf: review.weekStart).map { "\($0.session) (\($0.day.formatted(.dateTime.weekday(.wide))))" }
+        return CoachEngine.checkIn(sessions: review.sessions, goal: review.goal, missed: missed, liftsUp: coach.weeklyWins.liftsUp)
+    }
+
+    /// "Chest 2 on Friday"
+    private var nextSessionLine: String? {
+        if let today = sessionToday { return "\(today.name) today" }
+        return nextSplitSession.map { "\($0.routine.name) on \($0.day.formatted(.dateTime.weekday(.wide)))" }
+    }
+
+    /// MK29: lifts that need attention: on a cut, real strength drops; otherwise the stuck ones, each with the coach's one answer.
+    var plateaus: [PhaseCoach.Plateau] {
+        if nutritionPhase == .cutting { return phaseCoach.strengthDrops }
+        return CoachBrain.stuckLifts(routines: coachedRoutines, logs: workoutLogs, profile: profile, context: coachInputs).map { stall, answer in
+            PhaseCoach.Plateau(id: stall.item.exercise.historyKey, exercise: stall.item.exercise, kind: .stalled,
+                               headline: "No progress for \(stall.weeks) weeks (\(stall.sessions) sessions)", advice: [answer.reason], answer: answer)
+        }
+    }
+
+    /// The one deload suggestion, when there is one.
+    var deloadProposal: CoachProposal? { coachProposals.first { $0.change == .deload } }
+
     /// Suggested changes, most important first (nothing is changed until you accept).
     var coachProposals: [CoachProposal] {
-        let context = CoachInputs(priorities: extras.priorityMuscles, readinessLow: readiness?.level == .low,
-                                   declined: activeDeclines, nutritionPhase: nutritionPhase,
-                                   painFlags: extras.painFlags, dayPlans: extras.dayPlans, cardio: cardioSessions)
-        let all = CoachBrain.proposals(routines: routines, logs: workoutLogs, profile: profile, context: context)
+        let all = CoachBrain.proposals(routines: coachedRoutines, logs: workoutLogs, profile: profile, context: coachInputs)
         let deloading = profile.isDeloadActive()
+        // MK29: two changes a week is enough, so the rest wait (not pain or a deload).
+        let settling = recentChanges.count >= CoachEngine.changesPerWeek
         // After a volume change is accepted, give it 3 weeks to show before suggesting more for that muscle.
         let volumeCutoff = Date.now.addingTimeInterval(-21 * 86_400)
         // Block ramps are weekly by design.
         let rampCutoff = Date.now.addingTimeInterval(-6 * 86_400)
         return all.filter { proposal in
+            if settling, proposal.change != .deload, !proposal.id.hasPrefix("pain-") { return false }
             switch proposal.change {
             case .deload:
                 return !deloading
@@ -38,12 +120,12 @@ extension PhoneAppStore {
 
     var routineAudit: [CoachProposal] {
         let declined = activeDeclines
-        return CoachBrain.audit(routines: routines, profile: profile, logs: workoutLogs)
+        return CoachBrain.audit(routines: coachedRoutines, profile: profile, logs: workoutLogs, perWeek: perWeek, home: extras.trainingAtHome)
             .filter { !declined.contains($0.id) }
     }
 
     var muscleStatus: [MuscleStatus] {
-        CoachBrain.status(routines: routines, logs: workoutLogs)
+        CoachBrain.status(routines: coachedRoutines, logs: workoutLogs, perWeek: perWeek)
     }
 
     func declineProposal(_ proposal: CoachProposal) {

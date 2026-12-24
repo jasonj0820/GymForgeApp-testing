@@ -9,6 +9,7 @@ struct DiagnosticsView: View {
     @EnvironmentObject private var store: PhoneAppStore
     @State private var pending = 0
     @State private var permission = "Checking…"
+    @State private var throughFocus = "Checking…"
     @State private var entries = AppLog.entries
     @State private var copied = false
     @State private var showUsage = false
@@ -38,17 +39,20 @@ struct DiagnosticsView: View {
             Section {
                 row("Widget storage", SharedGroup.status, ok: SharedGroup.id != nil)
                 row("Notifications", permission, ok: permission == "Allowed")
+                row("Notifications through Focus", throughFocus, ok: throughFocus == "On")
                 row("Planned notifications", "\(pending) of 64", ok: pending < 60)
                 row("Apple Health", Capabilities.healthLine(store), ok: Capabilities.healthWorks(store))
                 row("iCloud backup", Capabilities.cloudLine(store), ok: store.cloud.isSignedIn && store.cloud.statusMessage == nil)
                 row("Apple Watch", store.watchBridge.statusText, ok: store.watchBridge.lastError == nil)
                 row("Heart rate from the Watch", Capabilities.watchHeartRateLine(store), ok: Capabilities.watchHeartRateWorks(store))
-                row("Health through Shortcuts", HealthBridge.last.map { "Last " + $0.date.formatted(.relative(presentation: .named)) } ?? "Not set up",
-                    ok: HealthBridge.last.map { Date().timeIntervalSince($0.date) < 3 * 86_400 } ?? false)
+                if !Capabilities.healthWorks(store) {
+                    row("Health through Shortcuts", HealthBridge.last.map { "Last " + $0.date.formatted(.relative(presentation: .named)) } ?? "Not set up",
+                        ok: HealthBridge.last.map { Date().timeIntervalSince($0.date) < 3 * 86_400 } ?? false)
+                }
             } header: {
                 Text("What this install can do")
             } footer: {
-                Text("Sideloaded installs usually lose Apple Health and iCloud, and get renamed widget storage. Orange rows are things this install can't do, not things you've set up wrong.")
+                Text("Everything here works in a build run from Xcode with a paid developer account. Sideloading tools usually remove Apple Health, iCloud and notifications through Focus.")
             }
 
             Section {
@@ -118,7 +122,13 @@ struct DiagnosticsView: View {
     private func refresh() async {
         let center = UNUserNotificationCenter.current()
         pending = await center.pendingNotificationRequests().count
-        switch await center.notificationSettings().authorizationStatus {
+        let settings = await center.notificationSettings()
+        switch settings.timeSensitiveSetting {   // MK29
+        case .enabled: throughFocus = "On"
+        case .disabled: throughFocus = "Turned off in iPhone Settings"
+        default: throughFocus = "Not available in this install"
+        }
+        switch settings.authorizationStatus {
         case .authorized, .provisional, .ephemeral: permission = "Allowed"
         case .denied: permission = "Turned off in iPhone Settings"
         case .notDetermined: permission = "Not asked yet"
@@ -134,7 +144,7 @@ struct DiagnosticsView: View {
             "Full export: \(BackupStatus.exportLine)",
             "Safety copies: \(SafetyCopy.all.count)",
             "Widget storage: \(SharedGroup.status)",
-            "Notifications: \(permission) · \(pending) of 64 planned",
+            "Notifications: \(permission) · \(pending) of 64 planned · through Focus: \(throughFocus)",
             "Apple Health: \(Capabilities.healthLine(store))",
             "iCloud backup: \(Capabilities.cloudLine(store))",
             "Apple Watch: \(store.watchBridge.statusText)"
@@ -152,8 +162,8 @@ struct DiagnosticsView: View {
     }
 }
 
-/// What this install can really do. Sideloading tools strip Apple Health and iCloud, so the app says so
-/// plainly instead of offering buttons that do nothing.
+/// What this install can really do. A build run from Xcode with a paid account has all of it (MK29); sideloading tools strip
+/// Apple Health and iCloud, and then the app says so plainly instead of offering buttons that do nothing.
 @MainActor
 enum Capabilities {
     /// Health answered with data, or at least without an error.
@@ -180,7 +190,7 @@ enum Capabilities {
     }
 
     static func cloudLine(_ store: PhoneAppStore) -> String {
-        if !store.cloud.isSignedIn { return "Not available in this install" }
+        if !store.cloud.isSignedIn { return "Not available. Is iCloud Drive on?" }
         if let status = store.cloud.statusMessage { return status }
         if let date = store.cloud.lastBackupDate { return "Last " + date.formatted(.relative(presentation: .named)) }
         return store.cloud.isEnabled ? "On, nothing backed up yet" : "Off"
@@ -198,7 +208,7 @@ struct WhatsNewView: View {
     static let seenKey = "whatsnew.seenBuild"
     /// The version these notes were written for. MK24.3: the sheet comes back when the notes change, not on
     /// every new version name (so a small update doesn't show the same notes twice).
-    static let notesVersion = "MK28"
+    static let notesVersion = "MK29"
     /// True when these notes haven't been shown yet.
     static var isDue: Bool {
         guard !Demo.isOn else { return false }
@@ -215,16 +225,24 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
-        Note(icon: "alarm", title: "Timers that ring",
-             text: "A step's timer (Retainer, chewing, daylight) now rings like a real alarm, even on silent, until you stop it. It counts down on the Lock Screen, survives closing the app, and ticks the step when it's done. Its 8pm reminder can start it: press and hold. The first one asks for permission. It needs iOS 26.1; before that it ends with a notification."),
-        Note(icon: "arrow.triangle.2.circlepath", title: "Change today",
-             text: "One button on today's card for everything that changes the day: another workout, a run or basketball, going out, rest, sick or travelling. It replaces the skip, rest and going-out buttons that were spread over five places."),
-        Note(icon: "calendar", title: "One plan everywhere",
-             text: "Today, Plan week, the week row, the morning brief and bedtime now agree. A rest day or another workout you pick really changes today, and Plan week starts from your split instead of looking empty."),
-        Note(icon: "square.stack.3d.up", title: "Tidier screens",
-             text: "Your other workouts and cardio are on the Workouts tab, reports are together in Progress, and less-used workout buttons (note, grip, different machine) are under More. In Settings, notifications and Apple Health each have one page."),
-        Note(icon: "house", title: "Training at home?",
-             text: "Settings → Training and coach → Where you train. On Home there's no gym bag to pack and no reminder to leave.")
+        Note(icon: "bubble.left.and.text.bubble.right", title: "One coach, one thing at a time",
+             text: "It tells you what matters most now and suggests one change. Before a session: the main lift and why. Between sets: how that one went and what's next. On Sunday: how the week was. When sessions are being missed it's about the next one, never about training harder."),
+        Note(icon: "arrow.up.forward", title: "Weights that hold",
+             text: "A lift goes up once you can keep it there, and a last set to failure no longer holds it back. Two weeks off: same as last time. Three or more: a bit lighter."),
+        Note(icon: "arrow.triangle.2.circlepath", title: "Smith bench counts toward your bench",
+             text: "Do a lift on other kit and the first session sets the conversion: 60 kg there = your usual 50. Records and Progress carry on from there. Change it in the workout, the summary or on the lift's page."),
+        Note(icon: "questionmark.circle", title: "100 kg? You usually do 50",
+             text: "A weight far above your usual asks first: count it, leave it out of your progress, or fix the number."),
+        Note(icon: "heart.text.square", title: "Apple Health, directly",
+             text: "Last night's sleep, your weight and body fat, resting heart rate and HRV come in by themselves, also while Splitday is closed. On your weigh-in day the scale's reading is saved as the weigh-in. You can delete the Splitday Health Shortcut and its automations."),
+        Note(icon: "figure.strengthtraining.traditional", title: "Workouts go to Health",
+             text: "The Watch saves its own, with heart rate. A workout done without it is now saved from the iPhone, with calories estimated at 5 a minute."),
+        Note(icon: "icloud", title: "iCloud backup",
+             text: "Your workouts, routines and daily routine back up to iCloud Drive after changes, and come back by themselves on a new iPhone. It doesn't hold everything, so keep the automatic backup to Files on as well."),
+        Note(icon: "applewatch", title: "Apple Watch",
+             text: "The Watch app installs together with this version: log sets from your wrist, see your heart rate and calories, and record runs."),
+        Note(icon: "moon", title: "Through a Focus",
+             text: "When a step's timer is up, its notification gets through Sleep and other Focus modes too.")
     ]
 
     var body: some View {
@@ -265,7 +283,7 @@ struct DemoRoot: View {
 
     static let tabs = ["today", "workouts", "routine", "progress", "body"]
     /// Today, with something going on.
-    static let todays = ["workout", "grip", "lockin", "timer", "rest", "done"]
+    static let todays = ["workout", "grip", "kit", "outlier", "lockin", "timer", "rest", "done"]
 
     /// Tonight if it's Friday, else the next Friday.
     static var comingFriday: Date {
@@ -296,10 +314,25 @@ struct DemoRoot: View {
                         if name == "workout" || name == "grip", let routine = store.routines.first { await store.startWorkout(routine) }
                         // MK24.6: a different grip today, to show "its own weight" and Same weight.
                         if name == "grip", let item = store.activeWorkout?.currentItem { store.setVariation("Wide grip", for: item) }
+                        // MK29: a lift on other kit, between sets; and a weight that's far off.
+                        if name == "kit" || name == "outlier" {
+                            store.demoOtherKit()
+                            await store.startWorkout(SeedData.homeChest1)
+                            if let target = store.activeWorkout?.currentItem.map({ store.prefill(for: $0) }) {
+                                store.completeSetOnPhone(weightKg: name == "kit" ? target.weightKg : 2 * target.weightKg, reps: target.reps, rir: 2)
+                            }
+                        }
                     }
             } else if name == "lockinsummary" {
                 Color.clear.task { store.demoLockIn() }
                     .overlay { if let lock = store.lockIn { LockInSummaryView(lockIn: lock) } }
+            } else if name == "liftkit" || name == "link", let smith = SeedData.homeChest1.exercises.first?.exercise {
+                // MK29: the usual lift's page with the other kit on it, and changing the conversion.
+                Group {
+                    if store.liftLinks.isEmpty { Color.clear.task { store.demoOtherKit() } }
+                    else if name == "link" { LiftLinkSheet(exercise: smith) }
+                    else { NavigationStack { LiftDetailView(exercise: smith, range: .threeMonths) } }
+                }
             } else if name == "nightout" || name == "nightouts" {
                 // MK24.5: the night-out planner has its own navigation: the coming Friday, or the list of nights.
                 NightOutPlanner(night: name == "nightout" ? Self.comingFriday : nil)
@@ -337,7 +370,7 @@ struct DemoRoot: View {
         case "settings-training": SettingsTrainingPage()
         case "settings-sounds": SettingsSoundsPage()
         case "settings-data": SettingsDataPage()
-        case "settings-health": SettingsHealthPage()
+        case "settings-health": SettingsHealthPage().onAppear { store.healthKit.hasRequestedAuthorization = true }   // MK29: connected
         case "notifications": NotificationsHubView()
         case "diagnostics": DiagnosticsView()
         case "whatsnew": WhatsNewView()

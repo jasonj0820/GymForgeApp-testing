@@ -79,7 +79,39 @@ public struct ConsistencyStats: Equatable {
     }
 }
 
+/// MK29: sessions done against sessions due over the last 4 full weeks.
+public struct Attendance: Hashable {
+    public var done: Int
+    public var due: Int
+    public init(done: Int, due: Int) {
+        self.done = done
+        self.due = due
+    }
+    /// Under 75%: the coach stops suggesting harder training and pushes showing up instead.
+    public var missing: Bool { due > 0 && Double(done) < Double(due) * 0.75 }
+}
+
 public enum ConsistencyCalculator {
+    /// `off`: sessions taken off a week (given its first day): sick and travel days, a busy week, a night out. A holiday
+    /// isn't a missed week. Weeks before your first session and break weeks don't count.
+    public static func attendance(logs: [WorkoutLog], weeklyGoal: Int, breaks: [DateInterval] = [], now: Date = .now,
+                                  calendar: Calendar = .current, off: (Date) -> Int = { _ in 0 }) -> Attendance {
+        let logs = logs.filter(\.countsAsTraining)
+        var result = Attendance(done: 0, due: 0)
+        guard let first = logs.map(\.startedAt).min() else { return result }
+        let monday = calendar.monday(of: now)
+        for offset in 1...4 {
+            guard let start = calendar.date(byAdding: .day, value: -7 * offset, to: monday),
+                  let end = calendar.date(byAdding: .day, value: 7, to: start), first < start.addingTimeInterval(86_400),
+                  !breaks.contains(where: { $0.start < end && $0.end > start }) else { continue }
+            let due = max(weeklyGoal - off(start), 0)
+            result.due += due
+            // A big week doesn't make up for a missed one.
+            result.done += min(logs.filter { $0.startedAt >= start && $0.startedAt < end }.count, due)
+        }
+        return result
+    }
+
     public static func stats(
         logs: [WorkoutLog],
         weeklyGoal: Int,

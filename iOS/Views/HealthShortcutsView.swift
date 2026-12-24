@@ -102,8 +102,8 @@ struct HealthShortcutsView: View {
     }
 }
 
-/// MK24.2: runs the Splitday Health Shortcut, waits for it to hand back, and says what came in. For the weigh-in
-/// it saves today's weigh-in from the reading; for sleep it's last night (the check-in card on Today goes once
+/// MK29: looks in Apple Health. MK24.2: without access to it, runs the Splitday Health Shortcut and waits for it to hand
+/// back. Says what came in: for the weigh-in it saves today's from the reading; for sleep it's last night (the check-in card on Today goes once
 /// it's there).
 struct HealthPullButton: View {
     enum Purpose { case weighIn, sleep, test }
@@ -121,7 +121,12 @@ struct HealthPullButton: View {
             Button {
                 note = nil
                 waiting = true
-                HealthShortcut.run()
+                guard Capabilities.healthWorks(store) else { return HealthShortcut.run() }
+                Task {
+                    await store.healthKit.refreshBodyMetrics()
+                    await store.healthKit.refreshRecovery()
+                    finish(nil)
+                }
             } label: {
                 Label(waiting ? "Waiting for Apple Health…" : title, systemImage: "heart.text.square")
             }
@@ -168,7 +173,7 @@ struct HealthPullButton: View {
         default:
             break
         }
-        guard let reading = HealthShortcut.freshReading else {
+        guard let reading = Capabilities.healthWorks(store) ? store.healthReading : HealthShortcut.freshReading else {
             note = "Nothing came back. The Shortcut's last action should be Send Health readings to Splitday."
             return
         }
@@ -232,8 +237,8 @@ struct ReadinessCheckInCard: View {
                         .buttonStyle(.borderless).accessibilityLabel("Not today")
                 }
             }
-            // MK24.2: the Shortcut is set up, so last night can come straight from Apple Health instead.
-            if HealthBridge.last != nil {
+            // MK24.2: last night can come straight from Apple Health instead (or, once it's set up, through the Shortcut).
+            if Capabilities.healthWorks(store) || HealthBridge.last != nil {
                 HealthPullButton(purpose: .sleep)
                     .font(.subheadline.weight(.semibold))
             }

@@ -181,6 +181,8 @@ private struct CorrectionSetRow: View {
     @State private var first = ""
     @State private var second = ""
     @State private var loaded = false
+    /// MK29: a set from a machine with a conversion is shown and typed in that machine's kg.
+    @State private var ratio: Double?
 
     private func number(_ text: String) -> Double? {
         Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
@@ -189,6 +191,7 @@ private struct CorrectionSetRow: View {
     var body: some View {
         HStack(spacing: 6) {
             Text("Set \(set.setNumber)")
+            if set.outlier == true { Text("outlier").font(.caption).foregroundStyle(.orange) }
             Spacer()
             TextField("0", text: $first)
                 .keyboardType(.decimalPad)
@@ -208,15 +211,24 @@ private struct CorrectionSetRow: View {
                 first = set.durationSeconds.map { GFFormat.km($0 / 60) } ?? ""
                 second = set.distanceKm.map { GFFormat.km($0) } ?? ""
             } else {
-                first = GFFormat.kg(set.weightKg)
+                if let here = set.actualWeightKg, here > 0, set.weightKg > 0 { ratio = here / set.weightKg }
+                first = GFFormat.kg(set.shownWeightKg)
                 second = "\(set.reps)"
+            }
+        }
+        // MK29: swipe right to leave a set out of records and progress, or count it again.
+        .swipeActions(edge: .leading) {
+            if !isCardio {
+                Button(set.outlier == true ? "Count it" : "Outlier") { set.outlier = set.outlier == true ? nil : true }.tint(.orange)
             }
         }
         .onChange(of: first) { _, text in
             if isCardio {
                 set.durationSeconds = number(text).map { $0 * 60 }
             } else {
-                set.weightKg = max(0, number(text) ?? 0)
+                let typed = max(0, number(text) ?? 0)
+                set.weightKg = ratio.map { ActiveWorkoutState.usualKg(typed, ratio: $0) } ?? typed
+                if ratio != nil { set.actualWeightKg = typed }
             }
         }
         .onChange(of: second) { _, text in

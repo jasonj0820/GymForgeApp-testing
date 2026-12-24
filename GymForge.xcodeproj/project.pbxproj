@@ -225,7 +225,9 @@
 		4E51872BA9ED590E28CA4DEB /* SleepViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFFF0ECB41B5B9C65D49CFAA /* SleepViews.swift */; };
 		435D0C4A97BC19560AB2B558 /* WatchSleepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D72670D6A2F47A00D04EF64 /* WatchSleepView.swift */; };
 		F90554D3DBC80FE75EB5C1B8 /* CluckCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77F750532ECF854CB53ECBC /* CluckCoach.swift */; };
+		76DACD2A3A31B8278555BDB4 /* LiftLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 369A1D1B484D996F2EC40EB5 /* LiftLinks.swift */; };
 		28D101426A86674742A12051 /* CluckCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77F750532ECF854CB53ECBC /* CluckCoach.swift */; };
+		E1249BBE011965F1B51A43AB /* LiftLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 369A1D1B484D996F2EC40EB5 /* LiftLinks.swift */; };
 		36338D2622708481EAD2DB61 /* TrainingGoals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72AE564972B456F872B5F9B0 /* TrainingGoals.swift */; };
 		D8FAADF4743D34192A621EA7 /* TrainingGoals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72AE564972B456F872B5F9B0 /* TrainingGoals.swift */; };
 		4C918F2C3C774984738ADB04 /* CluckCoachViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2DFDA683C2B4B546C38BE8B /* CluckCoachViews.swift */; };
@@ -233,6 +235,7 @@
 		652D59BFD6C2979C69D04A29 /* GymBreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341A744F151C062FF635D4D1 /* GymBreak.swift */; };
 		2DCA4E2BEB6AB2A2BBF6C7CD /* GymBreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341A744F151C062FF635D4D1 /* GymBreak.swift */; };
 		CDCAED72C2EAE5D4EF7220AB /* PhoneAppStore+Break.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79052FC364CA56A73F683AB8 /* PhoneAppStore+Break.swift */; };
+		20C00BE300A03D2F5101AA62 /* PhoneAppStore+Links.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9487327EBC0F3D9E371E8FAA /* PhoneAppStore+Links.swift */; };
 		DEAAE60A0D28CF89CB8F6C59 /* BreakViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5311EA1125E999C616F3C0E4 /* BreakViews.swift */; };
 		F19A5377364687679F5A9691 /* VariationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 320FCD3F96CD2CAB56953E51 /* VariationViews.swift */; };
 /* End PBXBuildFile section */
@@ -475,11 +478,13 @@
 		FFFF0ECB41B5B9C65D49CFAA /* SleepViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepViews.swift; sourceTree = "<group>"; };
 		5D72670D6A2F47A00D04EF64 /* WatchSleepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSleepView.swift; sourceTree = "<group>"; };
 		D77F750532ECF854CB53ECBC /* CluckCoach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CluckCoach.swift; sourceTree = "<group>"; };
+		369A1D1B484D996F2EC40EB5 /* LiftLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiftLinks.swift; sourceTree = "<group>"; };
 		72AE564972B456F872B5F9B0 /* TrainingGoals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingGoals.swift; sourceTree = "<group>"; };
 		D2DFDA683C2B4B546C38BE8B /* CluckCoachViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CluckCoachViews.swift; sourceTree = "<group>"; };
 		E177D025C67EF367831EA4D8 /* TrainingGoalsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingGoalsViews.swift; sourceTree = "<group>"; };
 		341A744F151C062FF635D4D1 /* GymBreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GymBreak.swift; sourceTree = "<group>"; };
 		79052FC364CA56A73F683AB8 /* PhoneAppStore+Break.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneAppStore+Break.swift"; sourceTree = "<group>"; };
+		9487327EBC0F3D9E371E8FAA /* PhoneAppStore+Links.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneAppStore+Links.swift"; sourceTree = "<group>"; };
 		5311EA1125E999C616F3C0E4 /* BreakViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakViews.swift; sourceTree = "<group>"; };
 		320FCD3F96CD2CAB56953E51 /* VariationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VariationViews.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -558,6 +563,7 @@
 				D48285E8D2D079E63BC80F16 /* UsualTime.swift */,
 				7D87920DC61A6760A63C4E1D /* SleepHealth.swift */,
 				D77F750532ECF854CB53ECBC /* CluckCoach.swift */,
+				369A1D1B484D996F2EC40EB5 /* LiftLinks.swift */,
 				72AE564972B456F872B5F9B0 /* TrainingGoals.swift */,
 				341A744F151C062FF635D4D1 /* GymBreak.swift */,
 			);
@@ -627,6 +633,7 @@
 				8178DDD0C9B40579B243A260 /* CalorieCoach.swift */,
 				D23E489D123171E0317A6D87 /* PhoneAppStore+Sleep.swift */,
 				79052FC364CA56A73F683AB8 /* PhoneAppStore+Break.swift */,
+				9487327EBC0F3D9E371E8FAA /* PhoneAppStore+Links.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -997,6 +1004,7 @@
 				B866A49923D6FA0DBD1489A6 /* SleepHealth.swift in Sources */,
 				435D0C4A97BC19560AB2B558 /* WatchSleepView.swift in Sources */,
 				28D101426A86674742A12051 /* CluckCoach.swift in Sources */,
+				E1249BBE011965F1B51A43AB /* LiftLinks.swift in Sources */,
 				D8FAADF4743D34192A621EA7 /* TrainingGoals.swift in Sources */,
 				2DCA4E2BEB6AB2A2BBF6C7CD /* GymBreak.swift in Sources */,
 			);
@@ -1157,11 +1165,13 @@
 				BCE7AFA11650A7D388196719 /* PhoneAppStore+Sleep.swift in Sources */,
 				4E51872BA9ED590E28CA4DEB /* SleepViews.swift in Sources */,
 				F90554D3DBC80FE75EB5C1B8 /* CluckCoach.swift in Sources */,
+				76DACD2A3A31B8278555BDB4 /* LiftLinks.swift in Sources */,
 				36338D2622708481EAD2DB61 /* TrainingGoals.swift in Sources */,
 				4C918F2C3C774984738ADB04 /* CluckCoachViews.swift in Sources */,
 				96E98364811624C8A60C7954 /* TrainingGoalsViews.swift in Sources */,
 				652D59BFD6C2979C69D04A29 /* GymBreak.swift in Sources */,
 				CDCAED72C2EAE5D4EF7220AB /* PhoneAppStore+Break.swift in Sources */,
+				20C00BE300A03D2F5101AA62 /* PhoneAppStore+Links.swift in Sources */,
 				DEAAE60A0D28CF89CB8F6C59 /* BreakViews.swift in Sources */,
 				F19A5377364687679F5A9691 /* VariationViews.swift in Sources */,
 			);
@@ -1224,14 +1234,13 @@
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/iOS-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday;
 				PRODUCT_NAME = GymForge;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -1272,7 +1281,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 202612241800;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1304,14 +1313,13 @@
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/iOS-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday;
 				PRODUCT_NAME = GymForge;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -1352,7 +1360,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 202612241800;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -1390,9 +1398,8 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Config/watchOS.entitlements;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/watchOS-Info.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.watchkitapp;
 				PRODUCT_NAME = GymForge;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -1408,9 +1415,8 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Config/watchOS.entitlements;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/watchOS-Info.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.watchkitapp;
 				PRODUCT_NAME = GymForge;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -1425,7 +1431,6 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Config/Widgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/Widgets-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1433,7 +1438,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.widgets;
 				PRODUCT_NAME = GymForgeWidgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1448,7 +1453,6 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Config/Widgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/Widgets-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1456,7 +1460,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.widgets;
 				PRODUCT_NAME = GymForgeWidgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1471,14 +1475,13 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Config/WatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/WatchWidgets-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.watchkitapp.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.watchkitapp.widgets;
 				PRODUCT_NAME = GymForgeWatchWidgets;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -1494,14 +1497,13 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Config/WatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/WatchWidgets-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.watchkitapp.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.watchkitapp.widgets;
 				PRODUCT_NAME = GymForgeWatchWidgets;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;

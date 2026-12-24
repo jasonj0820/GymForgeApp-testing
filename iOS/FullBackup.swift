@@ -3,8 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications
 
-/// One passcode-encrypted file with everything: routines, workout history, settings,
-/// and the private section (data + photos). Made for reinstalling / re-signing the app.
+/// One passcode-encrypted file with everything: routines, workout history, the daily routine, settings, progress
+/// photos, and the private section (data + photos). Made for reinstalling / re-signing the app.
 struct FullBackupPayload: Codable {
     var version = 1
     var createdAt: Date
@@ -14,13 +14,17 @@ struct FullBackupPayload: Codable {
     /// MK23: weight, body fat, sleep and heart-rate history brought in from an Apple Health export.
     /// It used to live outside every backup, so a restore lost it. Optional: older files open as before.
     var healthImport: HealthImportData?
+    /// MK28.2: what Settings keeps outside the data file (a property list), and the progress photos (only when exported by hand).
+    var settings: Data?
+    var progressPhotos: [ProgressPhotoStore.Saved]?
 }
 
 enum FullBackup {
     static let magic = "GFALL1"
 
-    static func make(gym: AppSnapshot, privateData: Data?, passcode: String) throws -> Data {
-        let payload = FullBackupPayload(createdAt: .now, gym: gym, privateData: privateData, healthImport: HealthImportData.load())
+    static func make(gym: AppSnapshot, privateData: Data?, photos: [ProgressPhotoStore.Saved]? = nil, passcode: String) throws -> Data {
+        let payload = FullBackupPayload(createdAt: .now, gym: gym, privateData: privateData, healthImport: HealthImportData.load(),
+                                        settings: settings(), progressPhotos: photos)
         let json = try JSONEncoder.gymForge.encode(payload)
         let compressed = try (json as NSData).compressed(using: .lzfse) as Data
         return try MTVault.seal(compressed, passcode: passcode, magic: magic)
@@ -31,6 +35,20 @@ enum FullBackup {
         let json = try (compressed as NSData).decompressed(using: .lzfse) as Data
         guard let payload = try? JSONDecoder.gymForge.decode(FullBackupPayload.self, from: json) else { throw MTVaultError.badFile }
         return payload
+    }
+
+    private static func settings() -> Data? {
+        let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
+        let shared = CluckStore.defaults.dictionaryRepresentation().filter { BackupSettings.isShared($0.key) }
+        let all = own.filter { BackupSettings.keep($0.key) }.merging(shared) { _, new in new }
+        return try? PropertyListSerialization.data(fromPropertyList: all, format: .binary, options: 0)
+    }
+
+    static func apply(settings: Data?) {
+        guard let settings, let all = try? PropertyListSerialization.propertyList(from: settings, format: nil) as? [String: Any] else { return }
+        for (key, value) in all where BackupSettings.keep(key) {
+            (BackupSettings.isShared(key) ? CluckStore.defaults : .standard).set(value, forKey: key)
+        }
     }
 
     static var fileName: String {
@@ -100,7 +118,7 @@ struct FullBackupView: View {
             } header: {
                 Text("Export")
             } footer: {
-                Text("One encrypted file with all routines, workout history, settings, imported Health data and every private section (with photos). Face ID is needed to include the private parts. Keep the passcode safe — the file can't be opened without it.")
+                Text("One encrypted file with all routines, workout history, your daily routine, settings, progress photos, imported Health data and every private section (with photos). Face ID is needed to include the private parts. Keep the passcode safe — the file can't be opened without it.")
             }
 
             Section {
@@ -112,7 +130,7 @@ struct FullBackupView: View {
             } header: {
                 Text("Import")
             } footer: {
-                Text("Replaces this iPhone's routines, history and settings with the backup, and merges the private data back in.")
+                Text("Replaces this iPhone's routines, history, daily routine and settings with the backup, and merges the private data back in.")
             }
 
             Section {
@@ -218,14 +236,18 @@ struct FullBackupView: View {
             return
         }
         do {
-            let bytes = try FullBackup.make(gym: store.snapshot, privateData: privateData, passcode: passcode)
+            let photos = ProgressPhotoStore.shared.saved()
+            let unreadable = ProgressPhotoStore.shared.entries.count - photos.count
+            let bytes = try FullBackup.make(gym: store.backup, privateData: privateData, photos: photos, passcode: passcode)
             // Re-open the finished file to prove it decrypts and contains everything.
             let check = try FullBackup.open(bytes, passcode: passcode)
-            guard let privateJSON = check.privateData, let summary = MTVault.summary(ofPayload: privateJSON) else {
-                message = "Export check failed — the private section wasn't in the file. Nothing was saved."
+            guard check.gym.dailyRoutine != nil, let privateJSON = check.privateData, let summary = MTVault.summary(ofPayload: privateJSON) else {
+                message = "Export check failed — the daily routine or the private section wasn't in the file. Nothing was saved."
                 return
             }
-            exportSummary = "\(check.gym.workoutLogs.count) workouts, \(check.gym.routines.count) routines, " + summary.text
+            exportSummary = "\(check.gym.workoutLogs.count) workouts, \(check.gym.routines.count) routines, your daily routine, settings, "
+                + (photos.isEmpty ? "" : "\(photos.count) progress photos, ")
+                + (unreadable == 0 ? "" : "(\(unreadable) progress photos couldn't be read and are missing) ") + summary.text
             document = FullBackupDocument(bytes: bytes)
             exporting = true
         } catch {
@@ -234,10 +256,18 @@ struct FullBackupView: View {
     }
 
     private func restore(_ payload: FullBackupPayload) async {
+        FullBackup.apply(settings: payload.settings)   // first, so the reminders below are planned with them
         store.restore(payload.gym)
         if let health = payload.healthImport {
             try? health.save()
             store.healthKit.setImported(health)
+        }
+        await store.appBecameActive()
+        var photoProblem = ""
+        do {
+            try ProgressPhotoStore.shared.restore(payload.progressPhotos ?? [])
+        } catch {
+            photoProblem = " The progress photos failed (\(error.localizedDescription)): import again to add them."
         }
         var privateCount = 0
         if let privateData = payload.privateData {
@@ -259,6 +289,8 @@ struct FullBackupView: View {
                 return
             }
         }
-        message = "Restored \(payload.gym.workoutLogs.count) workouts and \(payload.gym.routines.count) routines" + (privateCount > 0 ? ", plus \(privateCount) private items." : ".")
+        message = "Restored \(payload.gym.workoutLogs.count) workouts and \(payload.gym.routines.count) routines"
+            + (payload.gym.dailyRoutine == nil ? "" : ", your daily routine and settings")
+            + (privateCount > 0 ? ", plus \(privateCount) private items." : ".") + photoProblem
     }
 }

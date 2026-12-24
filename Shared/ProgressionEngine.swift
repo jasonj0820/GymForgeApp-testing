@@ -34,12 +34,14 @@ public struct SessionComparison: Equatable {
 public enum ProgressionEngine {
     /// Double progression:
     /// - No history: start at the bottom of the exercise's rep range.
-    /// - Every planned working set at the top weight reached repMax: add the exercise's increment.
+    /// - Every working set at the top weight reached the top of the range (`topReps`): add the exercise's increment.
     /// - Otherwise keep the weight and beat last session's total reps (progress doesn't need to be perfect).
     /// - Every set below repMin: suggest backing off one increment.
+    /// - MK29: 2+ weeks since the last time: repeat the weight; 3+ weeks: start lighter and build back.
     public static func recommendation(
         for exercise: ExerciseDefinition,
-        previous: ExerciseLog?
+        previous: ExerciseLog?,
+        now: Date = .now
     ) -> ProgressionRecommendation {
         if exercise.isCardio {
             guard let previous, previous.totalDurationSeconds > 0 else {
@@ -63,10 +65,25 @@ public enum ProgressionEngine {
 
         let topWeight = previous.bestWeightKg
         let workingSets = previous.sets.filter { $0.weightKg >= topWeight - 0.001 }
-        let enoughSets = workingSets.count >= max(exercise.defaultSets, 1)
-        let allAtTop = enoughSets && workingSets.allSatisfy { $0.reps >= exercise.repMax }
-        let allBelowFloor = previous.sets.allSatisfy { $0.reps < exercise.repMin }
+        let enoughSets = workingSets.count >= setsToProve(exercise)
+        let top = topReps(for: exercise, at: topWeight)
+        let allAtTop = enoughSets && workingSets.allSatisfy { $0.reps >= top }
+        // MK29: a big step isn't undone for one rep.
+        let floor = top > exercise.repMax ? exercise.repMin - 1 : exercise.repMin
+        let allBelowFloor = previous.sets.allSatisfy { $0.reps < floor }
         let increment = exercise.weightIncrementKg > 0 ? exercise.weightIncrementKg : 2.5
+
+        // MK29: back after a few weeks (a trip, exams). Strength holds for about 2–3 weeks, then a step back is quicker
+        // than failing at the old weight.
+        let daysOff = previous.sets.map(\.completedAt).max().map { Int(now.timeIntervalSince($0) / 86_400) } ?? 0
+        if daysOff >= 21, topWeight > 0 {
+            let lighter = ProgramPhase.deloadWeight(daysOff >= 56 ? topWeight * 0.9 : topWeight, increment: increment)
+            return .init(
+                action: .reduceWeight(suggestedKg: lighter),
+                title: backAfterBreak,
+                message: "\(daysOff / 7) weeks since you last did this, so start lighter: \(exercise.formatLoad(lighter)) (it was \(exercise.formatLoad(topWeight))). It comes back fast."
+            )
+        }
 
         // New program block changed the rep range (e.g. 8–12 → 5–8) and last time's reps don't fit it:
         // re-aim from estimated strength instead of creeping one plate at a time.
@@ -84,6 +101,14 @@ public enum ProgressionEngine {
             }
         }
 
+        if daysOff >= 14, topWeight > 0, !allBelowFloor {
+            return .init(
+                action: .keepWeight(targetTotalReps: previous.totalReps),
+                title: repeatLastTime,
+                message: "\(daysOff) days since you last did this. Repeat \(exercise.formatLoad(topWeight)) and last time's reps once, then push on."
+            )
+        }
+
         // MK17: bodyweight (a weight step of 0) has no plate to add — progress the movement instead.
         if allAtTop, exercise.isBodyweight, topWeight <= 0 {
             return .init(
@@ -93,21 +118,12 @@ public enum ProgressionEngine {
             )
         }
 
-        // Effort: hitting the top of the range on a set taken to failure isn't a reason to add weight yet.
-        if allAtTop, let lastEffort = workingSets.last?.rir, lastEffort == 0 {
-            return .init(
-                action: .keepWeight(targetTotalReps: previous.totalReps),
-                title: "Own \(GFFormat.kg(topWeight)) kg first",
-                message: "You hit \(exercise.repMax) reps, but the last set was to failure. Repeat \(GFFormat.kg(topWeight)) kg and finish with a rep in the tank — then it goes up."
-            )
-        }
-
         if allAtTop {
             let next = clean(topWeight + increment)
             return .init(
                 action: .increaseWeight(suggestedKg: next),
                 title: "Ready to progress",
-                message: "You hit \(exercise.repMax) reps on every working set. Try \(GFFormat.kg(next)) kg next session and build back up from \(exercise.repMin) reps."
+                message: "You hit \(top) reps on every working set. Try \(GFFormat.kg(next)) kg next session and build back up from \(exercise.repMin) reps."
             )
         }
 
@@ -124,7 +140,7 @@ public enum ProgressionEngine {
         let rated = workingSets.compactMap(\.rir)
         if enoughSets, exercise.weightIncrementKg > 0, topWeight > 0,
            rated.count >= max(2, workingSets.count - 1), rated.allSatisfy({ $0 >= 3 }),
-           workingSets.allSatisfy({ $0.reps >= (exercise.repMin + exercise.repMax) / 2 }) {
+           workingSets.allSatisfy({ $0.reps >= (exercise.repMin + exercise.repMax) / 2 && $0.reps + 3 >= top }) {
             let next = clean(topWeight + increment)
             return .init(
                 action: .increaseWeight(suggestedKg: next),
@@ -137,25 +153,37 @@ public enum ProgressionEngine {
         return .init(
             action: .keepWeight(targetTotalReps: target),
             title: "Keep \(exercise.formatLoad(topWeight))",
-            message: "Beat last time's \(previous.totalReps) total reps — aim for \(target)+ while staying in \(exercise.repMin)–\(exercise.repMax)."
+            message: "Beat last time's \(previous.totalReps) total reps — aim for \(target)+ while staying in \(exercise.repMin)–\(top)."
         )
     }
+
+    static let backAfterBreak = "Back after a break"
+    static let repeatLastTime = "Same as last time"
+
+    /// MK29: the reps to own at a weight before the next step goes on. Usually the top of the range; a few more when
+    /// the step is a big jump for that weight (40 → 45 kg on the Smith machine), so the next weight lands inside the
+    /// range instead of falling out of it and coming straight back down. Never more than 5 over the range.
+    public static func topReps(for exercise: ExerciseDefinition, at weight: Double) -> Int {
+        let step = exercise.weightIncrementKg
+        guard step > 0, weight > 0, !exercise.isAssisted, exercise.loadConvention != .stackLevel else { return exercise.repMax }
+        // The reps now (Epley) that leave the last set within a rep of repMin with the next step on.
+        let needed = 30 * ((weight + step) / weight * (1 + Double(exercise.repMin - 1) / 30) - 1)
+        return min(max(exercise.repMax, Int((needed - 0.01).rounded(.up))), exercise.repMax + 5)
+    }
+
+    /// MK29: three sets at the top prove it. A fourth set planned today, or one set fewer before a night out, doesn't
+    /// hold the weight back (Chest 1 has 4 incline sets and Chest 2 has 3).
+    private static func setsToProve(_ exercise: ExerciseDefinition) -> Int { min(max(exercise.defaultSets, 1), 3) }
 
     /// Assisted machines: the weight is help. Hit the top of the range on every set → take
     /// assistance AWAY; every set short of the range → add assistance.
     static func assistedRecommendation(for exercise: ExerciseDefinition, previous: ExerciseLog) -> ProgressionRecommendation {
         let assist = previous.sets.filter { $0.reps > 0 }.map(\.weightKg).min() ?? 0
         let workingSets = previous.sets.filter { $0.weightKg <= assist + 0.001 }
-        let enoughSets = workingSets.count >= max(exercise.defaultSets, 1)
-        let allAtTop = enoughSets && workingSets.allSatisfy { $0.reps >= exercise.repMax }
+        let allAtTop = workingSets.count >= setsToProve(exercise) && workingSets.allSatisfy { $0.reps >= exercise.repMax }
         let allBelowFloor = previous.sets.allSatisfy { $0.reps < exercise.repMin }
         let step = exercise.weightIncrementKg > 0 ? exercise.weightIncrementKg : 2.5
 
-        if allAtTop, let lastEffort = workingSets.last?.rir, lastEffort == 0 {
-            return .init(action: .keepWeight(targetTotalReps: previous.totalReps),
-                         title: "Own \(GFFormat.kg(assist)) kg assist first",
-                         message: "You hit \(exercise.repMax) reps, but the last set was to failure. Repeat \(GFFormat.kg(assist)) kg of assistance with a rep in the tank — then take some away.")
-        }
         if allAtTop {
             if assist <= 0.001 {
                 return .init(action: .keepWeight(targetTotalReps: previous.totalReps + 1),
@@ -177,34 +205,6 @@ public enum ProgressionEngine {
         return .init(action: .keepWeight(targetTotalReps: target),
                      title: "Keep \(GFFormat.kg(assist)) kg assist",
                      message: "Beat last time's \(previous.totalReps) total reps — aim for \(target)+ while staying in \(exercise.repMin)–\(exercise.repMax). Less assistance = harder.")
-    }
-
-    public static func suggestedPrefill(
-        for exercise: ExerciseDefinition,
-        previous: ExerciseLog?,
-        setIndex: Int,
-        todaySets: [WorkoutSetLog] = []
-    ) -> (weightKg: Double, reps: Int) {
-        var weight: Double = 0
-        var reps = exercise.repMin
-
-        if let previous, !previous.sets.isEmpty {
-            switch recommendation(for: exercise, previous: previous).action {
-            case .increaseWeight(let kg), .reduceWeight(let kg):
-                weight = kg
-                reps = exercise.repMin
-            case .keepWeight, .noHistory, .cardio:
-                let old = previous.sets[min(max(setIndex, 0), previous.sets.count - 1)]
-                weight = old.weightKg
-                reps = min(max(old.reps, exercise.repMin), exercise.repMax)
-            }
-        }
-
-        // If you changed the weight earlier today, carry it into the next set.
-        if let last = todaySets.last, last.weightKg > 0 {
-            weight = last.weightKg
-        }
-        return (weight, reps)
     }
 
     /// Recognises progress even when it isn't a clean +1 rep (e.g. 10/9/8 -> 10/10/9 is progress).

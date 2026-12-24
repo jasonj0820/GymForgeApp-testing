@@ -58,6 +58,8 @@ public struct GymExtras: Codable, Equatable {
     public var equivalents: [String: WeightEquivalent]
     /// MK25.3: training at home: workouts use the equivalents.
     public var trainingAtHome: Bool
+    /// MK29: your own say over which lifts count as the same one, by history key.
+    public var liftLinks: [String: LiftLinkChoice]
     /// MK26: why planned sessions were skipped, in your words.
     public var skipReasons: [SkipReason]
     /// MK26: the end-of-week call on each week's skips.
@@ -98,6 +100,7 @@ public struct GymExtras: Codable, Equatable {
         self.lockIns = []
         self.equivalents = [:]
         self.trainingAtHome = false
+        self.liftLinks = [:]
         self.skipReasons = []
         self.skipVerdicts = []
     }
@@ -107,7 +110,7 @@ public struct GymExtras: Codable, Equatable {
         case dayPlans, suggestions, priorityMuscles, declinedProposals, plannedRestDays, breaks, weighIns, manualSleep
         case checkIns, dayNotes, liftGoals, busyWeeks
         case foodLog, savedMeals, recipes, prepPlan, water, caffeine, dayTags, goalWeight, hoops
-        case sessionMoves, lockIns, equivalents, trainingAtHome
+        case sessionMoves, lockIns, equivalents, trainingAtHome, liftLinks
         case skipReasons, skipVerdicts
     }
 
@@ -145,6 +148,7 @@ public struct GymExtras: Codable, Equatable {
         lockIns = try c.decodeIfPresent([LockIn].self, forKey: .lockIns) ?? []
         equivalents = try c.decodeIfPresent([String: WeightEquivalent].self, forKey: .equivalents) ?? [:]
         trainingAtHome = try c.decodeIfPresent(Bool.self, forKey: .trainingAtHome) ?? false
+        liftLinks = try c.decodeIfPresent([String: LiftLinkChoice].self, forKey: .liftLinks) ?? [:]
         skipReasons = try c.decodeIfPresent([SkipReason].self, forKey: .skipReasons) ?? []
         skipVerdicts = try c.decodeIfPresent([SkipVerdict].self, forKey: .skipVerdicts) ?? []
     }

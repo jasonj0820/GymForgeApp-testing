@@ -20,7 +20,7 @@ enum BackupError: LocalizedError {
 /// (latest copy + one per day, last 14 kept). Restores automatically on a fresh install.
 @MainActor
 final class CloudBackup: ObservableObject {
-    nonisolated static let containerID = "iCloud.com.jason.gymforge"
+    nonisolated static let containerID = "iCloud.com.jasonj0820.splitday"
     nonisolated static let latestName = "GymForge-backup.json"
 
     @Published private(set) var lastBackupDate: Date?
@@ -39,14 +39,14 @@ final class CloudBackup: ObservableObject {
 
     var isSignedIn: Bool { FileManager.default.ubiquityIdentityToken != nil }
 
-    /// Debounced so a burst of edits makes one backup.
-    func scheduleBackup(_ snapshot: AppSnapshot) {
+    /// Debounced so a burst of edits makes one backup, put together only then.
+    func scheduleBackup(_ backup: @escaping @MainActor () -> AppSnapshot?) {
         guard isEnabled, isSignedIn else { return }
         pending?.cancel()
         pending = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
-            guard !Task.isCancelled else { return }
-            await self?.backupNow(snapshot)
+            guard !Task.isCancelled, let backup = backup() else { return }
+            await self?.backupNow(backup)
         }
     }
 

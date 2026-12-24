@@ -114,16 +114,16 @@ struct WeekChangesView: View {
                 Text("The plan")
             }
             group("Going up", icon: "arrow.up.circle.fill", color: .green, changes.up,
-                  footer: "You hit the top of the rep range on every set last time.")
+                  footer: "You've earned the next step.")
             group("Same weight, more reps", icon: "equal.circle.fill", color: .blue, changes.hold,
                   footer: "Inside the rep range: add reps before weight.")
             group("Coming down", icon: "arrow.down.circle.fill", color: .orange, changes.down,
-                  footer: "Below the rep range last time, so a little lighter to get back in it.")
+                  footer: "A little lighter: below the rep range last time, or a few weeks off.")
             if changes.up.isEmpty && changes.hold.isEmpty && changes.down.isEmpty {
                 Text("Nothing to show until you've done your routines once.").foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("This week's changes")
+        .navigationTitle("What's next, and why")
     }
 
     @ViewBuilder

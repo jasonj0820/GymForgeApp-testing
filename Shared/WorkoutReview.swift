@@ -195,8 +195,9 @@ public enum WorkoutBriefBuilder {
         var failures = 0
         var rated = 0
         var nextStep: String?
+        var stepUp = false
 
-        for exercise in log.exercises where !exercise.isCardio && !exercise.sets.isEmpty {
+        for exercise in log.exercises where !exercise.isCardio && !exercise.counted.isEmpty {
             let previous = history.previousLog(where: { $0.matches(exercise) }, before: log.startedAt)
             let comparison = ProgressionEngine.compare(current: exercise, previous: previous, context: log.tagSet)
             switch comparison.kind {
@@ -204,14 +205,16 @@ public enum WorkoutBriefBuilder {
             case .declined: down.append(exercise.exerciseName)
             case .matched, .firstTime: break
             }
-            if let note = SetComparison.advice(current: exercise.sets, previous: previous, repMin: exercise.repMinAtTime,
-                                               repMax: exercise.repMaxAtTime, assisted: exercise.isAssisted) {
+            let definition = exercise.definition
+            if let note = SetComparison.advice(current: exercise.counted, previous: previous, repMin: exercise.repMinAtTime,
+                                               repMax: ProgressionEngine.topReps(for: definition, at: exercise.bestWeightKg),
+                                               assisted: exercise.isAssisted) {
                 notes[exercise.exerciseName] = note
                 if nextStep == nil, note.contains("next time") || note.contains("rest longer") || note.contains("ramp-up") {
                     nextStep = "\(exercise.exerciseName): " + lowerFirst(note)
                 }
             }
-            for set in exercise.sets {
+            for set in exercise.counted {
                 if let reps = set.targetReps, reps > 0 {
                     targeted += 1
                     let weightOK: Bool
@@ -227,14 +230,10 @@ public enum WorkoutBriefBuilder {
                     if rir == 0 { failures += 1 }
                 }
             }
-            // The weight is going up next time: the clearest next step there is.
-            if nextStep == nil {
-                let definition = ExerciseDefinition(name: exercise.exerciseName, category: exercise.category ?? .other,
-                                                    repMin: exercise.repMinAtTime, repMax: exercise.repMaxAtTime,
-                                                    defaultSets: exercise.sets.count, weightIncrementKg: exercise.weightIncrementKgAtTime)
-                if case .increaseWeight(let kg) = ProgressionEngine.recommendation(for: definition, previous: exercise).action, kg > 0 {
-                    nextStep = "\(exercise.exerciseName) goes \(exercise.isAssisted ? "to less help" : "up"): \(GFFormat.kg(kg)) kg next time."
-                }
+            // The weight is going up next time: the clearest next step there is (MK29: so it wins over advice on an earlier lift).
+            if !stepUp, case .increaseWeight(let kg) = ProgressionEngine.recommendation(for: definition, previous: exercise, now: log.endedAt).action, kg > 0 {
+                stepUp = true
+                nextStep = "\(exercise.exerciseName) goes \(exercise.isAssisted ? "to less help" : "up"): \(GFFormat.kg(kg)) kg next time."
             }
         }
 

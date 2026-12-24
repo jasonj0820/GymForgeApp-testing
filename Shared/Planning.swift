@@ -98,7 +98,8 @@ public struct SetPlan: Hashable {
     public var reason: String
     /// Set when a set went clearly better or worse than planned and the rest were re-aimed.
     public var adjustment: String?
-    /// MK10: a lighter (or more assisted) weight suggested after a set fell short — you choose.
+    /// MK10: a lighter (or more assisted) weight suggested after a set fell short, or (MK29) a heavier one after a set
+    /// that was far too easy — you choose.
     public var suggestedWeightKg: Double?
 
     public init(targets: [SetTarget], reason: String, adjustment: String? = nil) {
@@ -125,14 +126,16 @@ public struct SetPlan: Hashable {
 
     /// Re-aims the sets after set `index` from how that set actually went.
     public func adjusted(afterSet index: Int, done: [WorkoutSetLog], exercise: ExerciseDefinition) -> SetPlan {
-        guard !exercise.isCardio, index >= 0, index < done.count, index + 1 < targets.count,
+        guard !exercise.isCardio, index >= 0, index < done.count, index + 1 < targets.count, done[index].outlier != true,
               let planned = target(at: index) else { return self }
         let actual = done[index]
         var result = self
         let step = exercise.weightIncrementKg > 0 ? exercise.weightIncrementKg : 2.5
         let weight = actual.weightKg   // carry what you're really using today
+        let top = ProgressionEngine.topReps(for: exercise, at: weight)
         var reps = Array(targets[(index + 1)...]).map(\.reps)
         let deficit = planned.reps - actual.reps
+        let aimLeft = planned.rir ?? 2
         var note = adjustment
         result.suggestedWeightKg = nil
 
@@ -152,8 +155,21 @@ public struct SetPlan: Hashable {
                 note = "Set \(index + 1) was \(deficit) short — same weight, aim "
                     + reps.map { "\($0)" }.joined(separator: " · ") + " on the rest."
             }
+        } else if let left = actual.rir, left >= 4, aimLeft <= 2, deficit <= 0 {
+            // MK29: rated "4+ left" when the plan was ~2: too light, and there's no need to wait a week to fix that.
+            if exercise.weightIncrementKg > 0, weight > 0, !exercise.isAssisted, actual.reps + left >= top {
+                result.suggestedWeightKg = weight + step
+                note = "Set \(index + 1) had 4+ reps left: too light today. Go up to \(exercise.formatLoad(weight + step)) for the next one, or keep the weight and do more reps."
+            } else {
+                reps = reps.map { Swift.max($0, Swift.min(top, actual.reps + 2)) }
+                note = "Set \(index + 1) had 4+ reps left: do more on the rest, aim " + reps.map { "\($0)" }.joined(separator: " · ") + "."
+            }
+        } else if actual.rir == 0, aimLeft >= 2 {
+            reps = reps.map { Swift.max(exercise.repMin, Swift.min($0, actual.reps - 1)) }
+            note = "Set \(index + 1) was to failure, too early for that. Same weight, stop with 1–2 left: aim "
+                + reps.map { "\($0)" }.joined(separator: " · ") + "."
         } else if deficit <= -2 {
-            reps = reps.map { Swift.min(exercise.repMax, $0 + 1) }
+            reps = reps.map { Swift.min(top, $0 + 1) }
             note = "Strong set \(index + 1) — one more rep on the rest."
         }
         for (offset, value) in reps.enumerated() {
@@ -180,18 +196,24 @@ public extension ProgressionEngine {
     }
 
     /// Same weight on every set; reps per set from last time and how much you usually drop off.
-    static func setPlan(for exercise: ExerciseDefinition, previous: ExerciseLog?, recent: [ExerciseLog]) -> SetPlan {
-        let advice = Self.recommendation(for: exercise, previous: previous)
+    static func setPlan(for exercise: ExerciseDefinition, previous: ExerciseLog?, recent: [ExerciseLog], now: Date = .now) -> SetPlan {
+        let advice = Self.recommendation(for: exercise, previous: previous, now: now)
         guard !exercise.isCardio else { return SetPlan(targets: [], reason: advice.message) }
         let count = Swift.max(exercise.defaultSets, 1)
         let drop = typicalDropPerSet(recent)
         let range = "\(exercise.repMin)–\(exercise.repMax)"
 
-        func ladder(_ weight: Double) -> [SetTarget] {
-            let first = Swift.min(exercise.repMax, exercise.repMin + Int((drop * Double(count - 1)).rounded()))
-            return (0..<count).map { index in
+        /// A new weight: reps from `first`, a little lower each set.
+        func ladder(_ weight: Double, first: Int) -> [SetTarget] {
+            (0..<count).map { index in
                 SetTarget(weightKg: weight, reps: Swift.max(exercise.repMin, first - Int((drop * Double(index)).rounded())))
             }
+        }
+        let restart = Swift.min(exercise.repMax, exercise.repMin + Int((drop * Double(count - 1)).rounded()))
+        /// MK29: what last time's best set is worth at another weight (Epley), inside the range.
+        func expected(at weight: Double) -> Int {
+            guard !exercise.isAssisted, let best = previous?.estimatedOneRepMaxKg, best > 0, weight > 0 else { return restart }
+            return Swift.min(Swift.max(Int((30 * (best / weight - 1)).rounded(.down)), exercise.repMin), topReps(for: exercise, at: weight))
         }
         func joined(_ values: [Int]) -> String { values.map { "\($0)" }.joined(separator: "/") }
         let dropNote = drop >= 0.5 ? " Your sets usually drop about \(Int(drop.rounded())) rep\(Int(drop.rounded()) == 1 ? "" : "s") each, so later sets aim a little lower." : ""
@@ -220,21 +242,23 @@ public extension ProgressionEngine {
             } else if exercise.isAssisted {
                 text = "You hit \(exercise.repMax) on every set last time, so less help: \(exercise.formatLoad(kg)) (was \(exercise.formatLoad(was))). Reps restart near \(exercise.repMin) and build back up.\(dropNote)"
             } else {
-                text = "You hit \(exercise.repMax) on every set last time, so it goes up to \(exercise.formatLoad(kg)) (was \(exercise.formatLoad(was))). Reps restart near \(exercise.repMin) and build back up.\(dropNote)"
+                text = "You hit \(topReps(for: exercise, at: was)) on every set last time, so it goes up to \(exercise.formatLoad(kg)) (was \(exercise.formatLoad(was))). Reps restart near \(exercise.repMin) and build back up.\(dropNote)"
             }
-            return SetPlan(targets: ladder(kg), reason: text)
+            return SetPlan(targets: ladder(kg, first: Swift.min(restart, expected(at: kg))), reason: text)
 
         case .reduceWeight(let kg):
-            let text = (advice.title == "New rep range")
+            let back = advice.title == backAfterBreak
+            let text = back || advice.title == "New rep range"
                 ? advice.message + dropNote
                 : (exercise.isAssisted
                    ? "Every set fell short of \(exercise.repMin) last time, so more help today: \(exercise.formatLoad(kg)). Build back into \(range).\(dropNote)"
                    : "Every set fell short of \(exercise.repMin) last time, so a step lighter: \(exercise.formatLoad(kg)). Build back into \(range).\(dropNote)")
-            return SetPlan(targets: ladder(kg), reason: text)
+            return SetPlan(targets: ladder(kg, first: back ? restart : expected(at: kg)), reason: text)
 
         case .keepWeight:
-            guard let previous, !previous.sets.isEmpty else { return SetPlan(targets: ladder(0), reason: advice.message) }
+            guard let previous, !previous.sets.isEmpty else { return SetPlan(targets: ladder(0, first: restart), reason: advice.message) }
             let weight = exercise.isAssisted ? (previous.leastAssistanceKg ?? previous.bestWeightKg) : previous.bestWeightKg
+            let top = topReps(for: exercise, at: weight)
             var reps = previous.sets.filter { abs($0.weightKg - weight) < 0.001 && $0.reps > 0 }.map(\.reps)
             if reps.isEmpty { reps = [exercise.repMin] }
             // MK20.9: what you really did at this weight. "Last time" is quoted from this, never from the
@@ -243,23 +267,26 @@ public extension ProgressionEngine {
             let padded = reps.count < count
             while reps.count < count { reps.append(Swift.max(exercise.repMin, (reps.last ?? exercise.repMin) - Int(drop.rounded()))) }
             reps = Array(reps.prefix(count))
+            if advice.title == repeatLastTime {
+                return SetPlan(targets: reps.map { SetTarget(weightKg: weight, reps: Swift.min($0, top)) }, reason: advice.message)
+            }
             var added = 0
             // MK10.1: last time was lopsided (e.g. 9·9·6) — even the sets out with one more rep in total.
             // (Only judged on sets you actually did.)
             if !padded, reps.count >= 2, let first = reps.first, let lastReps = reps.last, first - lastReps >= 3,
-               reps.allSatisfy({ $0 < exercise.repMax }) {
+               reps.allSatisfy({ $0 < top }) {
                 let total = reps.reduce(0, +) + 1
                 let even = SetComparison.evenTargets(total: total, sets: reps.count)
-                    .map { Swift.min(exercise.repMax, Swift.max(exercise.repMin, $0)) }
+                    .map { Swift.min(top, Swift.max(exercise.repMin, $0)) }
                 return SetPlan(targets: even.map { SetTarget(weightKg: weight, reps: $0) },
                                reason: "Last time: \(joined(last)) at \(exercise.formatLoad(weight)) — the last set dropped off. Even it out: aim \(joined(even)), one more rep overall. Rest a little longer before the last set.")
             }
-            if reps.allSatisfy({ $0 >= exercise.repMax }) {
-                reps = reps.map { _ in exercise.repMax }
+            if reps.allSatisfy({ $0 >= top }) {
+                reps = reps.map { _ in top }
             } else {
                 // Two more reps in total: one on each of the weakest sets.
                 let order = reps.indices.sorted { reps[$0] < reps[$1] || (reps[$0] == reps[$1] && $0 > $1) }
-                for index in order where added < 2 && reps[index] < exercise.repMax {
+                for index in order where added < 2 && reps[index] < top {
                     reps[index] += 1
                     added += 1
                 }
@@ -267,18 +294,17 @@ public extension ProgressionEngine {
             let targets = reps.map { SetTarget(weightKg: weight, reps: $0) }
             let text: String
             let load = exercise.formatLoad(weight)
-            if added == 0, advice.title.hasPrefix("Own ") {
-                // Top of the range on every set, but the last one was rated "Fail".
-                text = "Last time: \(joined(last)) at \(load), last set to failure. Repeat it with a rep in the tank on every set — then it goes up."
-            } else if added == 0 {
-                // MK20.9: top of the range, but on fewer sets at this weight than today's plan (a lighter first
-                // set, or sets were added). It used to claim "last set to failure" here — it wasn't.
+            // MK29: at the top of the range, but the next step is a big one for this weight.
+            let bigStep = top > exercise.repMax && (last.max() ?? 0) >= exercise.repMax
+                ? " The next step is a big one (\(exercise.formatLoad(weight + exercise.weightIncrementKg))), so it goes up at \(top) reps on every set." : ""
+            if added == 0 {
+                // MK20.9: top of the range, but on too few sets at this weight (a lighter first set, or one skipped).
                 text = "Last time: \(joined(last)) at \(load) — top of the range on \(last.count) set\(last.count == 1 ? "" : "s") at that weight. "
-                    + "Today's plan is \(count) sets: hit \(exercise.repMax) on every one and it goes up."
+                    + "Hit \(top) on \(Swift.min(count, 3)) today and it goes up."
             } else if padded {
-                text = "Last time: \(joined(last)) at \(load). Same weight on all \(count) sets today, aim \(joined(reps)).\(dropNote)"
+                text = "Last time: \(joined(last)) at \(load). Same weight on all \(count) sets today, aim \(joined(reps)).\(bigStep)\(dropNote)"
             } else {
-                text = "Last time: \(joined(last)) at \(load). Same weight on every set, aim \(joined(reps)) — \(added) more rep\(added == 1 ? "" : "s") than last time.\(dropNote)"
+                text = "Last time: \(joined(last)) at \(load). Same weight on every set, aim \(joined(reps)) — \(added) more rep\(added == 1 ? "" : "s") than last time.\(bigStep)\(dropNote)"
             }
             return SetPlan(targets: targets, reason: text)
         }
@@ -310,7 +336,9 @@ public extension ActiveWorkoutState {
 
     /// Today's per-set plan for an exercise, re-aimed after any set that went clearly better or worse.
     func setPlan(for item: RoutineExercise, logs: [WorkoutLog]) -> SetPlan {
-        let exercise = item.exercise
+        var exercise = item.exercise
+        // MK29: on an equivalent machine the steps are that machine's own (2.5 kg there can be 3 kg on your usual scale).
+        if let ratio = equivalentRatio(for: exercise) { exercise.weightIncrementKg /= ratio }
         // MK17: aim from the last session done the same way as today (wide grip vs wide grip).
         // MK24.6: only that way: a different grip keeps its own weight, unless "Same weight" is on.
         let way = plannedWay(for: exercise)
@@ -318,7 +346,7 @@ public extension ActiveWorkoutState {
         let earlier = logs.history(for: exercise).filter { $0.date < startedAt }.map(\.log)
         let sameWay = earlier.filter { $0.variationKey == way }
         let recent = sameWay.isEmpty && way.isEmpty ? earlier : sameWay
-        var plan = ProgressionEngine.setPlan(for: exercise, previous: previous, recent: Array(recent.suffix(4)))
+        var plan = ProgressionEngine.setPlan(for: exercise, previous: previous, recent: Array(recent.suffix(4)), now: startedAt)
         if let grip = variations?[exercise.id], !exercise.isCardio {
             if way.isEmpty {
                 plan.reason = "\(grip) today, at your usual weight. " + plan.reason
@@ -333,6 +361,7 @@ public extension ActiveWorkoutState {
             for index in plan.targets.indices {
                 let last = index == plan.targets.count - 1
                 plan.targets[index].rir = (isolation && last && rir > 0 && rir < 4) ? rir - 1 : rir
+                if last, exercise.lastSetToFailure == true, rir < 4 { plan.targets[index].rir = 0 }
             }
         }
         if deload, !exercise.isCardio {
@@ -353,7 +382,7 @@ public extension ActiveWorkoutState {
         }
         // MK25.3: planned on your usual scale, shown in this machine's kg.
         if let ratio = equivalentRatio(for: exercise) {
-            let step = exercise.weightIncrementKg
+            let step = item.exercise.weightIncrementKg
             for index in plan.targets.indices {
                 plan.targets[index].weightKg = Self.hereKg(plan.targets[index].weightKg, ratio: ratio, step: step)
             }
@@ -814,22 +843,29 @@ struct PRBests {
 public extension Array where Element == WorkoutLog {
     /// Re-marks every set's PR flag from scratch, oldest first — after editing a past workout
     /// or adding a missed one. Same rules as during a workout (deload sessions never set PRs).
-    func recomputingPRs() -> [WorkoutLog] {
+    /// MK29: a linked lift (Smith bench) shares its usual lift's records (bench), on that scale. Its first session set the
+    /// conversion, so nothing in it is a record.
+    func recomputingPRs(links: [String: LiftLink] = [:]) -> [WorkoutLog] {
         var bests: [String: PRBests] = [:]
+        var converted = Set<String>()
         var updated: [UUID: WorkoutLog] = [:]
         // Same exercise under a new name (e.g. a machine was added): keep one history, like the live check.
         var aliases: [UUID: String] = [:]
         for var workout in self.sorted(by: { $0.startedAt < $1.startedAt }) {
             for e in workout.exercises.indices {
                 var exercise = workout.exercises[e]
-                let key = aliases[exercise.exerciseID] ?? ExerciseLog.key(for: exercise.exerciseName)
-                aliases[exercise.exerciseID] = key
+                let own = aliases[exercise.exerciseID] ?? ExerciseLog.key(for: exercise.exerciseName)
+                aliases[exercise.exerciseID] = own
+                let link = links[own]
+                let key = link?.usualKey ?? own
+                let scale = link?.ratio ?? 1
+                let setsScale = link != nil && converted.insert(own).inserted
                 var best = bests[key] ?? PRBests()
                 let deload = workout.isDeload == true
                 for s in exercise.sets.indices {
                     let set = exercise.sets[s]
                     var pr = false
-                    if exercise.isCardio {
+                    if exercise.isCardio || set.outlier == true {
                         pr = false
                     } else if exercise.isAssisted {
                         if set.reps >= exercise.repMinAtTime {
@@ -837,12 +873,12 @@ public extension Array where Element == WorkoutLog {
                             best.leastAssist = Swift.min(best.leastAssist ?? set.weightKg, set.weightKg)
                         }
                     } else if set.reps > 0, set.weightKg > 0 {
-                        if !deload, best.hasHistory,
-                           set.weightKg > best.heaviest + 0.001 || set.estimatedOneRepMaxKg > best.e1rm + 0.001 {
+                        let weight = set.weightKg / scale, strength = set.estimatedOneRepMaxKg / scale
+                        if !deload, !setsScale, best.hasHistory, weight > best.heaviest + 0.001 || strength > best.e1rm + 0.001 {
                             pr = true
                         }
-                        best.heaviest = Swift.max(best.heaviest, set.weightKg)
-                        best.e1rm = Swift.max(best.e1rm, set.estimatedOneRepMaxKg)
+                        best.heaviest = Swift.max(best.heaviest, weight)
+                        best.e1rm = Swift.max(best.e1rm, strength)
                     }
                     exercise.sets[s].isPR = pr ? true : nil
                 }
@@ -1043,11 +1079,10 @@ public enum FixedSplit {
 
         switch weekday {
         case 1:
-            return Day(kind: .train(.chest), title: "Chest + side delts",
-                       notes: ["Heavy pressing day: flat bench, incline DB press, lateral raises. One abs exercise to finish."])
+            // MK29: no list of exercises here: it named ones you'd long replaced. The coach's brief reads the routine itself.
+            return Day(kind: .train(.chest), title: "Chest + side delts", notes: ["One abs exercise to finish."])
         case 2:
-            return Day(kind: .train(.back), title: "Back + rear delts",
-                       notes: ["Pulldowns, rows, then rear delts or face pulls. One abs exercise to finish."])
+            return Day(kind: .train(.back), title: "Back + rear delts", notes: ["One abs exercise to finish."])
         case 3:
             return Day(kind: .train(.legs), title: "Legs (heavy)", notes: ["The week's strength day for legs. Sunday is the light one."])
         case 4:
@@ -1282,6 +1317,7 @@ public enum FixedSplit {
         let primary = copy.exercises.indices.filter { copy.exercises[$0].exercise.category == main }.prefix(2)
         for index in copy.exercises.indices where !copy.exercises[index].exercise.isCardio {
             if primary.contains(index) { copy.exercises[index].exercise.defaultSets += 1 }
+            copy.exercises[index].exercise.lastSetToFailure = true
             copy.exercises[index].exercise.notes = joined(copy.exercises[index].exercise.notes, "Only session this week: last set to failure (0 RIR).")
         }
         return copy

@@ -84,11 +84,22 @@ public struct CoachInputs {
     public var painFlags: [PainFlag]
     public var dayPlans: [DayPlan]
     public var cardio: [CardioSession]
+    /// MK29: how often each routine comes round a week on the split (nil = worked out from what you've done).
+    public var perWeek: [UUID: Double]?
+    /// MK29: under 75% of the planned sessions in the last 4 weeks. The answer to that is showing up, not more training.
+    public var missingSessions: Bool
+    /// MK29: training at home: only suggest what a Smith machine, cables, a bench and a pull-up bar can do.
+    public var home: Bool
+    /// MK29: under 6.5 h a night this week.
+    public var shortSleep: Bool
+    /// MK29: what your food or weight says is holding progress back (nil = nothing).
+    public var foodNote: String?
     public var now: Date
 
     public init(priorities: [ExerciseCategory] = [], readinessLow: Bool = false, declined: Set<String> = [],
                 nutritionPhase: NutritionPhase? = nil, painFlags: [PainFlag] = [], dayPlans: [DayPlan] = [],
-                cardio: [CardioSession] = [], now: Date = .now) {
+                cardio: [CardioSession] = [], perWeek: [UUID: Double]? = nil, missingSessions: Bool = false,
+                home: Bool = false, shortSleep: Bool = false, foodNote: String? = nil, now: Date = .now) {
         self.priorities = priorities
         self.readinessLow = readinessLow
         self.declined = declined
@@ -96,6 +107,11 @@ public struct CoachInputs {
         self.painFlags = painFlags
         self.dayPlans = dayPlans
         self.cardio = cardio
+        self.perWeek = perWeek
+        self.missingSessions = missingSessions
+        self.home = home
+        self.shortSleep = shortSleep
+        self.foodNote = foodNote
         self.now = now
     }
 }
@@ -118,14 +134,27 @@ public struct ExerciseStall: Hashable {
 }
 
 public extension CoachBrain {
-    /// Strength of one session (higher = stronger): best estimated 1RM, or less assistance.
+    /// Strength of one session (higher = stronger): the average estimated 1RM of its first three sets at the top weight,
+    /// or less assistance. MK29: it was the best set alone, so 10/9/8 → 10/10/10 looked like no progress.
     static func strengthValue(_ log: ExerciseLog) -> Double? {
-        if log.isAssisted {
-            guard let least = log.leastAssistanceKg else { return nil }
-            return -least
-        }
-        let value = log.estimatedOneRepMaxKg
+        let top = log.isAssisted ? log.leastAssistanceKg : log.bestWeightKg
+        guard let top else { return nil }
+        let sets = log.sets.filter { abs($0.weightKg - top) < 0.001 && $0.reps > 0 }.prefix(3)
+        guard !sets.isEmpty else { return nil }
+        if log.isAssisted { return -top + Double(sets.reduce(0) { $0 + $1.reps }) / Double(sets.count) * 0.5 }
+        let value = sets.reduce(0) { $0 + $1.estimatedOneRepMaxKg } / Double(sets.count)
         return value > 0 ? value : nil
+    }
+
+    /// MK29: every stuck lift with the coach's one answer. Coach, the routine's preview, the workout and Phase all show
+    /// this one (each had its own idea of what a plateau is and what to do about it).
+    static func stuckLifts(routines: [WorkoutRoutine], logs: [WorkoutLog], profile: UserProfile, context: CoachInputs,
+                           statuses: [MuscleStatus]? = nil) -> [(stall: ExerciseStall, answer: CoachProposal)] {
+        let stuck = stalls(routines: routines, logs: logs, now: context.now)
+        guard !stuck.isEmpty else { return [] }
+        let statuses = statuses ?? status(routines: routines, logs: logs, perWeek: context.perWeek, now: context.now)
+        let failure = failureShare(logs: logs, now: context.now)
+        return stuck.map { ($0, diagnose($0, routines: routines, statuses: statuses, profile: profile, failure: failure, context: context)) }
     }
 
     /// Exercises in your routines that haven't gone up for 4+ weeks over 4+ sessions (normal sessions only).
@@ -165,10 +194,10 @@ public extension CoachBrain {
     }
 
     /// A good swap from the library that isn't already in your routines (gentler kit first when it hurts).
-    static func substitute(for exercise: ExerciseDefinition, routines: [WorkoutRoutine], gentle: Bool = false) -> ExerciseProfile? {
+    static func substitute(for exercise: ExerciseDefinition, routines: [WorkoutRoutine], gentle: Bool = false, home: Bool = false) -> ExerciseProfile? {
         guard let info = ExerciseLibrary.profile(for: exercise.name) else { return nil }
         let used = Set(routines.flatMap(\.exercises).compactMap { ExerciseLibrary.profile(for: $0.exercise.name)?.name })
-        var options = info.substitutes.compactMap { ExerciseLibrary.profile(named: $0) }.filter { !used.contains($0.name) }
+        var options = info.substitutes.compactMap { ExerciseLibrary.pick($0, home: home) }.filter { $0.name != info.name && !used.contains($0.name) }
         if gentle {
             options.sort { rank($0.equipment) < rank($1.equipment) }
         }
@@ -187,10 +216,10 @@ public extension CoachBrain {
 
     // MARK: Diagnosis
 
-    /// One stalled exercise → the most likely cause, checked in order: diet phase, recovery, too much
-    /// volume, too little volume, a stale accessory, then a new rep range for a main lift.
+    /// One stalled exercise → the most likely cause, checked in order: diet phase, missed sessions, recovery, food, too
+    /// much volume, too little volume, a stale accessory, then a new rep range for a main lift.
     static func diagnose(_ stall: ExerciseStall, routines: [WorkoutRoutine], statuses: [MuscleStatus], profile: UserProfile,
-                         failure: Double, readinessLow: Bool, cutting: Bool, deloadWeek: Bool) -> CoachProposal? {
+                         failure: Double, context: CoachInputs) -> CoachProposal {
         let exercise = stall.item.exercise
         let name = exercise.name
         let info = ExerciseLibrary.profile(for: name)
@@ -198,17 +227,23 @@ public extension CoachBrain {
         let primary = info?.primaryMuscles ?? []
         let status = statuses.first { primary.contains($0.muscle) }
 
-        if cutting {
+        if context.nutritionPhase == .cutting {
             return CoachProposal(id: "stall-\(stall.item.id)-cut", title: "\(name): holding steady on a cut",
                                  reason: "\(stuck) — normal while cutting. Keeping your strength is the win; no change needed.",
                                  change: .info, priority: 15)
         }
-        if failure >= 0.4 || readinessLow {
+        if context.missingSessions {
+            return CoachProposal(id: "stall-\(stall.item.id)-missed", title: "\(name): get to your sessions first",
+                                 reason: "\(stuck), with sessions missed in between. The plan isn't the problem yet: train it every week first.",
+                                 change: .info, priority: 20)
+        }
+        if failure >= 0.4 || context.readinessLow || context.shortSleep {
             return CoachProposal(id: "stall-\(stall.item.id)-recovery", title: "\(name): recover before changing anything",
-                                 reason: "\(stuck). You're taking \(Int(failure * 100))% of sets to failure"
-                                    + (readinessLow ? " and recovery is low" : "")
-                                    + " — leave 1–2 reps in the tank for two weeks; the weight usually moves again.",
-                                 change: .info, priority: 62)
+                                 reason: "\(stuck). " + recoverText(failure: failure, context: context), change: .info, priority: 62)
+        }
+        if let food = context.foodNote {
+            return CoachProposal(id: "stall-\(stall.item.id)-food", title: "\(name): eat before changing the training",
+                                 reason: "\(stuck). \(food)", change: .info, priority: 60)
         }
         if let status, status.current > status.high, exercise.defaultSets > 2 {
             return CoachProposal(id: "stall-\(stall.item.id)-less",
@@ -225,7 +260,8 @@ public extension CoachBrain {
                                  muscle: status.muscle, priority: 64)
         }
         let isMain = info?.isMainLift ?? TimeBudget.isCompound(name)
-        if !isMain || (deloadWeek && stall.weeks >= 6), let swap = substitute(for: exercise, routines: routines) {
+        if !isMain || (profile.isDeloadActive(at: context.now) && stall.weeks >= 6),
+           let swap = substitute(for: exercise, routines: routines, home: context.home) {
             return CoachProposal(id: "stall-\(stall.item.id)-swap", title: "Swap \(name) → \(swap.name)",
                                  reason: "\(stuck). A similar exercise gives the muscle a fresh challenge; \(name) stays as a swap option.",
                                  change: .swapExercise(routineID: stall.routineID, itemID: stall.item.id, name: swap.name),
@@ -247,9 +283,20 @@ public extension CoachBrain {
                              muscle: primary.first, priority: 56)
     }
 
+    /// "67% of your sets go to failure and you're sleeping under 6.5 h: leave 1–2 reps…"
+    static func recoverText(failure: Double, context: CoachInputs) -> String {
+        var signs: [String] = []
+        if failure >= 0.4 { signs.append("\(Int(failure * 100))% of your sets go to failure") }
+        if context.readinessLow { signs.append("recovery is low") }
+        if context.shortSleep { signs.append("you're sleeping under 6.5 h") }
+        let text = signs.joined(separator: " and ")
+        return text.prefix(1).uppercased() + text.dropFirst()
+            + ": leave 1–2 reps in the tank and get your sleep for two weeks. The weight usually moves again."
+    }
+
     // MARK: Pain
 
-    static func painProposals(routines: [WorkoutRoutine], flags: [PainFlag]) -> [CoachProposal] {
+    static func painProposals(routines: [WorkoutRoutine], flags: [PainFlag], home: Bool = false) -> [CoachProposal] {
         var result: [CoachProposal] = []
         let open = flags.filter { !$0.resolved }
         for routine in routines {
@@ -257,11 +304,17 @@ public extension CoachBrain {
                 let key = item.exercise.historyKey
                 let nameKey = ExerciseLog.key(for: item.exercise.name)
                 guard let flag = open.filter({ $0.exerciseKey == key || $0.exerciseKey == nameKey }).max(by: { $0.severity < $1.severity }) else { continue }
-                if flag.severity >= 2, let swap = substitute(for: item.exercise, routines: routines, gentle: true) {
+                if flag.severity >= 2, let swap = substitute(for: item.exercise, routines: routines, gentle: true, home: home) {
                     result.append(CoachProposal(
                         id: "pain-\(item.id)-\(flag.id)", title: "Swap \(item.exercise.name) → \(swap.name) while it heals",
                         reason: "You flagged \(flag.area.title.lowercased()) pain on it. Train around it with a gentler option; swap back once it feels fine for 2 weeks.",
                         change: .swapExercise(routineID: routine.id, itemID: item.id, name: swap.name), priority: 92))
+                } else if flag.severity >= 2 {
+                    // MK29: it said "keep the weight" for a sore joint when there was nothing to swap to.
+                    result.append(CoachProposal(
+                        id: "pain-\(item.id)-\(flag.id)", title: "Leave out \(item.exercise.name) for now",
+                        reason: "You flagged \(flag.area.title.lowercased()) pain on it. Skip it until it's gone, then start back light. Still sore after 2 weeks: see a physio.",
+                        change: .info, priority: 92))
                 } else {
                     result.append(CoachProposal(
                         id: "pain-\(item.id)-\(flag.id)", title: "\(item.exercise.name): go gently",
@@ -294,7 +347,8 @@ public extension CoachBrain {
     // MARK: Consistency
 
     /// A plan you keep missing is the wrong plan: spots skipped weekdays, and routines that need more days than you train.
-    static func consistency(routines: [WorkoutRoutine], logs: [WorkoutLog], plans: [DayPlan], now: Date = .now,
+    /// MK29: `split` on: it sets its own days, so there's no "use a split with fewer days".
+    static func consistency(routines: [WorkoutRoutine], logs: [WorkoutLog], plans: [DayPlan], split: Bool = false, now: Date = .now,
                             calendar: Calendar = .current) -> [CoachProposal] {
         var result: [CoachProposal] = []
         let lifts = liftLogs(logs).filter { $0.startedAt <= now }
@@ -318,6 +372,7 @@ public extension CoachBrain {
             }
         }
 
+        guard !split else { return result }
         let active = routines.filter { routine in
             routine.id != CardioIDs.run && routine.id != CardioIDs.basketball
                 && routine.exercises.contains { !$0.exercise.isCardio }

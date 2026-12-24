@@ -4,8 +4,8 @@ import Security
 import UIKit
 
 /// MK24 (88): physique photos, AES-GCM encrypted on disk with a key kept in this iPhone's Keychain.
-/// They never go to the Photos app or iCloud. Export them from the photos page before re-signing the app
-/// with a different Apple ID (a new signature can't read the old Keychain key).
+/// They never go to the Photos app or iCloud. "Export everything" carries them to an app signed with a different
+/// Apple ID (a new signature can't read the old Keychain key).
 @MainActor
 final class ProgressPhotoStore: ObservableObject {
     static let shared = ProgressPhotoStore()
@@ -78,6 +78,27 @@ final class ProgressPhotoStore: ObservableObject {
             let file = out.appendingPathComponent(name)
             return (try? data.write(to: file)) != nil ? file : nil
         }
+    }
+
+    // MARK: In "Export everything" (MK28.2)
+
+    struct Saved: Codable {
+        var entry: Entry
+        var jpeg: Data
+    }
+
+    /// The ones that can be read.
+    func saved() -> [Saved] {
+        entries.compactMap { entry in (try? read(url(entry.id))).map { Saved(entry: entry, jpeg: $0) } }
+    }
+
+    /// Adds the ones that aren't here yet, with their dates.
+    func restore(_ photos: [Saved]) throws {
+        for photo in photos where !entries.contains(where: { $0.id == photo.entry.id }) {
+            try write(photo.jpeg, to: url(photo.entry.id))
+            entries.append(photo.entry)
+        }
+        try saveIndex()
     }
 
     // MARK: Files

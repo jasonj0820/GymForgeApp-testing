@@ -98,10 +98,17 @@ extension PhoneAppStore {
     }
 
     /// Pushes the ratios into the running workout (and the watch).
-    private func applyHomeRatios() {
+    func applyHomeRatios() {
         guard var state = activeWorkout else { return }
-        state.setEquivalents(homeRatios)
+        setKit(&state)
         activeWorkout = state
         watchBridge.sendActiveState(state, reliable: true)
+    }
+
+    /// What a workout needs to know about today's kit: home machines' equivalent weights, at home or not, linked lifts.
+    func setKit(_ state: inout ActiveWorkoutState) {
+        state.atHome = extras.trainingAtHome ? true : nil
+        state.links = liftLinks.isEmpty ? nil : liftLinks
+        state.setEquivalents(homeRatios)
     }
 }

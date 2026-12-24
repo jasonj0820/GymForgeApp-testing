@@ -68,6 +68,6 @@ struct WatchSleepView: View {
         if let type = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) {
             try? await healthStore.requestAuthorization(toShare: SleepHealth.shareTypes, read: [type])
         }
-        nights = await SleepHealth.nights(days: 21, store: healthStore)
+        nights = await SleepHealth.nights(days: 21, store: healthStore) ?? nights
     }
 }

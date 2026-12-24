@@ -4,7 +4,8 @@ import Foundation
 /// will prefill, including program phase and deload), last time, trend and coaching
 /// written in your coach style.
 struct SessionPlan {
-    var headline: [String]
+    /// MK29: the coach's brief: today's main lift, what else goes up, how hard to push, and what's different about today.
+    var brief: [String]
     var totalSets: Int
     var exercises: [ExercisePreview]
     var isDeload: Bool
@@ -19,7 +20,7 @@ struct ExercisePreview: Identifiable {
             switch self {
             case .new: return "New"
             case .improving: return "Improving"
-            case .flat: return "Plateau"
+            case .flat: return "Flat"
             case .declining: return "Down"
             case .steady: return "Steady"
             }
@@ -50,6 +51,10 @@ struct ExercisePreview: Identifiable {
     /// Today's target for each set ("80 kg × 10 · 10 · 9") and why.
     var setPlanText: String? = nil
     var planReason: String? = nil
+    /// Heavier than last time (or less help).
+    var goesUp = false
+    /// "45 kg"
+    var load = ""
 }
 
 enum SessionCoach {
@@ -58,22 +63,30 @@ enum SessionCoach {
         logs: [WorkoutLog],
         profile: UserProfile,
         readiness: Readiness?,
+        notes: [String] = [],
+        equivalents: [String: Double] = [:],
         now: Date = .now
     ) -> SessionPlan {
-        // The same adjusted routine the workout will use (phase rep ranges, deload sets/weights).
-        let state = ActiveWorkoutState.start(routine: routine, profile: profile, light: false, now: now)
+        // The same adjusted routine the workout will use (phase rep ranges, deload sets/weights, home machines' kg).
+        var state = ActiveWorkoutState.start(routine: routine, profile: profile, light: false, now: now)
+        state.setEquivalents(equivalents)
         let style = profile.coachStyle
         let deload = state.isDeload == true
 
         var previews: [ExercisePreview] = []
-        var readyToProgress = 0
         var totalSets = 0
 
         for (index, item) in state.routine.exercises.enumerated() {
             let exercise = item.exercise
             let history = logs.history(for: exercise).filter { $0.date < now }
-            let previous = history.last?.log
-            let recommendation = ProgressionEngine.recommendation(for: exercise, previous: previous)
+            // MK29: what the workout aims from: a light or run-down session isn't "last time" here either.
+            let previous = logs.previousLog(for: exercise, before: now)
+            let ratio = state.equivalentRatio(for: exercise)
+            func here(_ kg: Double) -> String {
+                GFFormat.kg(ratio.map { ActiveWorkoutState.hereKg(kg, ratio: $0, step: exercise.weightIncrementKg) } ?? kg)
+            }
+            let recommendation = ProgressionEngine.recommendation(for: exercise, previous: previous, now: now)
+            var goesUp = false
             let prefill = state.prefill(for: item, logs: logs)
             let setPlan = state.setPlan(for: item, logs: logs)
 
@@ -98,11 +111,11 @@ enum SessionCoach {
                     title = "\(sets) × \(kg) kg\(exercise.isAssisted ? " assist" : "") · \(range)"
                     switch recommendation.action {
                     case .increaseWeight:
-                        readyToProgress += 1
-                        detail = "Up from \(GFFormat.kg(previous?.bestWeightKg ?? 0)) kg"
+                        goesUp = !deload
+                        detail = "Up from \(here(previous?.bestWeightKg ?? 0)) kg"
                         lines.append(line(.progress(kg: kg, repMin: exercise.repMin), style))
                     case .reduceWeight:
-                        detail = "Down from \(GFFormat.kg(previous?.bestWeightKg ?? 0)) kg"
+                        detail = "Down from \(here(previous?.bestWeightKg ?? 0)) kg"
                         lines.append(line(.reduce(kg: kg, repMin: exercise.repMin), style))
                     case .keepWeight(let target):
                         let last = previous?.totalReps ?? 0
@@ -119,24 +132,19 @@ enum SessionCoach {
                         case .reduceWeight: detail = "More assistance (was \(was) kg)"
                         default: break
                         }
-                        lines = [recommendation.message]
                     }
+                    // MK29: the style lines are for the everyday cases. A new rep range, a set that felt easy or a few weeks off
+                    // has its own reason ("you earned it" isn't it).
+                    let everyday = recommendation.title.hasPrefix("Keep ") || ["Ready to progress", "Weight may be too heavy"].contains(recommendation.title)
+                    if exercise.isAssisted || !everyday { lines = [recommendation.message] }
                     if deload { detail = exercise.isAssisted ? "Deload: more assistance, one less set" : "Deload: lighter, one less set" }
                 }
             }
 
             // Extra coaching from recent history (at most two more lines).
             var extras: [String] = []
-            if let previousDate = history.last?.date {
-                let days = Calendar.current.dateComponents([.day], from: previousDate, to: now).day ?? 0
-                if days >= 14 { extras.append(line(.comeback(days: days), style)) }
-            }
             let direction = trend(of: history.map(\.log), exercise: exercise)
             if !exercise.isCardio {
-                if direction == .flat {
-                    let swap = exercise.alternativeList.first?.name
-                    extras.append(line(.plateau(sessions: min(history.count, 3), swap: swap), style))
-                }
                 if let previous, previous.sets.count >= 3,
                    let first = previous.sets.first?.reps, let last = previous.sets.last?.reps,
                    first > 0, Double(last) <= Double(first) * 0.7 {
@@ -156,41 +164,52 @@ enum SessionCoach {
                 supersetLabel: state.supersetLabel(for: index),
                 targetTitle: title,
                 targetDetail: detail,
-                lastTime: previous.map(lastTimeText),
+                lastTime: history.last.map { lastTimeText($0.log) },
                 lastDate: history.last?.date,
                 trend: direction,
-                hadPR: previous?.hasPR == true,
+                hadPR: history.last?.log.hasPR == true,
                 coaching: lines,
                 formCues: FormCues.cues(for: exercise),
                 swaps: exercise.alternativeList.map(\.name),
                 setPlanText: exercise.isCardio || setPlan.targets.isEmpty ? nil : setPlan.compactText(for: exercise),
-                planReason: exercise.isCardio ? nil : setPlan.reason
+                planReason: exercise.isCardio ? nil : setPlan.reason,
+                goesUp: goesUp,
+                load: exercise.formatLoad(prefill.weightKg)
             ))
         }
 
-        // Headline for the whole session.
-        var headline: [String] = []
-        if let readiness, readiness.level == .low {
-            headline.append(line(.lowReadiness(score: readiness.score), style))
-        }
-        if deload {
-            headline.append("Deload: one less set per exercise and about 10% lighter. Easy on purpose.")
-        }
-        if let phase = state.phaseName {
-            headline.append("\(phase) phase — rep ranges are set for it.")
-        }
-        let lifts = previews.filter { !$0.exercise.isCardio }.count
-        if lifts > 0 && !deload {
-            headline.append(line(.sessionProgress(ready: readyToProgress, of: lifts), style))
-        }
-
         return SessionPlan(
-            headline: headline,
+            brief: brief(previews, state: state, readiness: readiness, notes: notes, style: style),
             totalSets: totalSets,
             exercises: previews,
             isDeload: deload,
             phaseName: state.phaseName
         )
+    }
+
+    /// MK29: what a coach would tell you before you start, most useful first.
+    private static func brief(_ previews: [ExercisePreview], state: ActiveWorkoutState, readiness: Readiness?, notes: [String],
+                              style: CoachStyle) -> [String] {
+        var lines: [String] = []
+        let lifts = previews.filter { !$0.exercise.isCardio }
+        if state.deload {
+            lines.append("Light on purpose: one set less per exercise and about 10% lighter. It won't affect your progression.")
+        } else if let main = lifts.first(where: \.goesUp)
+                    ?? lifts.first(where: { ExerciseLibrary.profile(for: $0.exercise.name)?.kind == .compound }) ?? lifts.first,
+                  let words = main.coaching.first {
+            lines.append("\(main.exercise.name): \(words)")
+            let others = lifts.filter { $0.goesUp && $0.id != main.id }
+            if !others.isEmpty { lines.append("Also going up: " + others.map { "\($0.exercise.name) \($0.load)" }.joined(separator: ", ") + ".") }
+        }
+        if let readiness, readiness.level != .ready {
+            lines.append(readiness.level == .low ? line(.lowReadiness(score: readiness.score), style)
+                         : "\(readiness.reasons.first ?? "Not fully recovered"): train as planned, but no extra sets.")
+        }
+        lines += notes
+        if !state.deload, let rir = state.targetRIR, !lifts.isEmpty {
+            lines.append("Stop each set with \(EffortTarget.text(rir))" + (state.blockLabel.map { " (\($0.lowercased()))" } ?? "") + ".")
+        }
+        return lines
     }
 
     // MARK: - History analysis
@@ -201,7 +220,7 @@ enum SessionCoach {
             if log.totalDistanceKm > 0 { text += " · \(GFFormat.km(log.totalDistanceKm)) km" }
             return text
         }
-        let sets = log.sets.map { "\(GFFormat.kg($0.weightKg))×\($0.reps)" }
+        let sets = log.sets.map { "\(GFFormat.kg($0.shownWeightKg))×\($0.reps)" }
         // Collapse "60×10, 60×10, 60×10" into "60×10 ×3".
         if let first = sets.first, sets.allSatisfy({ $0 == first }), sets.count > 1 {
             return "\(first) kg  ×\(sets.count) sets"
@@ -210,17 +229,15 @@ enum SessionCoach {
     }
 
     static func trend(of logs: [ExerciseLog], exercise: ExerciseDefinition) -> ExercisePreview.Trend {
-        let strength = logs.filter { !$0.isCardio && $0.estimatedOneRepMaxKg > 0 }
         if exercise.isCardio {
             let cardio = logs.filter { $0.totalDurationSeconds > 0 }
             guard cardio.count >= 2 else { return .new }
             let a = cardio[cardio.count - 2].totalDurationSeconds, b = cardio.last!.totalDurationSeconds
             return b > a * 1.02 ? .improving : (b < a * 0.9 ? .declining : .steady)
         }
-        guard strength.count >= 2 else { return .new }
-        let recent = Array(strength.suffix(4))
-        let latest = recent.last!.estimatedOneRepMaxKg
-        let earlierBest = recent.dropLast().map(\.estimatedOneRepMaxKg).max() ?? latest
+        let recent = Array(strengths(logs).suffix(4))
+        guard recent.count >= 2, let latest = recent.last else { return .new }
+        let earlierBest = recent.dropLast().max() ?? latest
         if latest > earlierBest * 1.01 { return .improving }
         if latest < earlierBest * 0.93 { return .declining }
         // Three or more sessions without beating the earlier best = plateau.
@@ -228,12 +245,16 @@ enum SessionCoach {
         return .steady
     }
 
-    /// Estimated 1RM change from ~3 sessions ago to the latest, in whole percent.
+    /// One number per session, the coach's own (MK29: adding reps on the later sets counts too).
+    private static func strengths(_ logs: [ExerciseLog]) -> [Double] {
+        logs.filter { !$0.isCardio && !$0.isAssisted }.compactMap(CoachBrain.strengthValue)
+    }
+
+    /// Strength change from ~3 sessions ago to the latest, in whole percent.
     static func improvement(_ logs: [ExerciseLog]) -> Int? {
-        let strength = logs.filter { $0.estimatedOneRepMaxKg > 0 }
-        guard strength.count >= 2 else { return nil }
-        let base = strength[max(strength.count - 4, 0)].estimatedOneRepMaxKg
-        let latest = strength.last!.estimatedOneRepMaxKg
+        let strength = strengths(logs)
+        guard strength.count >= 2, let latest = strength.last else { return nil }
+        let base = strength[max(strength.count - 4, 0)]
         guard base > 0 else { return nil }
         let pct = Int(((latest / base - 1) * 100).rounded())
         return pct > 0 ? pct : nil
@@ -247,13 +268,10 @@ enum SessionCoach {
         case reduce(kg: String, repMin: Int)
         case first(repMin: Int, repMax: Int)
         case cardio
-        case plateau(sessions: Int, swap: String?)
         case improving(percent: Int)
         case dropOff(first: Int, last: Int, rest: Int)
-        case comeback(days: Int)
         case prLast
         case lowReadiness(score: Int)
-        case sessionProgress(ready: Int, of: Int)
     }
 
     static func line(_ kind: Kind, _ style: CoachStyle) -> String {
@@ -303,16 +321,6 @@ enum SessionCoach {
             case .hardTruth: return "Cardio is where the excuses come out. Finish the time."
             case .heartbreak: return "Run it out. Every minute is one less minute thinking about her."
             }
-        case let .plateau(sessions, swap):
-            let alt = swap.map { " Or swap to \($0)." } ?? ""
-            switch style {
-            case .pushMe: return "Stuck for \(sessions) sessions. Lower in 3 seconds and fight for one more rep.\(alt)"
-            case .motivating: return "Flat for \(sessions) sessions — change the stimulus with slow 3-second negatives.\(alt)"
-            case .analytical: return "No estimated-1RM gain in \(sessions) sessions. Options: 3 s eccentrics, an extra set\(swap.map { ", or \($0)" } ?? "")."
-            case .supportive: return "Plateaus are normal. Try slower lowering today.\(alt)"
-            case .hardTruth: return "\(sessions) sessions, same numbers. Something has to change — 3-second negatives.\(alt)"
-            case .heartbreak: return "\(sessions) sessions stuck in the same place. Don't stay stuck — slow negatives.\(alt)"
-            }
         case let .improving(percent):
             switch style {
             case .pushMe: return "Up \(percent)% recently. Keep the pressure on."
@@ -332,15 +340,6 @@ enum SessionCoach {
             case .hardTruth: return "\(first) to \(last). You faded. Rest properly and finish like you started."
             case .heartbreak: return "You faded, \(first) → \(last). Finishing strong is the point — rest \(restText), then go."
             }
-        case let .comeback(days):
-            switch style {
-            case .pushMe: return "\(days) days since this one. First set conservative, then back to work."
-            case .motivating: return "Welcome back after \(days) days — ease into the first set."
-            case .analytical: return "\(days)-day gap: expect 5–10% lower. Treat today's targets as a ceiling."
-            case .supportive: return "It's been \(days) days — go easy on the first set, no pressure."
-            case .hardTruth: return "\(days) days off. You know why. Start lighter and earn it back."
-            case .heartbreak: return "\(days) days away. Starting again isn't losing — ease in and rebuild."
-            }
         case .prLast:
             switch style {
             case .pushMe: return "PR last time. Defend it."
@@ -358,25 +357,6 @@ enum SessionCoach {
             case .supportive: return "Your body's tired today (\(score)). Going light is a smart choice."
             case .hardTruth: return "Readiness \(score). Tired isn't an excuse to skip — but go light."
             case .heartbreak: return "Running on empty (\(score)). Show up anyway — light, but show up."
-            }
-        case let .sessionProgress(ready, total):
-            if ready == 0 {
-                switch style {
-                case .pushMe: return "No weight jumps today. Win on reps — every set."
-                case .motivating: return "Today's about beating reps — stack them up."
-                case .analytical: return "0/\(total) exercises meet the progression rule. Focus: total reps."
-                case .supportive: return "No weight changes today — just aim for a rep or two more."
-                case .hardTruth: return "Nothing's going up yet. Earn it with reps."
-                case .heartbreak: return "No weight jumps yet. Grind the reps — that's how you get back up."
-                }
-            }
-            switch style {
-            case .pushMe: return "\(ready) lift\(ready == 1 ? "" : "s") going up today. No backing off."
-            case .motivating: return "\(ready) of \(total) exercises are ready to go heavier — great day to push."
-            case .analytical: return "\(ready)/\(total) exercises meet the progression rule."
-            case .supportive: return "\(ready) exercise\(ready == 1 ? " is" : "s are") ready to go up — only if it feels right."
-            case .hardTruth: return "\(ready) weight increase\(ready == 1 ? "" : "s") on the board. Earn \(ready == 1 ? "it" : "them")."
-            case .heartbreak: return "\(ready) lift\(ready == 1 ? "" : "s") going up today. Every one is for you, not her."
             }
         }
     }

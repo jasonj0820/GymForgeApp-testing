@@ -123,7 +123,7 @@ enum AutoBackup {
         running = true
         defer { running = false }
 
-        let gym = store.snapshot
+        let gym = store.backup
         let privateJSON: Data
         do {
             privateJSON = try MTVault.shared.exportPayloadJSONForAutoBackup()
@@ -207,7 +207,7 @@ struct AutoBackupView: View {
                     .onChange(of: daily) { _, value in AutoBackup.daily = value; refresh += 1 }
                 }
             } footer: {
-                Text("When you open Splitday and a backup is due, everything (gym, imported Health data, More Training and photos) is saved to the folder you pick, encrypted with your backup passcode. Daily keeps the newest 7, weekly the newest 4. It also runs the first time a new build opens. Pick a folder in iCloud Drive and the copies leave the phone. Restore with \"Import everything…\".")
+                Text("When you open Splitday and a backup is due, everything (gym, daily routine, settings, imported Health data, More Training and its photos; not progress photos) is saved to the folder you pick, encrypted with your backup passcode. Daily keeps the newest 7, weekly the newest 4. It also runs the first time a new build opens. Pick a folder in iCloud Drive and the copies leave the phone. Restore with \"Import everything…\".")
             }
             if enabled {
                 Section("Where") {

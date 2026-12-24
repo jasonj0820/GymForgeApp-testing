@@ -8,13 +8,13 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 OUT="build/screens"
 DERIVED="build/sim"
-BUNDLE="com.jason.gymforge"
+BUNDLE="com.jasonj0820.splitday"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
 # Screen names understood by DemoRoot (iOS/Views/DiagnosticsView.swift). "-end" = bottom of the page.
 SCREENS=(today today-end rest done workouts progress progress-end lift body body-end coach coach-end routine
          settings settings-you settings-training settings-sounds settings-data settings-health notifications notifications-end diagnostics whatsnew
-         history nutrition recovery plan review month preview timer workout workout-end sunday nightout nightouts grip lockin lockinsummary)
+         history nutrition recovery plan review month preview timer workout workout-end sunday nightout nightouts grip kit outlier liftkit liftkit-end link lockin lockinsummary)
 
 echo "Building for the simulator…"
 xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Debug \

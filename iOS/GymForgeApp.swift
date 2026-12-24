@@ -1,6 +1,5 @@
 import SwiftUI
 import UserNotifications
-import Combine
 
 @main
 struct GymForgeApp: App {
@@ -28,7 +27,6 @@ struct GymForgeApp: App {
         RoutineStepReminders.registerCategories()
         // MK28: step timers. The alarm's buttons and its Lock Screen card run here, and a finished timer ticks its step.
         TimerAlarmControl.handler = { action, id in
-            AlarmTest.log("button '\(action.rawValue)' of \(id.uuidString.suffix(3)) reached the app")
             StepTimers.shared.press(action, alarmID: id)
             // MK28.1: the workout's rest alarm, and More Training's.
             if id == ReminderScheduler.restAlarmID { ReminderScheduler.cancelRestEnd() }
@@ -37,11 +35,7 @@ struct GymForgeApp: App {
         }
         StepTimers.shared.onDone = { PhoneAppStore.shared.tickRoutineStep($0.taskID, now: $0.started) }
         StepTimers.shared.onChange = { RoutineStepReminders.reschedule(store: PhoneAppStore.shared) }
-        TimerAlarm.observe {
-            StepTimers.shared.sync()
-            AlarmTest.log("iOS says: " + (TimerAlarm.states() ?? [:]).map { "\($0.key.uuidString.suffix(3)) \($0.value)" }.sorted().joined(separator: ", "))
-        }
-        AlarmTest.log("app process started")
+        TimerAlarm.observe { StepTimers.shared.sync() }
         SharedGroup.migrateIfNeeded()   // MK20.7: sideloaded installs get a renamed App Group
     }
 
@@ -50,9 +44,7 @@ struct GymForgeApp: App {
             // MK22: one app. The routine (formerly the separate Dayfold half) lives on Today.
             // MK23: in demo mode (`-demo YES -screen …`) one screen opens directly, with made-up data.
             Group {
-                if AlarmTest.isOn {
-                    AlarmTestView()
-                } else if Demo.isOn, let screen = Demo.screen {
+                if Demo.isOn, let screen = Demo.screen {
                     DemoRoot(screen: screen)
                 } else {
                     RootTabView()
@@ -72,11 +64,12 @@ struct GymForgeApp: App {
             .task {
                 // One permission prompt at a time: Health first, then notifications,
                 // then (re)plan every notification now that they're allowed.
-                guard !Demo.isOn, !AlarmTest.isOn else { return }   // demo: no prompts, no notifications
+                guard !Demo.isOn else { return }   // demo: no prompts, no notifications
                 await store.requestHealthAccess()
                 await store.appBecameActive()
                 dayfoldBecameActive()
                 launched = true
+                if HealthTest.isOn { await HealthTest.run(store) }
                 if let pending = AppLink.pending { open(pending) }
             }
             .onOpenURL(perform: open)
@@ -128,45 +121,31 @@ struct GymForgeApp: App {
     }
 }
 
-enum AlarmTest {
-    static let isOn = CommandLine.arguments.contains("-alarmtest")
+enum HealthTest {
+    static let isOn = CommandLine.arguments.contains("-healthtest")
     static func log(_ text: String) {
-        let path = "/tmp/alarmtest/log.txt"
-        let line = Date.now.formatted(.dateTime.hour().minute().second().secondFraction(.fractional(1))) + "  app   " + text + "\n"
-        if let file = FileHandle(forWritingAtPath: path) { file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close() }
+        let line = Date.now.formatted(.dateTime.hour().minute().second()) + "  app   " + text + "\n"
+        if let file = FileHandle(forWritingAtPath: "/tmp/healthtest/log.txt") { file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close() }
     }
-}
 
-struct AlarmTestView: View {
-    @ObservedObject private var vault = MTVault.shared
-    @State private var last = ""
-    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
-    var body: some View {
-        VStack(spacing: 40) {
-            Text("Alarm test, step \(vault.data.activeInterval?.index ?? -1)")
-            Button("Silence") { AlarmTest.log("pausing"); vault.pauseInterval() }
+    @MainActor static func run(_ store: PhoneAppStore) async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        log("Health: \(Capabilities.healthLine(store)); time sensitive (2 = on): \(settings.timeSensitiveSetting.rawValue); iCloud signed in: \(store.cloud.isSignedIn)")
+        var last = ""
+        func look() {
+            let h = store.healthKit
+            func one(_ p: [BodyMetricPoint]) -> String { p.last.map { "\($0.value) (\(p.count))" } ?? "none" }
+            let now = "weight \(one(h.bodyWeight)), fat \(one(h.bodyFat)), sleep \(h.sleep.last.map { "\($0.hoursAsleep) h (\(h.sleep.count))" } ?? "none"), resting \(one(h.restingHeartRate)), HRV \(one(h.heartRateVariability)); weigh-ins \(store.extras.weighIns.map { "\($0.weightKg ?? 0) kg \($0.bodyFatPercent ?? 0) %" }); workouts \(store.workoutLogs.count)"
+            if now != last { last = now; log(now) }
         }
-        .onReceive(tick) { _ in
-            vault.advanceInterval()   // as the timer screen does
-            Task {
-                let center = UNUserNotificationCenter.current()
-                let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.contains(".mt.int") || $0.contains("timer") }
-                let now = "step \(vault.data.activeInterval?.index ?? -1), notifications: \(ids.count) waiting, \(await center.deliveredNotifications().count) delivered"
-                if now != last { last = now; AlarmTest.log(now) }
-            }
+        look()
+        if CommandLine.arguments.contains("workout"), let routine = store.routines.first {
+            await store.startWorkout(routine)
+            for kg in [50.0, 50, 100, 50] { store.completeSetOnPhone(weightKg: kg, reps: 8, rir: 2); try? await Task.sleep(for: .seconds(1)); log("logged \(kg): \(store.activeWorkout?.totalCompletedSets ?? -1) sets, asks: \(store.outlierAsk?.message ?? "nothing")"); store.outlierAsk = nil }
+            try? await Task.sleep(for: .seconds(5))
+            store.finishWorkout()
+            log("finished: \(store.workoutLogs.last.map { "\($0.totalSets) sets, \($0.healthCalories) kcal" } ?? "NO LOG")")
         }
-        .task {
-            try? await Task.sleep(for: .seconds(1))
-            UNUserNotificationCenter.current().removeAllDeliveredNotifications()
-            let what = CommandLine.arguments.last ?? ""
-            if what == "step" {
-                _ = await ReminderScheduler.requestPermission()
-                await StepTimers.shared.start(RoutineTask(title: "Retainer", routine: .daily), minutes: 1)?.value
-                AlarmTest.log("step timer started, rings: \(StepTimers.shared.timers.map(\.rings))")
-            } else {
-                await vault.testStart(what.split(separator: ",").compactMap { Double($0) })
-            }
-        }
+        while true { try? await Task.sleep(for: .milliseconds(500)); look() }
     }
 }

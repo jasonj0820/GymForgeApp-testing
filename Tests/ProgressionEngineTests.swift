@@ -41,9 +41,6 @@ struct GymForgeChecks {
         check(ProgressionEngine.compare(current: today, previous: lastTime).kind == .improved,
               "10/9/8 -> 10/10/9 counts as progress")
 
-        let prefill = ProgressionEngine.suggestedPrefill(for: press, previous: log(press, [(80, 11), (80, 10), (80, 9)]), setIndex: 1)
-        check(prefill.weightKg == 80 && prefill.reps == 10, "prefill copies last session's set 2 (80 x 10)")
-
         // Live workout flow
         let routine = WorkoutRoutine(name: "Test", exercises: [RoutineExercise(exercise: press, order: 0), RoutineExercise(exercise: raise, order: 1)])
         var state = ActiveWorkoutState(routine: routine)
@@ -68,8 +65,12 @@ struct GymForgeChecks {
         }
         let stats = ConsistencyCalculator.stats(logs: logs, weeklyGoal: 5, now: now)
         check(stats.averagePerWeek < 4.5, "3 sessions/week detected against a 5-day goal")
-        let coach = CoachEngine.goalRealismInsight(stats)
-        check(coach != nil, "coach suggests a more realistic weekly goal")
+        // MK29: attendance decides whether the coach changes the training or pushes showing up.
+        let missed29 = ConsistencyCalculator.attendance(logs: logs, weeklyGoal: 5, now: now)
+        check(missed29.due >= 15 && missed29.missing, "3 of 5 sessions a week: missing sessions — got \(missed29)")
+        check(!ConsistencyCalculator.attendance(logs: logs, weeklyGoal: 5, now: now, off: { _ in 2 }).missing
+              && !ConsistencyCalculator.attendance(logs: [], weeklyGoal: 5, now: now).missing,
+              "…not when two days a week were sick or travel days, and not before there's any history")
 
         // Supersets: A1 → A2 without rest, rest after the pair
         let curl = ExerciseDefinition(name: "Curl", category: .biceps, repMin: 10, repMax: 15, defaultSets: 2, restSeconds: 60, weightIncrementKg: 1)
@@ -579,14 +580,22 @@ struct GymForgeChecks {
               && goals11.first { $0.kind == .runKm }?.done == 5 && !goals11.contains { $0.kind == .basketball },
               "lifting, runs and km tracked separately; no basketball row without games or a goal")
 
-        // MK11.1: Cluck as coach
-        let intro11 = CluckCoach.cue(state: state11, plan: SetPlan(targets: [SetTarget(weightKg: 80, reps: 8, rir: 2)], reason: "Beat 24 reps"),
-                                     recommendation: nil, formCue: "Elbows at 45°.",
-                                     suggestions: [CoachSuggestion(exerciseKey: press11.historyKey, exerciseName: press11.name, text: "Drop to 3 sets", kind: .other)])
-        check(intro11.moment == .intro && intro11.headline.contains("First up: Bench Press") && intro11.reminders.count == 1,
-              "session intro names the first exercise and reminds you of the accepted plan")
-        check(intro11.reasons.contains("Beat 24 reps") && intro11.reasons.contains { $0.contains("equipment taken") },
-              "Explain, Sergeant includes the plan reason and today's context")
+        // MK11.1: Cluck as coach. MK29: a line after every set.
+        let agreed11 = CluckCoach.reminders(for: state11, suggestions: [CoachSuggestion(exerciseKey: press11.historyKey, exerciseName: press11.name,
+                                                                                        text: "Drop to 3 sets", kind: .other)])
+        check(agreed11 == ["You agreed: Drop to 3 sets"], "today's exercises bring back the plan you accepted for them")
+        let twoLifts = WorkoutRoutine(name: "Test", exercises: [RoutineExercise(exercise: press, order: 0), RoutineExercise(exercise: raise, order: 1)])
+        let lastWeek29 = WorkoutLog(routineID: twoLifts.id, routineName: "Test", startedAt: now10.addingTimeInterval(-7 * day10),
+                                    endedAt: now10.addingTimeInterval(-7 * day10 + 3600), exercises: [log(press, [(80, 9), (80, 9), (80, 8)])])
+        var live29 = ActiveWorkoutState(routine: twoLifts, startedAt: now10)
+        live29.targetRIR = 2
+        func said(_ reps: Int, rir: Int? = nil) -> String {
+            _ = live29.completeSet(weightKg: 80, reps: reps, rir: rir, targetWeightKg: 80, targetReps: 9, now: now10.addingTimeInterval(Double(live29.totalCompletedSets + 1) * 60))
+            return CluckCoach.afterSet(state: live29, logs: [lastWeek29]) ?? ""
+        }
+        check(said(10) == "1 more than last time. Next: 80 kg × 10, ~2 reps left.", "after a set: against last time, then the next target")
+        check(said(9, rir: 0).hasPrefix("Same as last time. Set 2 was to failure"), "…or what to change when it went differently")
+        check(said(8) == "Same as last time. Next: Lateral Raise, 12 reps, ~2 reps left.", "…and the next exercise once this one's done — got \(CluckCoach.afterSet(state: live29, logs: [lastWeek29]) ?? "")")
 
         // MK11.2: bedtime nags
         check(BedtimeNag.offsets.first == 10 && BedtimeNag.offsets.last == 60 && BedtimeNag.offsets.contains(35),
@@ -918,12 +927,6 @@ struct GymForgeChecks {
         check(LockIn.stillToDo(shortWeek, daysLeft: 1) == ["abs"], "Sunday: 5 More training is out of reach, so just abs")
         check(LockIn.Week(start: now10, sessions: 5, moreTraining: 6, abs: true, cardio: true, partial: false).allMet, "everything done: week met")
 
-        // 10: "Ready to add weight" says why
-        let easyLog = WorkoutLog(routineID: routine.id, routineName: "Test", startedAt: now10.addingTimeInterval(-2 * day10),
-                                 endedAt: now10.addingTimeInterval(-2 * day10 + 3600), exercises: [easy])
-        let readyNote = CoachEngine.progressionInsight(CoachContext(profile: UserProfile(), weeklyGoal: 3, routines: [routine], logs: [easyLog], now: now10))
-        check(readyNote?.message.contains("3+ reps left") == true && readyNote?.message.contains("top of the range") == false,
-              "an easy-feeling increase isn't described as hitting the top of the range")
 
         // MK20.9: the plan's "Last time" line only quotes sets that happened, and only says "to failure" when one was
         var legPress = ExerciseDefinition(name: "Leg Press", category: .legs, repMin: 8, repMax: 12, defaultSets: 5, restSeconds: 120, weightIncrementKg: 2.5)
@@ -933,22 +936,233 @@ struct GymForgeChecks {
         check(fivePlan.targets.count == 5 && fivePlan.targets.allSatisfy { $0.weightKg == 106 && $0.reps == 12 },
               "2 top sets of 12 at 106, 5 sets today → 106 kg × 12 on all 5")
         check(fivePlan.reason.contains("Last time: 12/12 at") && !fivePlan.reason.contains("12/12/12")
-              && !fivePlan.reason.contains("failure") && fivePlan.reason.contains("5 sets"),
+              && !fivePlan.reason.contains("failure") && fivePlan.reason.contains("Hit 12 on 3 today"),
               "…and the reason quotes the 2 real sets, no invented sets, no 'to failure'")
         legPress.defaultSets = 3
         var failDay = log(legPress, [(106, 12), (106, 12), (106, 12)])
         failDay.sets[2].rir = 0
-        let ownPlan = ProgressionEngine.setPlan(for: legPress, previous: failDay, recent: [failDay])
-        check(ownPlan.reason.contains("Last time: 12/12/12 at") && ownPlan.reason.contains("last set to failure"),
-              "3×12 with the last set to failure → repeat it, and say so")
+        // MK29: the coach itself asks for a last set to failure on make-up days, so one doesn't hold the weight back.
+        check(ProgressionEngine.recommendation(for: legPress, previous: failDay).action == .increaseWeight(suggestedKg: 108.5),
+              "3×12 with the last set to failure still earns the next weight")
         legPress.defaultSets = 4
+        check(ProgressionEngine.recommendation(for: legPress, previous: failDay).action == .increaseWeight(suggestedKg: 108.5),
+              "three sets at the top prove it, even with four planned today")
         let short3 = log(legPress, [(100, 10), (100, 9), (100, 8)])
         let fourPlan = ProgressionEngine.setPlan(for: legPress, previous: short3, recent: [short3])
         check(fourPlan.targets.count == 4 && fourPlan.reason.contains("Last time: 10/9/8 at") && !fourPlan.reason.contains("more rep"),
               "an added 4th set isn't counted as part of last time")
+
+        // MK29: big steps (Smith machine: +5 kg at a time)
+        let press29 = SeedData.homeChest2.exercises[2].exercise   // shoulder press, 6–10 reps
+        check([45.0, 40, 30, 20].map { ProgressionEngine.topReps(for: press29, at: $0) } == [10, 10, 11, 14],
+              "a bigger jump for the weight needs a few more reps first")
+        check(ProgressionEngine.topReps(for: SeedData.homeChest1.exercises[2].exercise, at: 5) == 25
+              && ProgressionEngine.topReps(for: press, at: 80) == 12, "…never more than 5 over the range, and a normal step changes nothing")
+        let tens = log(press29, [(20, 10), (20, 10), (20, 10)])
+        let tensPlan = ProgressionEngine.setPlan(for: press29, previous: tens, recent: [tens])
+        check(tensPlan.targets.map(\.reps) == [10, 11, 11] && tensPlan.targets.allSatisfy { $0.weightKg == 20 } && tensPlan.reason.contains("14 reps on every set"),
+              "20 kg × 10 on every set: not 25 kg yet, more reps first, and it says why")
+        let earned = log(press29, [(20, 14), (20, 14), (20, 14)])
+        let earnedPlan = ProgressionEngine.setPlan(for: press29, previous: earned, recent: [earned])
+        check(earnedPlan.targets.map(\.weightKg) == [25, 25, 25] && earnedPlan.targets.map(\.reps) == [6, 6, 6], "14s at 20 kg earn 25 kg, aiming at what they're worth there")
+        check(ProgressionEngine.recommendation(for: press29, previous: log(press29, [(25, 5), (25, 5), (25, 4)])).action == .keepWeight(targetTotalReps: 15),
+              "a big step isn't undone for one rep")
+        let tooHeavy = log(press29, [(25, 4), (25, 4), (25, 3)])
+        let backPlan = ProgressionEngine.setPlan(for: press29, previous: tooHeavy, recent: [tooHeavy])
+        check(backPlan.targets.map(\.weightKg) == [20, 20, 20] && backPlan.targets[0].reps == 12,
+              "really too heavy: back to 20 kg, aiming at what that weight is worth, not at the bottom of the range")
+
+        // MK29: back after a trip
+        func daysAgo(_ days: Double, _ exercise: ExerciseDefinition, _ sets: [(Double, Int)]) -> ExerciseLog {
+            var old = log(exercise, sets)
+            for index in old.sets.indices { old.sets[index].completedAt = Date.now.addingTimeInterval(-days * 86_400) }
+            return old
+        }
+        let twoWeeks = daysAgo(16, press, [(80, 12), (80, 12), (80, 12)])
+        check(ProgressionEngine.setPlan(for: press, previous: twoWeeks, recent: [twoWeeks]).targets.map(\.reps) == [12, 12, 12]
+              && ProgressionEngine.setPlan(for: press, previous: twoWeeks, recent: [twoWeeks]).targets[0].weightKg == 80,
+              "16 days off: last time's numbers once before going up")
+        check(ProgressionEngine.recommendation(for: press, previous: daysAgo(30, press, [(80, 12), (80, 12), (80, 12)])).action == .reduceWeight(suggestedKg: 72.5),
+              "a month off: about 10% lighter")
+        check(ProgressionEngine.recommendation(for: press, previous: daysAgo(9, press, [(80, 12), (80, 12), (80, 12)])).action == .increaseWeight(suggestedKg: 82.5),
+              "9 days off changes nothing")
+
+        // MK29: effort within the session
+        let ratedPlan = SetPlan(targets: (0..<3).map { _ in SetTarget(weightKg: 80, reps: 9, rir: 2) }, reason: "")
+        let easySet = ratedPlan.adjusted(afterSet: 0, done: [WorkoutSetLog(setNumber: 1, weightKg: 80, reps: 9, rir: 4)], exercise: press)
+        check(easySet.suggestedWeightKg == 82.5 && easySet.targets[1].weightKg == 80, "9 reps with 4+ left: the next set can go up, your choice")
+        let hardSet = ratedPlan.adjusted(afterSet: 0, done: [WorkoutSetLog(setNumber: 1, weightKg: 80, reps: 9, rir: 0)], exercise: press)
+        check(hardSet.targets.map(\.reps) == [9, 8, 8] && hardSet.suggestedWeightKg == nil, "a first set to failure: one rep fewer on the rest")
         var sickLog = WorkoutLog(routineID: routine.id, routineName: "Test", startedAt: now10, endedAt: now10.addingTimeInterval(3600), exercises: [])
         sickLog.sessionTags = [.sick]
         check(sickLog.skipsProgression && SessionTag.explaining(sickLog.tagSet) == .sick, "a 'feeling sick' day is excused and doesn't drive progression")
+
+        // MK29: one lift on different kit. "Usually bench is 50, and I'm doing 60 on the Smith machine."
+        let bench29 = ExerciseDefinition(name: "Bench Press", category: .chest, repMin: 6, repMax: 10, defaultSets: 3, weightIncrementKg: 2.5)
+        let smith29 = ExerciseDefinition(name: "Smith Machine Bench Press", category: .chest, repMin: 6, repMax: 10, defaultSets: 3, weightIncrementKg: 5)
+        func day29(_ daysAgo: Double, _ exercises: [ExerciseLog], home: Bool? = nil) -> WorkoutLog {
+            let date = now10.addingTimeInterval(-daysAgo * day10)
+            var copy = WorkoutLog(routineID: UUID(), routineName: "Chest", startedAt: date, endedAt: date.addingTimeInterval(3600), exercises: exercises)
+            copy.atHome = home
+            return copy
+        }
+        func three(_ exercise: ExerciseDefinition, _ kg: Double, _ reps: Int = 10) -> ExerciseLog { log(exercise, [(kg, reps), (kg, reps), (kg, reps)]) }
+        let gymBench = [28.0, 21, 14].map { day29($0, [three(bench29, 50)]) }
+        let firstSmith = day29(7, [three(smith29, 60)])
+        check(LiftLinks.usualName(forNew: smith29, logs: gymBench, now: now10) == "Bench Press", "a new Smith bench is recognised as your bench")
+        let links29 = LiftLinks.find(logs: gymBench + [firstSmith])
+        check(links29[smith29.historyKey]?.usualName == "Bench Press" && abs((links29[smith29.historyKey]?.usualKg ?? 0) - 50) < 0.001 && links29.count == 1,
+              "60 kg on the Smith = your usual 50 kg — got \(links29)")
+        let almost = LiftLinks.find(logs: gymBench + [day29(7, [log(smith29, [(60, 10), (60, 10), (60, 9)])])])
+        check(abs((almost[smith29.historyKey]?.usualKg ?? 0) - 50) < 0.001, "…a rep more or less still makes it 60 = 50")
+        let lessReps = LiftLinks.find(logs: gymBench + [day29(7, [three(smith29, 60, 6)])])
+        check(abs((lessReps[smith29.historyKey]?.ratio ?? 0) - 1.08) < 0.001, "60 × 6 against 50 × 10: worth less than 50 for 10 — got \(lessReps[smith29.historyKey]?.ratio ?? 0)")
+        var onSmith = ActiveWorkoutState(routine: WorkoutRoutine(name: "Chest 1", exercises: [RoutineExercise(exercise: smith29, order: 0)]), startedAt: now10)
+        onSmith.links = links29
+        _ = onSmith.completeSet(weightKg: 60, reps: 10, targetWeightKg: 60, targetReps: 10, history: gymBench + [firstSmith])
+        check(onSmith.lastPR == nil, "60 again: level with your usual 50, no record")
+        _ = onSmith.completeSet(weightKg: 65, reps: 10, targetWeightKg: 60, targetReps: 10, history: gymBench + [firstSmith])
+        check(onSmith.lastPR?.kind == .heaviestWeight && onSmith.lastPR?.detail.contains("54.2 kg on Bench Press") == true,
+              "65 on the Smith: a new record, 54.2 kg on your bench — got \(onSmith.lastPR?.detail ?? "none")")
+        let secondSmith = day29(0, [three(smith29, 65)])
+        let oneLine = (gymBench + [firstSmith, secondSmith]).onUsualScale(links29).history(for: bench29)
+        check(oneLine.map { $0.log.bestWeightKg } == [50, 50, 50, 50, 54.2], "Progress: one line across both, 50 · 50 · 50 · 50 · 54.2 — got \(oneLine.map { $0.log.bestWeightKg })")
+        let flagged = (gymBench + [firstSmith, secondSmith]).recomputingPRs(links: links29)
+        check(!flagged[3].exercises[0].hasPR && flagged[4].exercises[0].hasPR, "saved the same way: the first Smith day sets the scale, 65 is the record")
+        let stronger = [day29(60, [three(bench29, 60)])] + gymBench
+        check(!(stronger + [firstSmith, secondSmith]).recomputingPRs(links: LiftLinks.find(logs: stronger + [firstSmith])).last!.exercises[0].hasPR,
+              "you once benched 60: 65 on the Smith (54 kg) isn't a record")
+        let together = [28.0, 21, 14, 7].map { day29($0, [three(bench29, 50), three(smith29, 60)]) }
+        check(LiftLinks.find(logs: together).isEmpty, "both in the same workout: two lifts, not one")
+        check(LiftLinks.find(logs: gymBench + [firstSmith], choices: [smith29.historyKey: LiftLinkChoice(link: nil)]).isEmpty, "your say wins: kept apart")
+        let fly29 = ExerciseDefinition(name: "Cable Fly", category: .chest)
+        check(LiftLinks.usualName(forNew: fly29, logs: gymBench, now: now10) == nil, "a fly isn't a press")
+
+        // MK29: the same exercise on the home machine (Lat Pulldown 45 at the gym, 32 at home)
+        let pull29 = ExerciseDefinition(name: "Lat Pulldown", category: .back, repMin: 8, repMax: 12, defaultSets: 3, weightIncrementKg: 2.5)
+        let gymPull = [21.0, 14, 7].map { day29($0, [three(pull29, 45)]) }
+        check(LiftLinks.homeEquivalent(for: three(pull29, 32), earlier: gymPull) == WeightEquivalent(usualKg: 45, hereKg: 32), "first home session: 32 kg here = 45 kg usual")
+        check(LiftLinks.homeEquivalent(for: three(pull29, 47.5), earlier: gymPull) == nil
+              && LiftLinks.homeEquivalent(for: three(pull29, 32), earlier: gymPull + [day29(3, [three(pull29, 32)], home: true)]) == nil,
+              "about the same weights, or been here before: no conversion")
+        let saved29 = three(pull29, 32).onScale(32.0 / 45)
+        check(saved29.sets.allSatisfy { $0.weightKg == 45 && $0.actualWeightKg == 32 } && saved29.onScale(2) == saved29, "saved on the usual scale, once")
+        var atHome29 = ActiveWorkoutState(routine: WorkoutRoutine(name: "Back 1", exercises: [RoutineExercise(exercise: pull29, order: 0)]), startedAt: now10)
+        atHome29.atHome = true
+        _ = atHome29.completeSet(weightKg: 60, reps: 10, targetWeightKg: 45, targetReps: 10, history: gymPull)
+        check(atHome29.lastPR == nil, "a bigger number on a machine you've never used isn't a record yet")
+        var nextTime29 = ActiveWorkoutState(routine: atHome29.routine, startedAt: now10)
+        nextTime29.setEquivalents([pull29.historyKey: 32.5 / 45])
+        let stepUp29 = nextTime29.setPlan(for: nextTime29.routine.exercises[0], logs: [day29(7, [three(pull29, 45, 12)])])
+        check(stepUp29.targets.first?.weightKg == 35, "32.5 kg here earned the next step: 35, this machine's own 2.5 kg — got \(stepUp29.targets.first?.weightKg ?? 0)")
+
+        // MK29: "usually I do 50 but log 100"
+        let recent29 = [three(bench29, 50)]
+        func asks(_ kg: Double, _ reps: Int, _ exercise: ExerciseDefinition, _ recent: [ExerciseLog], newKit: Bool = false) -> Bool {
+            Outliers.usual(weightKg: kg, reps: reps, exercise: exercise, recent: recent, newKit: newKit) != nil
+        }
+        check(asks(100, 10, bench29, recent29) && asks(100, 1, bench29, recent29) && asks(50, 100, bench29, recent29), "100 kg, or 100 reps, against a usual 50 × 10: it asks")
+        check(!asks(60, 10, bench29, recent29) && !asks(65, 8, bench29, recent29) && !asks(50, 12, bench29, recent29) && !asks(20, 10, bench29, recent29),
+              "60, 65 or a light set: it doesn't")
+        check(!asks(7.5, 15, SeedData.homeChest1.exercises[2].exercise, [log(SeedData.homeChest1.exercises[2].exercise, [(5, 15)])]),
+              "one step up on a small weight is a big jump, not an outlier")
+        check(!asks(75, 10, smith29, recent29, newKit: true) && asks(100, 10, smith29, recent29, newKit: true), "new kit gets more room before it asks")
+        var odd = three(bench29, 50)
+        odd.sets[1].weightKg = 100
+        odd.sets[1].outlier = true
+        let oddDay = day29(7, [odd])
+        check(odd.bestWeightKg == 50 && [oddDay].previousLog(for: bench29)?.sets.count == 2 && [oddDay].personalBests(for: bench29).heaviestWeightKg == 50
+              && [oddDay].recomputingPRs()[0].prCount == 0, "an outlier stays in the log and out of records, charts and last time")
+        var live100 = ActiveWorkoutState(routine: WorkoutRoutine(name: "Chest", exercises: [RoutineExercise(exercise: bench29, order: 0)]), startedAt: now10)
+        _ = live100.completeSet(weightKg: 100, reps: 10, outlier: true, targetWeightKg: 50, targetReps: 10, history: [day29(7, [three(bench29, 50)])])
+        check(live100.lastPR == nil && live100.setPlan(for: live100.routine.exercises[0], logs: [day29(7, [three(bench29, 50)])]).target(at: 1)?.weightKg != 100,
+              "…and the next set isn't planned from it")
+
+        // MK29: one coach. The real home split, trained as planned for 6 weeks.
+        let split29 = SeedData.homeSplitRoutines + [SeedData.legRoutine, SeedData.lightLegRoutine]
+        let schedule29 = Dictionary(uniqueKeysWithValues: split29.map { ($0.id, 1.0) })
+        func trained(_ routine: WorkoutRoutine, _ daysAgo: Double, reps: Int = 10, rir: Int? = 2) -> WorkoutLog {
+            let date = now10.addingTimeInterval(-daysAgo * day10)
+            return WorkoutLog(routineID: routine.id, routineName: routine.name, startedAt: date, endedAt: date.addingTimeInterval(3600), exercises: routine.exercises.compactMap { item in
+                guard !item.exercise.isCardio else { return nil }
+                let sets = (1...item.exercise.defaultSets).map { WorkoutSetLog(setNumber: $0, weightKg: 40, reps: reps, completedAt: date, rir: rir) }
+                return ExerciseLog(exerciseID: item.exercise.id, exerciseName: item.exercise.name, repMinAtTime: item.exercise.repMin, repMaxAtTime: item.exercise.repMax,
+                                   weightIncrementKgAtTime: item.exercise.weightIncrementKg, sets: sets, category: item.exercise.category)
+            })
+        }
+        let fullWeeks = (0..<6).flatMap { week in split29.enumerated().map { trained($1, Double(week * 7 + $0 + 1), reps: 13 - week) } }
+        func ideas(_ logs: [WorkoutLog], _ context: CoachInputs) -> [CoachProposal] {
+            CoachBrain.proposals(routines: split29, logs: logs, profile: UserProfile(), context: context)
+        }
+        var home29 = CoachInputs(perWeek: schedule29, home: true, now: now10)
+        let fine = ideas(fullWeeks, home29)
+        check(fine.map(\.title) == ["Calf Raise (Leg Day): 3 → 4 sets"], "the home split, trained as planned: one idea, not eleven — got \(fine.map(\.title))")
+        // Half the sessions missed: the plan has the sets, so the answer isn't more sets.
+        let halfWeeks = fullWeeks.filter { log in Int(now10.timeIntervalSince(log.startedAt) / day10) % 2 == 0 }
+        check(!ideas(halfWeeks, home29).contains { $0.reason.contains("Chest") || $0.reason.contains("Lats") }, "few sets because sessions were missed isn't a gap in the plan")
+        home29.missingSessions = true
+        check(ideas(halfWeeks, home29).allSatisfy { $0.change == .info }, "missing sessions: nothing about the training changes")
+        let missedCall = CoachEngine.call(proposals: ideas(halfWeeks, home29), goal: 5, attendance: Attendance(done: 9, due: 20), next: "Chest 2 on Friday",
+                                          recentChanges: [], goingUp: [], style: .motivating)
+        check(missedCall.kind == .showUp && missedCall.message.contains("9 of 20") && missedCall.message.contains("Chest 2 on Friday"), "…the coach says show up, and when")
+        home29.missingSessions = false
+        // What to say first.
+        func says(_ proposals: [CoachProposal], goal: Int = 5, done: Int = 18, changes: [String] = []) -> CoachCall.Kind {
+            CoachEngine.call(proposals: proposals, goal: goal, attendance: Attendance(done: done, due: 20), next: nil, recentChanges: changes, goingUp: ["Bench"], style: .analytical).kind
+        }
+        let hurts = CoachBrain.painProposals(routines: [SeedData.homeChest1], flags: [PainFlag(exercise: SeedData.homeChest1.exercises[0].exercise, area: .shoulder, severity: 2)], home: true)
+        check(hurts.count == 1 && hurts[0].title.hasPrefix("Leave out Smith"), "sore on the Smith bench, nothing to swap to at home: leave it out — got \(hurts.map(\.title))")
+        let restWeek = CoachProposal(id: "deload", title: "", reason: "", change: .deload, priority: 95)
+        check(says(fine + [restWeek] + hurts, done: 5) == .protect && says(fine + [restWeek], done: 5) == .deload && says(fine, goal: 0, done: 5) == .rest
+              && says(fine, done: 5) == .showUp && says(fine, changes: ["a", "b"]) == .settle && says(fine) == .change && says([]) == .keepGoing,
+              "one message at a time: pain, deload, a week off, showing up, settling in, a change, carry on")
+        // One deload rule: performance slipping plus a second sign.
+        func deload29(regressing: Int = 0, stuck: Int = 0, failure: Double = 0, logs: [WorkoutLog] = [], _ change: (inout CoachInputs) -> Void = { _ in }) -> Bool {
+            var context = home29
+            change(&context)
+            return CoachBrain.deloadReason(logs: logs, regressing: regressing, stuck: stuck, failure: failure, profile: UserProfile(), context: context) != nil
+        }
+        var lightDays = fullWeeks.prefix(3).map { $0 }
+        for index in lightDays.indices { lightDays[index].isDeload = true }
+        check(!deload29(regressing: 3) && !deload29(failure: 0.6) { $0.readinessLow = true } && deload29(regressing: 3, failure: 0.6)
+              && deload29(stuck: 3) { $0.shortSleep = true } && !deload29(regressing: 3, failure: 0.6, logs: lightDays) && deload29(regressing: 3, failure: 0.6, logs: [lightDays[0]]),
+              "deload: weaker and tired, not one of the two, and not again within 4 weeks")
+        // Reps going up on the later sets is progress.
+        let creeping = [[10, 8, 8], [10, 9, 8], [10, 9, 9], [10, 10, 9], [10, 10, 10], [10, 10, 10]].enumerated().map { index, reps in
+            day29(Double(40 - index * 7), [log(bench29, reps.map { (50, $0) })])
+        }
+        let benchDay29 = WorkoutRoutine(name: "Chest", exercises: [RoutineExercise(exercise: bench29, order: 0)])
+        check(CoachBrain.stalls(routines: [benchDay29], logs: creeping, now: now10).isEmpty, "10/8/8 to 10/10/10 at one weight isn't a plateau")
+        // At home: only what a Smith machine, cables, a bench and a pull-up bar can do.
+        let onSmithToo: Set<String> = ["Romanian Deadlift", "Hip Thrust", "Standing Calf Raise", "Bulgarian Split Squat", "Step-Up", "Single-Leg Romanian Deadlift",
+                                       "Hammer Curl"]   // with the rope, as in your home split
+        func doable(_ name: String) -> Bool {
+            guard let info = ExerciseLibrary.profile(named: name) else { return false }
+            return [.cable, .bodyweight].contains(info.equipment) || name.contains("Smith") || onSmithToo.contains(name)
+        }
+        check(Muscle.allCases.allSatisfy { CoachBrain.suggestedExercise(for: $0, home: true).map { doable($0.name) } == true }, "every exercise suggested at home can be done there")
+        for days in 2...6 {
+            let built = RoutineBuilder.build(RoutineBuildRequest(daysPerWeek: days, minutes: 90, focus: .size, priorities: [], home: true))
+            let names = built.map { $0.exercises.map(\.exercise.name) }
+            check(names.allSatisfy { $0.allSatisfy(doable) && Set($0).count == $0.count && $0.count >= 3 }, "a \(days)-day plan for home uses home kit, nothing twice — got \(names)")
+        }
+        // The brief before a session.
+        var coachProfile = UserProfile()
+        coachProfile.coachStyle = .analytical
+        let chestDay = FixedSplit.compensated(SeedData.homeChest1, slot: .chest)
+        let lastChest = trained(SeedData.homeChest1, 7, reps: 10)
+        let brief29 = SessionCoach.plan(for: chestDay, logs: [lastChest], profile: coachProfile, readiness: nil, notes: ["Monday's chest was missed."], now: now10)
+        check(brief29.brief.first == "Smith Machine Bench Press: Every working set hit the top of the range. Load 45 kg, target 6+ reps."
+              && brief29.brief.contains { $0.hasPrefix("Also going up: Incline Smith Press 45 kg") } && brief29.brief.contains("Monday's chest was missed.")
+              && brief29.brief.last == "Stop each set with ~2 reps left.", "the brief: the main lift and why, what else goes up, what's different today, how hard — got \(brief29.brief)")
+        let chestState = ActiveWorkoutState.start(routine: chestDay, profile: nil, now: now10)
+        check(chestState.setPlan(for: chestState.routine.exercises[0], logs: [lastChest]).targets.map(\.rir) == [2, 2, 2, 2, 0], "a make-up day's last set is planned to failure, not only noted")
+        let lightDayState = ActiveWorkoutState.start(routine: chestDay, profile: nil, light: true, now: now10)
+        check(lightDayState.setPlan(for: lightDayState.routine.exercises[0], logs: [lastChest]).targets.last?.rir == 4, "…but not on a light day")
+        let awayBrief = SessionCoach.plan(for: SeedData.homeChest1, logs: [trained(SeedData.homeChest1, 24)], profile: coachProfile, readiness: nil, now: now10)
+        check(awayBrief.brief.first?.contains("3 weeks since you last did this") == true && !awayBrief.exercises[0].goesUp, "back from a trip: the brief says so, and starts lighter — got \(awayBrief.brief)")
+        check(CoachEngine.checkIn(sessions: 3, goal: 5, missed: ["Legs (Wednesday)"], liftsUp: ["Bench Press"]) == "3 of 5 sessions. Missed: Legs (Wednesday). Stronger on Bench Press.",
+              "the week in two sentences")
 
         // MK24 (33): the fixed-day split, day by day. MK26: the week of Mon 9 Nov 2026, Brisbane; `at(8)` is that Monday
         // (each day number is one less than the date, so the MK25 checks keep their numbers after the split moved a day).
@@ -1384,6 +1598,28 @@ struct GymForgeChecks {
               "a rest day (or the safety check saying rest) in the last two days: calm")
         check(MoreTrainingWatch.daysMissed(days: [mtDay(4)], holds: [], at: mtNow, calendar: gregorian) == 5, "5 days missed")
         check(MoreTrainingWatch.daysMissed(days: [], holds: [], at: mtNow, calendar: gregorian) == nil, "never used: nothing to say")
+
+        // MK28.2: what "Export everything" takes from Settings.
+        let kept = ["split.fixed", "brief.minutes", "weighin.weekday", "gymforge.sleep.bedLog", "streak.best", "time.cluck.1", "quotes.topics", "home.lat"]
+        let left = ["autobackup.folderBookmark", "safetycopy.lastBuild", "mt.alarm.times", "dayfold.timers", "gymforge.lastBackup",
+                    "gymforge.sleepStartedAt", "healthbridge.last", "whatsnew.seenBuild", "com.apple.keyboard", "AppleLanguages", "_private"]
+        check(kept.allSatisfy(BackupSettings.keep) && !left.contains(where: BackupSettings.keep), "your settings go in the backup, this install's own don't")
+        check(BackupSettings.isShared("time.cluck.1") && BackupSettings.isShared("quotes.topics") && !BackupSettings.isShared("split.fixed"),
+              "the widgets' settings go back where the widgets read them")
+        var whole = AppSnapshot(routines: [], workoutLogs: [], weeklyGoal: 5)
+        let old = try? JSONEncoder.gymForge.encode(whole)
+        whole.dailyRoutine = Data("steps".utf8)
+        let whole2 = (try? JSONEncoder.gymForge.encode(whole)).flatMap { try? JSONDecoder.gymForge.decode(AppSnapshot.self, from: $0) }
+        check(whole2?.dailyRoutine == whole.dailyRoutine, "a backup brings the daily routine back")
+        check(old.flatMap { try? JSONDecoder.gymForge.decode(AppSnapshot.self, from: $0) }.map { $0.dailyRoutine == nil } == true, "older backups still open")
+
+        // MK29: Apple Health is read directly, so a weigh-in saved from it is there twice.
+        func weight(_ kg: Double, _ seconds: Double) -> BodyMetricPoint {
+            BodyMetricPoint(metric: .bodyWeight, date: jan5.addingTimeInterval(seconds), value: kg)
+        }
+        let live = [weight(78.35, 0), weight(78.1, 7 * 86_400)]
+        check([weight(78.35, 0)].without(live).isEmpty, "a weigh-in saved from a Health reading counts once")
+        check([weight(78.9, 0), weight(78.35, 86_400)].without(live).count == 2, "another weight, or the same one another day, is its own reading")
 
         print("PASS: all GymForge checks")
     }

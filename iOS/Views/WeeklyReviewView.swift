@@ -43,6 +43,21 @@ struct WeeklyReviewView: View {
                 Text(verdict(review))
             }
 
+            // MK29: the week in a few words and one thing for the next one.
+            if offset == 0 {
+                let call = store.coachCall
+                Section {
+                    Text(store.checkIn(review)).font(.subheadline)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("Next: \(call.title)", systemImage: call.icon).font(.subheadline.bold())
+                        Text(call.message).font(.caption).foregroundStyle(.secondary)
+                        if let proposal = call.proposal { ProposalButtons(proposal: proposal) }
+                    }
+                } header: {
+                    Text("Coach's check-in")
+                }
+            }
+
             SkipVerdictSection(weekStart: start)   // MK26
 
             Section {
@@ -62,7 +77,7 @@ struct WeeklyReviewView: View {
                             let enough = week.effective >= (week.low + week.high) / 2
                             Label(enough
                                   ? "\(muscle.title): \(format(week.effective)) sets — getting the extra work."
-                                  : "\(muscle.title): \(format(week.effective)) sets — a priority needs about \(format((week.low + week.high) / 2))+. Add 2–4 sets next week.",
+                                  : "\(muscle.title): \(format(week.effective)) sets — a priority needs about \(format((week.low + week.high) / 2))+.",
                                   systemImage: enough ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                 .foregroundStyle(enough ? Color.green : Color.orange)
                                 .font(.subheadline)
@@ -71,20 +86,9 @@ struct WeeklyReviewView: View {
                 }
             }
 
-            if offset == 0 {
-                let proposals = Array(store.coachProposals.prefix(3))
-                if !proposals.isEmpty {
-                    Section {
-                        ForEach(proposals) { ProposalRow(proposal: $0) }
-                    } header: {
-                        Text("Suggested for next week")
-                    }
-                }
-            }
-
             Section {
                 if review.followUps.isEmpty {
-                    Text("Nothing accepted yet. Tap \"I'll do this\" on a coaching tip (plateaus, weak points, deload) and it's followed up here.")
+                    Text("Nothing accepted yet. Accept a change from your coach and it's followed up here.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

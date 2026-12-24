@@ -11,8 +11,9 @@ public enum SleepHealth {
         HKObjectType.categoryType(forIdentifier: .sleepAnalysis).map { [$0] } ?? []
     }
 
-    public static func nights(days: Int, store: HKHealthStore) async -> [SleepNight] {
-        guard let type = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { return [] }
+    /// nil when Health couldn't be read (MK29: a locked iPhone).
+    public static func nights(days: Int, store: HKHealthStore) async -> [SleepNight]? {
+        guard let type = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { return nil }
         let start = Calendar.current.date(byAdding: .day, value: -days, to: .now) ?? .distantPast
         let predicate = HKQuery.predicateForSamples(withStart: start, end: .now)
         let asleep: Set<Int> = [
@@ -23,7 +24,8 @@ public enum SleepHealth {
         ]
         return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
-                let all = (samples as? [HKCategorySample] ?? []).filter { asleep.contains($0.value) && $0.endDate > $0.startDate }
+                guard let samples = samples as? [HKCategorySample] else { return continuation.resume(returning: nil) }
+                let all = samples.filter { asleep.contains($0.value) && $0.endDate > $0.startDate }
                 let tracked = all.filter { $0.metadata?[manualKey] == nil }
                 let manual = all.filter { sample in
                     sample.metadata?[manualKey] != nil

@@ -191,13 +191,22 @@ struct HomeHeroCard: View {
     private func train(_ routine: WorkoutRoutine, split: FixedSplit.Day?) -> some View {
         let recovery = store.readiness.flatMap { $0.suggestLightSession ? $0.score : nil }
         let light = (recovery != nil || store.comebackSuggested) && !store.profile.isDeloadActive()
+        // MK29: the coach's brief (the whole of it is in Preview).
+        let brief = store.sessionPlan(routine, day: split).brief
         return VStack(alignment: .leading, spacing: 12) {
             eyebrow(split.map { "Today · \($0.title)" } ?? "Up next", "bolt.fill")
             VStack(alignment: .leading, spacing: 4) {
                 Text(routine.name).font(.title.bold())
                 Text(meta(routine)).font(.subheadline).foregroundStyle(.secondary)
             }
-            notes(split?.notes ?? [])
+            if !brief.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("COACH").font(.caption2.weight(.bold)).foregroundStyle(accent)
+                    ForEach(brief.prefix(3), id: \.self) { line in
+                        Text(line).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
             blockLine
             // "+ Watch" only when the Watch app is really there.
             bigButton(store.watchBridge.isWatchReady ? "Start on iPhone + Watch" : "Start workout", "play.fill") {
@@ -471,16 +480,23 @@ struct HomeHeadsUpCard: View {
 
     var body: some View {
         let phase = store.phaseCoach
-        let phaseAlert = phase.muscleWarning ?? phase.deloadSuggestion ?? phase.miniCutPrompt
-        let insight = store.coachInsights.first { ![.consistency, .recovery].contains($0.kind) }
+        let phaseAlert = phase.muscleWarning ?? phase.miniCutPrompt
+        // MK29: the coach's one message, unless it's "carry on" (or the week off you already know about).
+        let coach = store.coachCall
+        let call = [.keepGoing, .rest].contains(coach.kind) ? nil : coach
         let backupStale = !Demo.isOn && BackupStatus.isStale(workouts: store.workoutLogs.count)
         // With the fixed-day split on, the split already says which days you train — no prompt to plan.
         let planWeek = store.weekNeedsPlan && !store.fixedSplitOn
         let reviewDue = store.weeklyReviewDue && Calendar.current.component(.weekday, from: .now) != 1
         let recap = MonthlyReportView.recapDue(store: store, seen: seenMonth)
-        if backupStale || recap != nil || reviewDue || store.blockReview != nil || planWeek || phase.miniCutDone || phaseAlert != nil || insight != nil {
+        if backupStale || recap != nil || reviewDue || store.blockReview != nil || planWeek || phase.miniCutDone || phaseAlert != nil || call != nil {
             VStack(alignment: .leading, spacing: 0) {
                 Text("For you").font(.headline).padding(.bottom, 4)
+                if let call {
+                    NavigationLink { CoachView() } label: {
+                        LinkRow(icon: call.icon, title: "Coach: \(call.title)", detail: call.message)
+                    }
+                }
                 if backupStale {
                     NavigationLink { SettingsDataPage() } label: {
                         LinkRow(icon: "externaldrive.badge.exclamationmark",
@@ -518,11 +534,6 @@ struct HomeHeadsUpCard: View {
                     NavigationLink { PhaseView() } label: {
                         LinkRow(icon: phaseAlert.severe ? "exclamationmark.triangle.fill" : "lightbulb.fill", title: phaseAlert.title,
                                 tint: phaseAlert.severe ? .red : .orange)
-                    }
-                }
-                if let insight {
-                    NavigationLink { CoachView() } label: {
-                        LinkRow(icon: insight.systemImage, title: insight.title, detail: insight.message)
                     }
                 }
             }

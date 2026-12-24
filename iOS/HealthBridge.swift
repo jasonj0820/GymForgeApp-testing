@@ -3,7 +3,7 @@ import Foundation
 import UIKit
 import UserNotifications
 
-// MK24: Apple Health without HealthKit. Sideloading removes Splitday's Health access, but the Shortcuts
+// MK24: Apple Health without HealthKit, for installs that lose their Health access (MK29 reads it directly). The Shortcuts
 // app keeps its own. A personal automation in Shortcuts reads Health and hands the numbers to Splitday
 // through these actions (and the other way round for workouts). Everything lands in the same store as
 // an Apple Health export import, so charts, the coach, readiness and backups all see it.
@@ -23,9 +23,7 @@ extension HealthImportData {
         var result = self
         var added = 0
         func readings(_ old: [BodyMetricPoint], _ new: [BodyMetricPoint]) -> [BodyMetricPoint] {
-            let key = { (p: BodyMetricPoint) in "\(Int(p.date.timeIntervalSince1970 / 60))|\(Int((p.value * 10).rounded()))" }
-            let seen = Set(old.map(key))
-            let fresh = new.filter { !seen.contains(key($0)) }
+            let fresh = new.without(old)
             added += fresh.count
             return (old + fresh).sorted { $0.date < $1.date }
         }
@@ -231,6 +229,11 @@ struct LogHealthReadingsIntent: AppIntent {
 
 // MARK: - Workouts out to Health (39)
 
+extension WorkoutLog {
+    /// No calorie reading (no Watch): a rough 5 kcal a minute for weights.
+    var healthCalories: Double { (activeCaloriesKcal ?? max(0, endedAt.timeIntervalSince(startedAt) / 60 * 5)).rounded() }
+}
+
 /// A finished Splitday workout, for a Shortcut that logs it into Apple Health.
 struct SplitdayWorkoutEntity: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Splitday workout"
@@ -255,8 +258,7 @@ struct SplitdayWorkoutEntity: AppEntity {
         let finish = max(log.endedAt, log.startedAt)
         end = finish
         minutes = (finish.timeIntervalSince(log.startedAt) / 60).rounded()
-        // No calorie reading (no Watch): a rough 5 kcal a minute for weights.
-        activeCalories = (log.activeCaloriesKcal ?? max(0, finish.timeIntervalSince(log.startedAt) / 60 * 5)).rounded()
+        activeCalories = log.healthCalories
         sets = log.exercises.reduce(0) { $0 + $1.sets.count }
     }
 

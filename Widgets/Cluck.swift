@@ -583,7 +583,7 @@ extension CluckEngine {
 
 /// Shared storage between the app and the widget.
 enum CluckStore {
-    static let appGroup = "group.com.jason.gymforge"
+    static let appGroup = "group.com.jasonj0820.splitday"
     static let key = "cluck.snapshot"
     static let widgetKind = "SergeantCluck"
 
@@ -617,17 +617,17 @@ enum CluckStore {
 // MARK: - Shared App Group (MK20.7)
 
 /// The App Group the app and its widgets share. Sideloading tools (Sideloadly, AltStore, SideStore) re-sign
-/// the app with a renamed group (e.g. "group.com.jason.gymforge.TEAMID"), so the name in the code doesn't
+/// the app with a renamed group (e.g. "group.com.jasonj0820.splitday.TEAMID"), so the name in the code doesn't
 /// match and the widgets can't see the app's data. This finds the group this install was really given:
 /// the built-in name if it works, otherwise the one listed in the signing profile inside the bundle.
 enum SharedGroup {
-    static let preferred = "group.com.jason.gymforge"
+    static let preferred = "group.com.jasonj0820.splitday"
 
     /// nil = this install has no usable App Group at all.
     static let id: String? = {
         // Profile order is kept (stable sort): groups named after this app first.
         let listed = profileGroups()
-        let ordered = listed.filter { $0.contains("com.jason.gymforge") } + listed.filter { !$0.contains("com.jason.gymforge") }
+        let ordered = listed.filter { $0.contains("com.jasonj0820.splitday") } + listed.filter { !$0.contains("com.jasonj0820.splitday") }
         return ([preferred] + ordered).first {
             FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
         }

@@ -42,7 +42,7 @@ extension PhoneAppStore {
     var weekChanges: (up: [WeekChange], hold: [WeekChange], down: [WeekChange]) {
         var up: [WeekChange] = [], hold: [WeekChange] = [], down: [WeekChange] = []
         var seen = Set<String>()
-        for exercise in routines.flatMap({ $0.exercises.map(\.exercise) }) where !exercise.isCardio && seen.insert(exercise.historyKey).inserted {
+        for exercise in coachedRoutines.flatMap({ $0.exercises.map(\.exercise) }) where !exercise.isCardio && seen.insert(exercise.historyKey).inserted {
             let effective = profile.effective(exercise)
             guard let previous = previousLog(for: effective) else { continue }
             let rec = ProgressionEngine.recommendation(for: effective, previous: previous)
@@ -139,11 +139,13 @@ extension PhoneAppStore {
             lines.append("Body weight: \(String(format: "%.1f", weight.value)) kg (\(weight.date.formatted(date: .abbreviated, time: .omitted))).")
         }
         if let ready = readiness { lines.append("Readiness today: \(ready.title) (\(ready.score)/100).") }
+        let call = coachCall
+        lines.append("The coach's advice right now (agree with it): \(call.title). \(call.message)")
         lines.append("Routines: " + routines.map { "\($0.name) (\($0.exercises.map(\.exercise.name).joined(separator: ", ")))" }.joined(separator: "; ") + ".")
         lines.append("Lifts (heaviest set per session, oldest to newest, last 8 weeks):")
         var seen = Set<String>()
-        for exercise in routines.flatMap({ $0.exercises.map(\.exercise) }) where !exercise.isCardio && seen.insert(exercise.historyKey).inserted {
-            let points = history(for: exercise).filter { $0.date > since }
+        for exercise in coachedRoutines.flatMap({ $0.exercises.map(\.exercise) }) where !exercise.isCardio && seen.insert(exercise.historyKey).inserted {
+            let points = workoutLogs.history(for: exercise).filter { $0.date > since }
             guard !points.isEmpty else { continue }
             let sets = points.suffix(6).compactMap { p in p.log.sets.max(by: { $0.weightKg < $1.weightKg }).map { "\(GFFormat.kg($0.weightKg))×\($0.reps)" } }
             var line = "- \(exercise.name): " + sets.joined(separator: ", ")

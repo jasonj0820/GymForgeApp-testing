@@ -133,7 +133,7 @@ public enum ExerciseLibrary {
         p("Decline Press", ["decline"], [.chest: 1, .triceps: 0.5], .compound, .barbell, .chest, reps: 8...12, rest: 150, step: 2.5,
           fatigue: 2, swaps: ["Dips", "Machine Chest Press"]),
         p("Smith Machine Bench Press", ["smith bench", "smith machine bench", "smith press"], [.chest: 1, .triceps: 0.5, .frontDelts: 0.5],
-          .compound, .machine, .chest, reps: 6...10, rest: 150, step: 2.5, fatigue: 2, swaps: ["Barbell Bench Press"]),
+          .compound, .machine, .chest, reps: 6...10, rest: 150, step: 5, fatigue: 2, swaps: ["Barbell Bench Press"]),
         p("Cable Fly", ["cable fly", "cable flye", "cable crossover", "crossover", "low to high", "high to low"], [.chest: 1],
           .isolation, .cable, .chest, reps: 10...15, rest: 90, step: 2.5, fatigue: 1, stretch: true, swaps: ["Pec Deck", "Dumbbell Fly"]),
         p("Pec Deck", ["pec deck", "pec fly", "machine fly", "butterfly"], [.chest: 1], .isolation, .machine, .chest,
@@ -243,14 +243,14 @@ public enum ExerciseLibrary {
         p("Hack Squat", ["hack squat", "hack"], [.quads: 1, .glutes: 0.5], .compound, .machine, .legs, reps: 6...12, rest: 180,
           step: 5, fatigue: 2, stretch: true, swaps: ["Leg Press", "Back Squat"]),
         p("Smith Squat", ["smith squat", "smith machine squat"], [.quads: 1, .glutes: 0.5], .compound, .machine, .legs,
-          reps: 6...12, rest: 180, step: 2.5, fatigue: 2, swaps: ["Hack Squat"]),
+          reps: 6...12, rest: 180, step: 5, fatigue: 2, swaps: ["Hack Squat"]),
         p("Leg Press", ["leg press"], [.quads: 1, .glutes: 0.5], .compound, .machine, .legs, reps: 8...15, rest: 150, step: 5,
           fatigue: 2, swaps: ["Hack Squat", "Back Squat"]),
         p("Pendulum Squat", ["pendulum", "belt squat", "v squat"], [.quads: 1, .glutes: 0.5], .compound, .machine, .legs,
           reps: 8...12, rest: 150, step: 5, fatigue: 2, stretch: true, swaps: ["Hack Squat"]),
         p("Bulgarian Split Squat", ["bulgarian", "split squat", "rear foot elevated"], [.quads: 1, .glutes: 1], .compound, .dumbbell, .legs,
           reps: 8...12, rest: 120, step: 2, fatigue: 2, stretch: true, swaps: ["Walking Lunge", "Leg Press"]),
-        p("Walking Lunge", ["lunge", "step up", "step-up"], [.quads: 1, .glutes: 1], .compound, .dumbbell, .legs, reps: 8...12,
+        p("Walking Lunge", ["lunge"], [.quads: 1, .glutes: 1], .compound, .dumbbell, .legs, reps: 8...12,
           rest: 120, step: 2, fatigue: 2, swaps: ["Bulgarian Split Squat"]),
         p("Leg Extension", ["leg extension", "quad extension"], [.quads: 1], .isolation, .machine, .legs, reps: 10...15, rest: 90,
           step: 2.5, fatigue: 1, swaps: ["Sissy Squat"]),
@@ -290,7 +290,17 @@ public enum ExerciseLibrary {
 
     private static let more: [ExerciseProfile] = [
         p("Incline Smith Press", ["incline smith", "smith incline"], [.chest: 1, .frontDelts: 0.5, .triceps: 0.5], .compound, .machine, .chest,
-          reps: 6...10, rest: 150, step: 2.5, fatigue: 2, swaps: ["Incline Dumbbell Press"]),
+          reps: 6...10, rest: 150, step: 5, fatigue: 2, swaps: ["Incline Dumbbell Press"]),
+        // MK29: the home gym's own lifts (they used to be matched to the barbell or machine version). Smith lifts go up
+        // 5 kg at a time: a pair of 2.5 kg plates.
+        p("Smith Shoulder Press", ["smith shoulder", "smith seated shoulder", "smith overhead"], [.frontDelts: 1, .sideDelts: 0.5, .triceps: 0.5],
+          .compound, .machine, .shoulders, reps: 6...10, rest: 150, step: 5, fatigue: 2, swaps: ["Machine Shoulder Press"]),
+        p("Smith Row", ["smith row", "smith bent-over row", "smith bent over row"], [.upperBack: 1, .lats: 1, .biceps: 0.5, .rearDelts: 0.5],
+          .compound, .machine, .back, reps: 6...10, rest: 150, step: 5, fatigue: 2, swaps: ["Seated Cable Row"]),
+        p("Single-Leg Romanian Deadlift", ["single-leg romanian", "single-leg rdl", "one leg rdl"], [.hamstrings: 1, .glutes: 1],
+          .compound, .dumbbell, .legs, reps: 8...12, rest: 90, step: 2, fatigue: 1, stretch: true, swaps: ["Romanian Deadlift"]),
+        p("Step-Up", ["step-up"], [.quads: 1, .glutes: 1], .compound, .dumbbell, .legs, reps: 8...12, rest: 75, step: 2, fatigue: 1,
+          swaps: ["Bulgarian Split Squat"]),
         p("Landmine Press", ["landmine press", "landmine"], [.frontDelts: 1, .chest: 0.5, .triceps: 0.5], .compound, .barbell, .shoulders,
           reps: 8...12, rest: 120, step: 2.5, fatigue: 1, swaps: ["Dumbbell Shoulder Press"]),
         p("Cable Chest Press", ["cable chest press", "cable press"], [.chest: 1, .triceps: 0.5], .compound, .cable, .chest,
@@ -354,8 +364,21 @@ public enum ExerciseLibrary {
         return " " + text.split(whereSeparator: { $0 == " " || $0 == "\t" }).joined(separator: " ") + " "
     }
 
+    /// MK29: comparing a name with every keyword takes about a millisecond, and the coach asks thousands of times.
+    private static var matches: [String: ExerciseProfile?] = [:]
+    private static let matchLock = NSLock()
+
     /// Best match for one of your exercise names (longest keyword wins), or nil if unknown.
     public static func profile(for name: String) -> ExerciseProfile? {
+        matchLock.lock()
+        defer { matchLock.unlock() }
+        if let known = matches[name] { return known }
+        let found = match(name)
+        matches[name] = .some(found)
+        return found
+    }
+
+    private static func match(_ name: String) -> ExerciseProfile? {
         let text = normalize(name)
         var best: (profile: ExerciseProfile, length: Int)?
         for profile in all {
@@ -368,6 +391,30 @@ public enum ExerciseLibrary {
 
     public static func profile(named exact: String) -> ExerciseProfile? {
         all.first { $0.name == exact }
+    }
+
+    /// MK29: the same work with a Smith machine, cables, a bench and a pull-up bar. Anything not listed needs no change.
+    private static let atHome: [String: String] = [
+        "Barbell Bench Press": "Smith Machine Bench Press", "Dumbbell Bench Press": "Smith Machine Bench Press",
+        "Machine Chest Press": "Smith Machine Bench Press", "Decline Press": "Smith Machine Bench Press",
+        "Incline Barbell Press": "Incline Smith Press", "Incline Dumbbell Press": "Incline Smith Press", "Incline Machine Press": "Incline Smith Press",
+        "Pec Deck": "Cable Fly", "Dumbbell Fly": "Cable Fly", "Machine Dip": "Triceps Pushdown",
+        "Overhead Press": "Smith Shoulder Press", "Dumbbell Shoulder Press": "Smith Shoulder Press", "Machine Shoulder Press": "Smith Shoulder Press",
+        "Lateral Raise": "Cable Lateral Raise", "Machine Lateral Raise": "Cable Lateral Raise",
+        "Rear Delt Fly": "Face Pull", "Reverse Pec Deck": "Face Pull",
+        "Barbell Row": "Smith Row", "Dumbbell Row": "Single-Arm Cable Row", "Chest-Supported Row": "Seated Cable Row", "Machine Row": "Seated Cable Row",
+        "Machine Pulldown": "Lat Pulldown", "Barbell Curl": "Cable Curl", "Dumbbell Curl": "Cable Curl", "Incline Dumbbell Curl": "Cable Curl",
+        "Preacher Curl": "Cable Curl", "Skull Crusher": "Overhead Triceps Extension", "Triceps Kickback": "Triceps Pushdown",
+        "Back Squat": "Smith Squat", "Front Squat": "Smith Squat", "Hack Squat": "Smith Squat", "Pendulum Squat": "Smith Squat",
+        "Leg Press": "Smith Squat", "Goblet Squat": "Smith Squat", "Leg Extension": "Sissy Squat",
+        "Seated Leg Curl": "Romanian Deadlift", "Lying Leg Curl": "Romanian Deadlift", "Deadlift": "Romanian Deadlift",
+        "Trap Bar Deadlift": "Romanian Deadlift", "Good Morning": "Romanian Deadlift", "Hip Abduction": "Glute Kickback",
+        "Seated Calf Raise": "Standing Calf Raise", "Crunch": "Cable Crunch", "Shrug": "Seated Cable Row"
+    ]
+
+    /// `name`, or its home version when you train at home.
+    public static func pick(_ name: String, home: Bool) -> ExerciseProfile? {
+        profile(named: home ? atHome[name] ?? name : name)
     }
 
     /// Muscle contributions for an exercise name (falls back to its category when it isn't in the library).

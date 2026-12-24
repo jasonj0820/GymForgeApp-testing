@@ -297,29 +297,52 @@ struct SettingsSoundsPage: View {
 
 // MARK: - Apple Health
 
-/// MK28: everything about Apple Health in one place, the way that works on a sideloaded install first.
+/// MK28: everything about Apple Health in one place. MK29: read directly. The Shortcut and the export do the same job for an
+/// install that can't (re-signed with a free account), so they only show there.
 struct SettingsHealthPage: View {
     @EnvironmentObject private var store: PhoneAppStore
 
     var body: some View {
+        let works = Capabilities.healthWorks(store)
         Form {
-            Section {
-                NavigationLink { HealthShortcutsView() } label: {
-                    LinkRow(icon: "arrow.triangle.branch", title: "Every day, through Shortcuts",
-                            detail: HealthBridge.last.map { "Last received " + $0.date.formatted(.relative(presentation: .named)) } ?? "Not set up yet",
-                            chevron: false)
+            if works { readings } else { access }
+            if !works {
+                Section {
+                    NavigationLink { HealthShortcutsView() } label: {
+                        LinkRow(icon: "arrow.triangle.branch", title: "Every day, through Shortcuts",
+                                detail: HealthBridge.last.map { "Last received " + $0.date.formatted(.relative(presentation: .named)) } ?? "Not set up yet",
+                                chevron: false)
+                    }
+                } footer: {
+                    Text("A Shortcut sends last night's sleep, your weight and heart rate to Splitday by itself each morning.")
                 }
-            } footer: {
-                Text("A Shortcut sends last night's sleep, your weight and heart rate to Splitday by itself each morning.")
             }
-            HealthImportSection()
-            access
+            if !works || store.healthKit.imported != nil { HealthImportSection() }
         }
         .navigationTitle("Apple Health")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// Once Health has answered with an error, stop offering buttons that can't work.
+    /// Health never says which readings you've allowed, so the page shows what has come in.
+    private var readings: some View {
+        let health = store.healthKit
+        return Section {
+            Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            row("Sleep", health.sleep.last.map { (String(format: "%.1f h", $0.hoursAsleep), $0.date) })
+            row("Weight", health.bodyWeight.last.map { ("\(GFFormat.kg($0.value)) kg", $0.date) })
+            row("Body fat", health.bodyFat.last.map { (String(format: "%.1f%%", $0.value), $0.date) })
+            row("Resting heart rate", health.restingHeartRate.last.map { ("\(Int($0.value.rounded()))", $0.date) })
+            row("HRV", health.heartRateVariability.last.map { ("\(Int($0.value.rounded())) ms", $0.date) })
+            Button("Refresh") { Task { await store.appBecameActive() } }
+        } footer: {
+            Text("These come in by themselves, also while Splitday is closed. Workouts go back to Health: the Watch saves its own with heart rate, and without it the iPhone does (calories estimated at 5 a minute).\n\nSomething missing? iPhone Settings → Apps → Health → Data Access & Devices → Splitday.")
+        }
+    }
+
+    private func row(_ title: String, _ latest: (value: String, date: Date)?) -> some View {
+        LabeledContent(title, value: latest.map { "\($0.value) · \($0.date.formatted(.dateTime.day().month(.abbreviated)))" } ?? "Nothing yet")
+    }
+
     private var access: some View {
         Section {
             if let error = store.healthKit.authorizationError {
@@ -327,23 +350,14 @@ struct SettingsHealthPage: View {
                 Text("Health said: \(error)").font(.footnote).foregroundStyle(.secondary)
                 Button("Try again") { Task { await store.requestHealthAccess() } }
             } else {
-                Button("Request Health access") {
-                    Task { await store.requestHealthAccess() }
-                }
-                Button("Refresh Health data") {
-                    Task { await store.appBecameActive() }
-                }
-                if store.healthKit.hasRequestedAuthorization {
-                    Text("Asked ✓ iOS only shows the Health pop-up the first time. To change what Splitday can see: Settings → Health → Data Access & Devices → Splitday.")
-                        .font(.footnote).foregroundStyle(.green)
-                }
+                Button("Allow access to Apple Health") { Task { await store.requestHealthAccess() } }
             }
         } header: {
             Text("Direct access")
         } footer: {
-            Text(store.healthKit.authorizationError != nil
-                 ? "Sideloading tools remove it, so Splitday uses the Shortcut, the export and what you type in instead."
-                 : "If weight, body fat or sleep doesn't appear: Settings → Health → Data Access & Devices → Splitday, and turn on Weight, Body Fat Percentage, Sleep, Resting Heart Rate and Heart Rate Variability.")
+            Text(store.healthKit.authorizationError == nil
+                 ? "Splitday reads sleep, weight, body fat, resting heart rate and HRV, and saves your workouts."
+                 : "Sideloading tools remove it; a build run from Xcode has it. Until then Splitday uses the Shortcut, the export and what you type in.")
         }
     }
 }
@@ -377,7 +391,7 @@ struct SettingsDataPage: View {
             } header: {
                 Text("Backup")
             } footer: {
-                Text("\"Everything\" is one encrypted file: routines, history, settings, imported Health data, and More Training with its photos. It's the only backup that survives re-signing the app with a different Apple ID or tool, because More Training's key lives in this iPhone's Keychain and doesn't move with the app. Keep one that's less than two weeks old.")
+                Text("\"Everything\" is one encrypted file: routines, history, your daily routine, settings, imported Health data, and More Training with its photos. It's the only backup that survives re-signing the app with a different Apple ID or tool, because More Training's key lives in this iPhone's Keychain and doesn't move with the app. Keep one that's less than two weeks old.")
             }
 
             Section {
@@ -415,7 +429,7 @@ struct SettingsDataPage: View {
             } header: {
                 Text("Files")
             } footer: {
-                Text("A plain file with routines, workout history and settings, without More Training. Save it to Files or AirDrop it.")
+                Text("A plain file with routines, workout history and your daily routine, without More Training. Save it to Files or AirDrop it.")
             }
 
             cloudSection
@@ -452,7 +466,7 @@ struct SettingsDataPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { refresh += 1 }
         .onReceive(NotificationCenter.default.publisher(for: AppLog.changed)) { _ in refresh += 1 }
-        .fileExporter(isPresented: $exporting, document: BackupDocument(snapshot: store.snapshot), contentType: .json,
+        .fileExporter(isPresented: $exporting, document: BackupDocument(snapshot: store.backup), contentType: .json,
                       defaultFilename: "GymForge-backup-\(Date().formatted(.iso8601.year().month().day()))") { result in
             if case .failure(let error) = result { message = error.localizedDescription }
         }
@@ -509,8 +523,8 @@ struct SettingsDataPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// iCloud only works when the install kept its iCloud entitlement; sideloaded ones don't (Diagnostics says so), and
-    /// the automatic backup above does more.
+    /// Hidden while iCloud Drive is off, or in an install without the iCloud permission (Diagnostics says so). The automatic
+    /// backup above holds more.
     @ViewBuilder
     private var cloudSection: some View {
         if store.cloud.isSignedIn {
@@ -549,7 +563,7 @@ struct SettingsDataPage: View {
             } header: {
                 Text("iCloud")
             } footer: {
-                Text("Routines, workout history and settings (not More Training) back up after changes; the last 14 days are kept.")
+                Text("Routines, workout history and your daily routine (not More Training) back up to iCloud Drive after changes; the last 14 days are kept. On a new iPhone they come back by themselves.")
             }
         }
     }
@@ -557,7 +571,7 @@ struct SettingsDataPage: View {
 
 // MARK: - Your details (MK20.3)
 
-/// Height, birthday and sex, typed in because Apple Health isn't available. Used for BMI, the calorie
+/// Height, birthday and sex. Used for BMI, the calorie
 /// estimate (Mifflin–St Jeor when there's no body fat reading) and max heart rate.
 struct YourDetailsSection: View {
     @EnvironmentObject private var store: PhoneAppStore
@@ -609,7 +623,7 @@ struct YourDetailsSection: View {
         } header: {
             Text("Your details")
         } footer: {
-            Text("Typed in here since Apple Health isn't connected. Height, age and sex set your calorie estimate (when there's no body fat reading) and max heart rate if you haven't set one. Weight and body fat — including past readings — go in Weight & body fat.")
+            Text("Height, age and sex set your calorie estimate (when there's no body fat reading) and max heart rate if you haven't set one. Weight and body fat — including past readings — go in Weight & body fat.")
         }
         .onAppear { heightText = profile.heightCm.map { GFFormat.kg($0) } ?? "" }
         .onChange(of: heightFocused) { _, focused in if !focused { saveHeight() } }
@@ -646,6 +660,7 @@ struct HealthImportSection: View {
 
     var body: some View {
         let imported = store.healthKit.imported
+        let works = Capabilities.healthWorks(store)   // MK29: read directly, so there's nothing left to import
         Section {
             if let progress {
                 VStack(alignment: .leading, spacing: 6) {
@@ -653,7 +668,7 @@ struct HealthImportSection: View {
                     ProgressView(value: progress)
                     Text("Big exports take a minute or two — keep the app open.").font(.caption).foregroundStyle(.secondary)
                 }
-            } else {
+            } else if !works {
                 Button {
                     picking = true
                 } label: {
@@ -666,15 +681,18 @@ struct HealthImportSection: View {
             if let imported, progress == nil {
                 LabeledContent("Last import", value: imported.importedAt.formatted(date: .abbreviated, time: .omitted))
                 Text(imported.summary).font(.footnote).foregroundStyle(.secondary)
-                Toggle("Remind me monthly", isOn: Binding(get: { HealthImportReminder.enabled },
-                                                          set: { HealthImportReminder.enabled = $0; reminderTick += 1 }))
-                    .id(reminderTick)
+                if !works {
+                    Toggle("Remind me monthly", isOn: Binding(get: { HealthImportReminder.enabled },
+                                                              set: { HealthImportReminder.enabled = $0; reminderTick += 1 }))
+                        .id(reminderTick)
+                }
                 Button("Remove imported data", role: .destructive) { confirmRemove = true }
             }
         } header: {
             Text("Apple Health export")
         } footer: {
-            Text("In the Health app: tap your picture → Export All Health Data → Save to Files. Then pick export.zip here (no need to unzip). Brings in weight, body fat, height, birthday, sex, and the last \(HealthExportImporter.recoveryYears) years of sleep, resting heart rate and HRV. A newer export only adds what's new; your typed-in weigh-ins stay.")
+            Text(works ? "From an earlier export, or the Shortcut. Apple Health is read directly now, so this only adds nights from more than four months ago. You can remove it."
+                 : "In the Health app: tap your picture → Export All Health Data → Save to Files. Then pick export.zip here (no need to unzip). Brings in weight, body fat, height, birthday, sex, and the last \(HealthExportImporter.recoveryYears) years of sleep, resting heart rate and HRV. A newer export only adds what's new; your typed-in weigh-ins stay.")
         }
         // Its own document picker: a second .fileImporter on this screen would clash with the backup restore one.
         .sheet(isPresented: $picking) {

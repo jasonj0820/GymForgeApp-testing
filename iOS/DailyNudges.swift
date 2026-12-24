@@ -215,8 +215,9 @@ enum DailyNudges {
         guard fire > now else { return nil }
         if store.trainedOn(day) { return nil }
         if DayAgenda.clash(from: start, to: start.addingTimeInterval(3600)) != nil { return nil }
-        return (fire, start, home ? "\(session) today. This is when you usually start."
-                : "\(session) today. You usually start around \(start.formatted(date: .omitted, time: .shortened)). Bag packed?")
+        let focus = store.focusLine(on: start).map { " \($0)" } ?? ""   // MK29
+        return (fire, start, home ? "\(session) today.\(focus.isEmpty ? " This is when you usually start." : focus)"
+                : "\(session) today.\(focus) You usually start around \(start.formatted(date: .omitted, time: .shortened)). Bag packed?")
     }
 
     private static func request(_ id: String, _ content: UNMutableNotificationContent, _ fire: Date) -> UNNotificationRequest {

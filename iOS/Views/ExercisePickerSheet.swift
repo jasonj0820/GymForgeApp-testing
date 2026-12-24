@@ -95,22 +95,29 @@ struct ExercisePickerSheet: View {
 }
 
 extension ExerciseLibrary {
+    /// A routine's exercises under your names and the library's ("Tricep Pushdown" is "Triceps Pushdown").
+    private static func usedNames(_ routine: WorkoutRoutine?) -> Set<String> {
+        Set((routine?.exercises ?? []).flatMap { [$0.exercise.name, profile(for: $0.exercise.name)?.name ?? ""] }.map(ExerciseLog.key))
+    }
+
     /// Good swaps for an exercise (from the library), not already in the routine.
-    static func swapSuggestions(for exercise: ExerciseDefinition, in routine: WorkoutRoutine?) -> [String] {
-        let used = Set((routine?.exercises ?? []).map { ExerciseLog.key(for: $0.exercise.name) })
+    /// MK29: `home`: only what the home gym can do.
+    static func swapSuggestions(for exercise: ExerciseDefinition, in routine: WorkoutRoutine?, home: Bool = false) -> [String] {
+        let used = usedNames(routine)
         var names = profile(for: exercise.name)?.substitutes ?? []
         // Same main muscle, same kind of movement.
         if let info = profile(for: exercise.name), let muscle = info.primaryMuscles.first {
             names += all.filter { $0.kind == info.kind && $0.primaryMuscles.first == muscle && $0.name != info.name }.map(\.name)
         }
-        var seen = Set<String>()
-        return names.filter { !used.contains(ExerciseLog.key(for: $0)) && seen.insert($0).inserted }.prefix(6).map { $0 }
+        var seen = Set([profile(for: exercise.name)?.name ?? ""])
+        return names.compactMap { pick($0, home: home)?.name }
+            .filter { !used.contains(ExerciseLog.key(for: $0)) && seen.insert($0).inserted }.prefix(6).map { $0 }
     }
 
     /// What a routine is missing: muscles in its body parts with no direct work, then similar exercises.
-    static func addSuggestions(for routine: WorkoutRoutine?) -> [String] {
+    static func addSuggestions(for routine: WorkoutRoutine?, home: Bool = false) -> [String] {
         guard let routine else { return [] }
-        let used = Set(routine.exercises.map { ExerciseLog.key(for: $0.exercise.name) })
+        let used = usedNames(routine)
         var trained = Set<Muscle>()
         var areas = Set<ExerciseCategory>()
         for item in routine.exercises where !item.exercise.isCardio {
@@ -122,12 +129,13 @@ extension ExerciseLibrary {
         }
         var names: [String] = []
         for muscle in Muscle.allCases where areas.contains(muscle.category) && !trained.contains(muscle) {
-            if let pick = CoachBrain.suggestedExercise(for: muscle) { names.append(pick.name) }
+            if let pick = CoachBrain.suggestedExercise(for: muscle, home: home) { names.append(pick.name) }
         }
         for item in routine.exercises {
             names += profile(for: item.exercise.name)?.substitutes ?? []
         }
         var seen = Set<String>()
-        return names.filter { !used.contains(ExerciseLog.key(for: $0)) && seen.insert($0).inserted }.prefix(6).map { $0 }
+        return names.compactMap { pick($0, home: home)?.name }
+            .filter { !used.contains(ExerciseLog.key(for: $0)) && seen.insert($0).inserted }.prefix(6).map { $0 }
     }
 }
