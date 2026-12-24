@@ -92,11 +92,11 @@ enum LiftTrends {
     }
 
     /// The session's best, in words: "106 × 12", "20 kg help", "14 reps", "25 min".
-    static func bestText(_ log: ExerciseLog, unit: LiftTrend.Unit) -> String {
+    static func bestText(_ log: ExerciseLog, unit: LiftTrend.Unit, there: Bool = true) -> String {
         switch unit {
         // MK29: on other kit, with the number that was on it: "54.2 kg × 10 (65 there)".
         case .oneRepMax: return log.bestSet.map { set in
-            "\(GFFormat.kg(set.weightKg)) kg × \(set.reps)" + (set.actualWeightKg.map { " (\(GFFormat.kg($0)) there)" } ?? "")
+            "\(GFFormat.kg(set.weightKg)) kg × \(set.reps)" + (there ? set.actualWeightKg.map { " (\(GFFormat.kg($0)) there)" } ?? "" : "")
         } ?? "–"
         case .assistance: return log.leastAssistanceKg.map { "\(GFFormat.kg($0)) kg help" } ?? "–"
         case .reps: return "\(log.sets.map(\.reps).max() ?? 0) reps"
@@ -595,11 +595,13 @@ struct LiftDetailView: View {
         // Assisted: the best session is the one with the least help.
         let best: ExerciseHistoryPoint? = unit == .assistance ? scored.first : scored.last
         let latest = all.last
+        // MK29: the number that was on the other kit goes in the small print.
+        func there(_ point: ExerciseHistoryPoint) -> String { point.log.bestSet?.actualWeightKg.map { " · \(GFFormat.kg($0)) there" } ?? "" }
         return HStack(spacing: 8) {
-            stat("Best ever", best.map { LiftTrends.bestText($0.log, unit: unit) } ?? "–",
-                 best.map { $0.date.formatted(.dateTime.day().month(.abbreviated).year(.twoDigits)) } ?? "")
-            stat("Latest", latest.map { LiftTrends.bestText($0.log, unit: unit) } ?? "–",
-                 latest.map { $0.date.formatted(.relative(presentation: .named)) } ?? "")
+            stat("Best ever", best.map { LiftTrends.bestText($0.log, unit: unit, there: false) } ?? "–",
+                 best.map { $0.date.formatted(.dateTime.day().month(.abbreviated).year(.twoDigits)) + there($0) } ?? "")
+            stat("Latest", latest.map { LiftTrends.bestText($0.log, unit: unit, there: false) } ?? "–",
+                 latest.map { $0.date.formatted(.relative(presentation: .named)) + there($0) } ?? "")
             stat("Change", trend.changeText, trend.change == nil ? "needs 3 sessions" : range.title.lowercased(), color: trend.color)
         }
     }

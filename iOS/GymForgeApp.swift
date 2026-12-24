@@ -1,5 +1,4 @@
 import SwiftUI
-import UserNotifications
 
 @main
 struct GymForgeApp: App {
@@ -69,7 +68,6 @@ struct GymForgeApp: App {
                 await store.appBecameActive()
                 dayfoldBecameActive()
                 launched = true
-                if HealthTest.isOn { await HealthTest.run(store) }
                 if let pending = AppLink.pending { open(pending) }
             }
             .onOpenURL(perform: open)
@@ -118,34 +116,5 @@ struct GymForgeApp: App {
         default:
             break
         }
-    }
-}
-
-enum HealthTest {
-    static let isOn = CommandLine.arguments.contains("-healthtest")
-    static func log(_ text: String) {
-        let line = Date.now.formatted(.dateTime.hour().minute().second()) + "  app   " + text + "\n"
-        if let file = FileHandle(forWritingAtPath: "/tmp/healthtest/log.txt") { file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close() }
-    }
-
-    @MainActor static func run(_ store: PhoneAppStore) async {
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        log("Health: \(Capabilities.healthLine(store)); time sensitive (2 = on): \(settings.timeSensitiveSetting.rawValue); iCloud signed in: \(store.cloud.isSignedIn)")
-        var last = ""
-        func look() {
-            let h = store.healthKit
-            func one(_ p: [BodyMetricPoint]) -> String { p.last.map { "\($0.value) (\(p.count))" } ?? "none" }
-            let now = "weight \(one(h.bodyWeight)), fat \(one(h.bodyFat)), sleep \(h.sleep.last.map { "\($0.hoursAsleep) h (\(h.sleep.count))" } ?? "none"), resting \(one(h.restingHeartRate)), HRV \(one(h.heartRateVariability)); weigh-ins \(store.extras.weighIns.map { "\($0.weightKg ?? 0) kg \($0.bodyFatPercent ?? 0) %" }); workouts \(store.workoutLogs.count)"
-            if now != last { last = now; log(now) }
-        }
-        look()
-        if CommandLine.arguments.contains("workout"), let routine = store.routines.first {
-            await store.startWorkout(routine)
-            for kg in [50.0, 50, 100, 50] { store.completeSetOnPhone(weightKg: kg, reps: 8, rir: 2); try? await Task.sleep(for: .seconds(1)); log("logged \(kg): \(store.activeWorkout?.totalCompletedSets ?? -1) sets, asks: \(store.outlierAsk?.message ?? "nothing")"); store.outlierAsk = nil }
-            try? await Task.sleep(for: .seconds(5))
-            store.finishWorkout()
-            log("finished: \(store.workoutLogs.last.map { "\($0.totalSets) sets, \($0.healthCalories) kcal" } ?? "NO LOG")")
-        }
-        while true { try? await Task.sleep(for: .milliseconds(500)); look() }
     }
 }

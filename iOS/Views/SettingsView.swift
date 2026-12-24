@@ -212,7 +212,7 @@ struct SettingsTrainingPage: View {
     private func sample(for style: CoachStyle) -> String {
         switch style {
         case .pushMe: return "e.g. “You've missed two sessions. Get back in today.”"
-        case .motivating: return "e.g. “One workout today gets you moving again.”"
+        case .motivating: return "e.g. “3 done, 2 to go. Keep it rolling.”"
         case .analytical: return "e.g. “Adherence fell from 92% to 68% over the last month.”"
         case .supportive: return "e.g. “Any session counts — no pressure.”"
         case .heartbreak: return "Breakup fuel — turns the hurt into reps. Also shown on your Lock Screen during workouts. e.g. “She left. The bar stayed. Pick it up.”"

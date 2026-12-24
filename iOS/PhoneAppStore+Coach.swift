@@ -68,7 +68,10 @@ extension PhoneAppStore {
         var coach = phaseCoach
         coach.now = min(review.weekEnd.addingTimeInterval(-1), .now)
         let missed = skipItems(weekOf: review.weekStart).map { "\($0.session) (\($0.day.formatted(.dateTime.weekday(.wide))))" }
-        return CoachEngine.checkIn(sessions: review.sessions, goal: review.goal, missed: missed, liftsUp: coach.weeklyWins.liftsUp)
+        // A lift that's stuck isn't "stronger" for beating last month's best by a hair.
+        let stuck = Set(plateaus.map(\.exercise.name))
+        return CoachEngine.checkIn(sessions: review.sessions, goal: review.goal, missed: missed,
+                                   liftsUp: coach.weeklyWins.liftsUp.filter { !stuck.contains($0) })
     }
 
     /// "Chest 2 on Friday"

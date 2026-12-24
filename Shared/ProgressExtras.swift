@@ -17,7 +17,7 @@ public struct PeriodStats: Equatable {
         var top: [String: Double] = [:]
         for log in inside {
             for exercise in log.exercises where !exercise.isCardio {
-                let best = exercise.sets.map(\.weightKg).max() ?? 0
+                let best = exercise.bestWeightKg
                 let key = ExerciseLog.key(for: exercise.exerciseName)
                 if best > (top[key] ?? 0) { top[key] = best }
             }
@@ -84,7 +84,8 @@ public struct YearReview: Equatable {
         var firsts: [String: (name: String, value: Double)] = [:], lasts: [String: Double] = [:], counts: [String: Int] = [:]
         for log in inside {
             for exercise in log.exercises where !exercise.isCardio {
-                guard let best = exercise.sets.map(\.weightKg).max(), best > 0 else { continue }
+                let best = exercise.bestWeightKg
+                guard best > 0 else { continue }
                 let key = ExerciseLog.key(for: exercise.exerciseName)
                 if firsts[key] == nil { firsts[key] = (exercise.exerciseName, best) }
                 lasts[key] = best

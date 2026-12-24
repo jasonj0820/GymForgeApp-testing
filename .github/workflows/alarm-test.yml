@@ -1,12 +1,11 @@
-name: Health test
+name: Move test
 on: {push: {branches: [alarm-test]}}
 jobs:
-  health:
+  move:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: zsh HealthTest/run.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: health-test, path: /tmp/healthtest, if-no-files-found: ignore, retention-days: 1}
+      - uses: actions/checkout@v4
+        with: {ref: mk28.2, path: old}
+      - run: zsh MoveTest/run.sh

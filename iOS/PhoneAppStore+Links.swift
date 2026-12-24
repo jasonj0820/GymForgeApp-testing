@@ -47,8 +47,9 @@ extension PhoneAppStore {
         return other
     }
 
+    /// By name: an exercise you renamed for the new kit has the same ID as before.
     private func lastDone(_ exercise: ExerciseDefinition) -> Date {
-        workoutLogs.history(for: exercise).last?.date ?? .distantPast
+        workoutLogs.filter { $0.exercises.contains { ExerciseLog.key(for: $0.exerciseName) == exercise.historyKey } }.map(\.startedAt).max() ?? .distantPast
     }
 
     /// The usual lift an exercise you've never done would count toward.
@@ -145,6 +146,7 @@ extension PhoneAppStore {
             var workout = workout
             for index in workout.exercises.indices where workout.startedAt > since && workout.exercises[index].exerciseName == "Chest Press" {
                 workout.exercises[index].exerciseName = smith.name
+                workout.exercises[index].exerciseID = smith.id
                 for set in workout.exercises[index].sets.indices {
                     workout.exercises[index].sets[set].weightKg = (workout.exercises[index].sets[set].weightKg * 1.2 / 5).rounded() * 5
                 }

@@ -60,6 +60,8 @@ public struct MuscleStatus: Identifiable, Hashable {
     public var low: Double { muscle.weeklyRange.low }
     public var high: Double { muscle.weeklyRange.high }
     public var current: Double { actual ?? planned }
+    /// MK29: too few sets? Judged on the plan when it has more than you did: sessions being missed isn't a gap in the plan.
+    public var onPlan: Double { max(actual ?? 0, planned) }
 }
 
 public enum CoachBrain {
@@ -225,8 +227,7 @@ public enum CoachBrain {
             let middle = (status.low + status.high) / 2
             // On a cut, the bottom of the range is enough; on a bulk, priorities aim a little higher.
             let target = cutting ? status.low : (isPriority ? (bulking ? Swift.min(status.high, middle + 2) : middle) : status.low)
-            // MK29: judged on the plan when it has more than you did. Few sets because sessions were missed isn't a gap in the plan.
-            let planned = max(status.actual ?? 0, status.planned)
+            let planned = status.onPlan
             if status.low > 0, planned < target - 1 {
                 let gap = Int((target - planned).rounded(.up))
                 result += addVolume(for: muscle, sets: min(max(gap, 1), 3), routines: routines, home: context.home,

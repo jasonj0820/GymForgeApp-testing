@@ -40,7 +40,7 @@ struct WeeklyReviewView: View {
                     Label("Share the week as a picture", systemImage: "square.and.arrow.up")
                 }
             } footer: {
-                Text(verdict(review))
+                if offset != 0 { Text(verdict(review)) }   // the newest week has the coach's check-in
             }
 
             // MK29: the week in a few words and one thing for the next one.

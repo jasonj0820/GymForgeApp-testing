@@ -1161,6 +1161,8 @@ struct GymForgeChecks {
         check(lightDayState.setPlan(for: lightDayState.routine.exercises[0], logs: [lastChest]).targets.last?.rir == 4, "…but not on a light day")
         let awayBrief = SessionCoach.plan(for: SeedData.homeChest1, logs: [trained(SeedData.homeChest1, 24)], profile: coachProfile, readiness: nil, now: now10)
         check(awayBrief.brief.first?.contains("3 weeks since you last did this") == true && !awayBrief.exercises[0].goesUp, "back from a trip: the brief says so, and starts lighter — got \(awayBrief.brief)")
+        let absBrief = SessionCoach.plan(for: FixedSplit.absSession, logs: [], profile: coachProfile, readiness: nil, now: now10)
+        check(absBrief.brief.first?.contains("weight") == false, "no weight to find for a hanging leg raise — got \(absBrief.brief)")
         check(CoachEngine.checkIn(sessions: 3, goal: 5, missed: ["Legs (Wednesday)"], liftsUp: ["Bench Press"]) == "3 of 5 sessions. Missed: Legs (Wednesday). Stronger on Bench Press.",
               "the week in two sentences")
 
