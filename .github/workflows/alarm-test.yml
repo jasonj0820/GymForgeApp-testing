@@ -9,7 +9,7 @@ jobs:
         with: {ref: mk29}
       # The way Run does it (Debug), carrying on after an error so every one of them shows.
       - run: |
-          ls -d /Applications/Xcode*.app; xcodebuild -version; xcodebuild -showsdks | grep -i "ios\|watch"; git log -1 --oneline; mkdir -p build
+          sudo xcode-select -s /Applications/Xcode_27.3.app; xcodebuild -version; xcodebuild -showsdks | grep -i "ios\|watch"; git log -1 --oneline; mkdir -p build
           defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
           xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Debug -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO build > build/device-build.log 2>&1 && echo "COMPILED" || { echo "FAILED"; grep -E "error:" build/device-build.log | sort -u | head -60; tail -5 build/device-build.log; }
