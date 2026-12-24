@@ -476,7 +476,6 @@ final class MTVault: ObservableObject {
         let content = UNMutableNotificationContent()
         content.body = "⏱"
         content.sound = .default
-        content.interruptionLevel = .timeSensitive
         return content
     }
 
@@ -1264,7 +1263,7 @@ extension MTVault {
 
     static let dailyReminderIDs = (0..<7).map { "gymforge.mt.daily.\($0)" }
 
-    /// MK19: "Time to train" at 8:45pm on days with no More Training logged. Time Sensitive, so it gets through Focus.
+    /// MK19: "Time to train" at 8:45pm on days with no More Training logged.
     func rescheduleDailyReminder(now: Date = .now) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: Self.dailyReminderIDs)
@@ -1274,7 +1273,6 @@ extension MTVault {
             let content = UNMutableNotificationContent()
             content.title = "Time to train"
             content.sound = .default
-            content.interruptionLevel = .timeSensitive
             let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
             center.add(UNNotificationRequest(identifier: Self.dailyReminderIDs[index], content: content,
                                              trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)))

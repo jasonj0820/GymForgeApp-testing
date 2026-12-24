@@ -9,7 +9,6 @@ struct DiagnosticsView: View {
     @EnvironmentObject private var store: PhoneAppStore
     @State private var pending = 0
     @State private var permission = "Checking…"
-    @State private var throughFocus = "Checking…"
     @State private var entries = AppLog.entries
     @State private var copied = false
     @State private var showUsage = false
@@ -39,10 +38,8 @@ struct DiagnosticsView: View {
             Section {
                 row("Widget storage", SharedGroup.status, ok: SharedGroup.id != nil)
                 row("Notifications", permission, ok: permission == "Allowed")
-                row("Notifications through Focus", throughFocus, ok: throughFocus == "On")
                 row("Planned notifications", "\(pending) of 64", ok: pending < 60)
                 row("Apple Health", Capabilities.healthLine(store), ok: Capabilities.healthWorks(store))
-                row("iCloud backup", Capabilities.cloudLine(store), ok: store.cloud.isSignedIn && store.cloud.statusMessage == nil)
                 row("Apple Watch", store.watchBridge.statusText, ok: store.watchBridge.lastError == nil)
                 row("Heart rate from the Watch", Capabilities.watchHeartRateLine(store), ok: Capabilities.watchHeartRateWorks(store))
                 if !Capabilities.healthWorks(store) {
@@ -52,7 +49,7 @@ struct DiagnosticsView: View {
             } header: {
                 Text("What this install can do")
             } footer: {
-                Text("Everything here works in a build run from Xcode with a paid developer account. Sideloading tools usually remove Apple Health, iCloud and notifications through Focus.")
+                Text("Everything here works in a build run from Xcode. Sideloading tools usually remove Apple Health.")
             }
 
             Section {
@@ -123,11 +120,6 @@ struct DiagnosticsView: View {
         let center = UNUserNotificationCenter.current()
         pending = await center.pendingNotificationRequests().count
         let settings = await center.notificationSettings()
-        switch settings.timeSensitiveSetting {   // MK29
-        case .enabled: throughFocus = "On"
-        case .disabled: throughFocus = "Turned off in iPhone Settings"
-        default: throughFocus = "Not available in this install"
-        }
         switch settings.authorizationStatus {
         case .authorized, .provisional, .ephemeral: permission = "Allowed"
         case .denied: permission = "Turned off in iPhone Settings"
@@ -144,9 +136,8 @@ struct DiagnosticsView: View {
             "Full export: \(BackupStatus.exportLine)",
             "Safety copies: \(SafetyCopy.all.count)",
             "Widget storage: \(SharedGroup.status)",
-            "Notifications: \(permission) · \(pending) of 64 planned · through Focus: \(throughFocus)",
+            "Notifications: \(permission) · \(pending) of 64 planned",
             "Apple Health: \(Capabilities.healthLine(store))",
-            "iCloud backup: \(Capabilities.cloudLine(store))",
             "Apple Watch: \(store.watchBridge.statusText)"
         ]
         let problems = entries.suffix(12)
@@ -162,8 +153,8 @@ struct DiagnosticsView: View {
     }
 }
 
-/// What this install can really do. A build run from Xcode with a paid account has all of it (MK29); sideloading tools strip
-/// Apple Health and iCloud, and then the app says so plainly instead of offering buttons that do nothing.
+/// What this install can really do. A build run from Xcode has all of it (MK29); sideloading tools strip Apple Health,
+/// and then the app says so plainly instead of offering buttons that do nothing.
 @MainActor
 enum Capabilities {
     /// Health answered with data, or at least without an error.
@@ -187,13 +178,6 @@ enum Capabilities {
             return "Never seen: start a workout from the Watch to test"
         }
         return "Working · last " + last.startedAt.formatted(.relative(presentation: .named))
-    }
-
-    static func cloudLine(_ store: PhoneAppStore) -> String {
-        if !store.cloud.isSignedIn { return "Not available. Is iCloud Drive on?" }
-        if let status = store.cloud.statusMessage { return status }
-        if let date = store.cloud.lastBackupDate { return "Last " + date.formatted(.relative(presentation: .named)) }
-        return store.cloud.isEnabled ? "On, nothing backed up yet" : "Off"
     }
 }
 
@@ -237,12 +221,8 @@ struct WhatsNewView: View {
              text: "Last night's sleep, your weight and body fat, resting heart rate and HRV come in by themselves, also while Splitday is closed. On your weigh-in day the scale's reading is saved as the weigh-in. You can delete the Splitday Health Shortcut and its automations."),
         Note(icon: "figure.strengthtraining.traditional", title: "Workouts go to Health",
              text: "The Watch saves its own, with heart rate. A workout done without it is now saved from the iPhone, with calories estimated at 5 a minute."),
-        Note(icon: "icloud", title: "iCloud backup",
-             text: "Your workouts, routines and daily routine back up to iCloud Drive after changes, and come back by themselves on a new iPhone. It doesn't hold everything, so keep the automatic backup to Files on as well."),
         Note(icon: "applewatch", title: "Apple Watch",
-             text: "The Watch app installs together with this version: log sets from your wrist, see your heart rate and calories, and record runs."),
-        Note(icon: "moon", title: "Through a Focus",
-             text: "When a step's timer is up, its notification gets through Sleep and other Focus modes too.")
+             text: "The Watch app installs together with this version: log sets from your wrist, see your heart rate and calories, and record runs.")
     ]
 
     var body: some View {

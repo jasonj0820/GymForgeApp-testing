@@ -1,16 +1,17 @@
 # Splitday MK29 — gym and daily routine in one app (iPhone + Apple Watch)
 
-## MK29 — for Xcode with a paid account, one coach, lifts that carry over
+## MK29 — for Xcode, one coach, lifts that carry over
 **Install (there's no IPA for this version)**
-1. Open `GymForge.xcodeproj` in Xcode 26. In Settings → Accounts, sign in with the Apple Account that has the paid membership (only the old Personal Team listed? remove the account there and add it again).
+1. Open `GymForge.xcodeproj` in Xcode 26. In Settings → Accounts, sign in with your Apple Account. A free one (Personal Team) is enough: MK29 doesn't ask for iCloud or Time Sensitive Notifications, which only a paid team can sign.
 2. Click the blue **GymForge** at the top of the file list → under PROJECT, **GymForge** → **Build Settings** → search "Development Team" → pick your team. Once, for all four targets.
-3. Plug in the iPhone, choose the **GymForge** scheme and your iPhone, press Run. The Watch app and the widgets come with it. If iCloud shows red under target GymForge → Signing & Capabilities, press **+** under Containers and add `iCloud.com.jasonj0820.splitday`.
-- It's a **separate app** from the sideloaded one: Apple doesn't let a paid team use the bundle IDs a free team registered, so everything is now `com.jasonj0820.splitday`. **Move your data first**: in the old app (MK28.2 or later, older exports miss the daily routine) Settings → Backups and devices → Export & import everything → Export, then import that file here. Once it's all there, delete the old app and the Splitday Health Shortcut with its automations. Widgets and other automations (Update Splitday cards, Tick a routine step) belong to the old app: add them again from this one. The automatic backup's folder and passcode need setting again too, and imported speech audio isn't in the export.
-- Signed for a year, so the twice-a-week refresh on the Mac isn't needed: `zsh Scripts/schedule_refresh.sh --off`.
+3. Plug in the iPhone, choose the **GymForge** scheme and your iPhone, press Run. The Watch app and the widgets come with it.
+- It's a **separate app** from the sideloaded one (`com.jasonj0820.splitday`). **Move your data first**: in the old app (MK28.2 or later, older exports miss the daily routine) Settings → Backups and devices → Export & import everything → Export, then import that file here. Once it's all there, delete the old app and the Splitday Health Shortcut with its automations. Widgets and other automations (Update Splitday cards, Tick a routine step) belong to the old app: add them again from this one. The automatic backup's folder and passcode need setting again too, and imported speech audio isn't in the export.
+- **Free team**: it opens for 7 days, then press Run again or let the Mac do it twice a week (Auto-refresh, further down). Your data stays. **Paid team**: signed for a year. The ID stays with the team that builds it first, so going from free to paid later means a new ID and moving your data once more.
 
-**Back with the paid account**
+**Back in this version**
 - **Apple Health, directly**: sleep, weight, body fat, resting heart rate and HRV come in by themselves, also while the app is closed (observer queries with background delivery). On the weigh-in day the scale's reading becomes the weigh-in. Workouts go to Health: the Watch saves its own with heart rate, without it the iPhone does (calories estimated at 5 a minute). The Shortcut and the Health export only show in an install without Health access.
-- **iCloud backup** of routines, workouts and the daily routine after changes, the last 14 days kept. **Time Sensitive** notifications for a step's timer. The **Watch app** installs with the iPhone's.
+- The **Watch app** installs with the iPhone's.
+- **Not in it**: iCloud backup and Time Sensitive notifications (only a paid team can sign them; the iCloud code is still there, switched off). Instead: the automatic backup to Files can go to an iCloud Drive folder and holds more, and Splitday's notifications get through a Focus once you allow the app in that Focus.
 
 **The coach**
 - **One message at a time**, the same on Today, Coach and the weekly review, in this order: something hurts, deload, a week off, showing up, letting this week's changes settle, one change to accept, carry on (`CoachEngine.call`). It used to be 6 to 11 suggestions from four sets of rules that could disagree.

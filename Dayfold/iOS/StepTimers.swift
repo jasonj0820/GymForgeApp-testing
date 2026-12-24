@@ -147,7 +147,6 @@ final class StepTimers: ObservableObject {
         content.title = "\(timer.title): time's up"
         content.body = "Tap Done to tick it off."
         content.sound = .default
-        content.interruptionLevel = .timeSensitive
         content.categoryIdentifier = "dayfold.step"
         content.userInfo = ["taskID": timer.taskID.uuidString, "routine": RoutineKind.daily.rawValue]
         center.add(UNNotificationRequest(identifier: Self.notificationID(timer), content: content,

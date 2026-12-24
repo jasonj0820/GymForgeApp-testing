@@ -16,6 +16,7 @@ enum BackupError: LocalizedError {
     }
 }
 
+/// Switched off since MK29: a free Apple team can't sign the iCloud capability, and without it `isSignedIn` is always false.
 /// Backs up all routines, history and settings to the app's iCloud Drive folder
 /// (latest copy + one per day, last 14 kept). Restores automatically on a fresh install.
 @MainActor

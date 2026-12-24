@@ -53,11 +53,6 @@ targets:
         NSCalendarsFullAccessUsageDescription: Splitday shows today's events next to your session and bedtime, skips the gym nudge when you're busy, and eases the week's goal in exam weeks. It never changes your calendar.
         NSMicrophoneUsageDescription: Splitday listens when you hold the mic button in a workout, so you can say a set like "80 for 10".
         NSSpeechRecognitionUsageDescription: Splitday turns what you say in a workout ("80 for 10") into a logged set, on your iPhone.
-        NSUbiquitousContainers:
-          iCloud.com.jasonj0820.splitday:
-            NSUbiquitousContainerIsDocumentScopePublic: true
-            NSUbiquitousContainerName: Splitday
-            NSUbiquitousContainerSupportedFolderLevels: Any
         NSHealthShareUsageDescription: Splitday reads weight, body fat, heart rate, sleep, resting heart rate, HRV and workout data from Apple Health to track your progress and recovery.
         NSHealthUpdateUsageDescription: Splitday saves workouts and active energy data to Apple Health.
     entitlements:
@@ -65,13 +60,6 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.background-delivery: true
-        com.apple.developer.icloud-container-identifiers:
-          - iCloud.com.jasonj0820.splitday
-        com.apple.developer.icloud-services:
-          - CloudDocuments
-        com.apple.developer.ubiquity-container-identifiers:
-          - iCloud.com.jasonj0820.splitday
-        com.apple.developer.usernotifications.time-sensitive: true
         com.apple.security.application-groups:
           - group.com.jasonj0820.splitday
     settings:

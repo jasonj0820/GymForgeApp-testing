@@ -53,18 +53,6 @@
 	<string>Splitday turns what you say in a workout ("80 for 10") into a logged set, on your iPhone.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
-	<key>NSUbiquitousContainers</key>
-	<dict>
-		<key>iCloud.com.jasonj0820.splitday</key>
-		<dict>
-			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
-			<true/>
-			<key>NSUbiquitousContainerName</key>
-			<string>Splitday</string>
-			<key>NSUbiquitousContainerSupportedFolderLevels</key>
-			<string>Any</string>
-		</dict>
-	</dict>
 	<key>UIApplicationShortcutItems</key>
 	<array>
 		<dict>

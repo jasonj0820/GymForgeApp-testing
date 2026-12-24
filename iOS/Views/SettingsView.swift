@@ -523,7 +523,7 @@ struct SettingsDataPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Hidden while iCloud Drive is off, or in an install without the iCloud permission (Diagnostics says so). The automatic
+    /// Hidden while iCloud Drive is off, or in an install without the iCloud permission (see CloudBackup). The automatic
     /// backup above holds more.
     @ViewBuilder
     private var cloudSection: some View {
