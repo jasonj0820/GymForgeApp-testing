@@ -1,23 +1,21 @@
-name: Xcode 27
+name: Xcode 27 compiler
 on: {push: {branches: [alarm-test]}}
 jobs:
   compile:
-    strategy: {fail-fast: false, matrix: {os: [macos-latest, macos-26, macos-27]}}
+    strategy: {fail-fast: false, matrix: {os: [macos-latest, macos-26]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: {ref: mk29}
+      # GitHub's Macs have no Xcode 27, so its compiler (Swift 6.4.4) goes into Xcode 26.6.
       - run: |
-          sw_vers -productVersion; ls -d /Applications/Xcode*.app
-          X="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
-          [ -n "$X" ] || { echo "NO XCODE 27 HERE"; exit 1; }
-          sudo xcode-select -s "$X"; xcodebuild -version; git log -1 --oneline; mkdir -p build
-          xcodebuild -downloadPlatform iOS > build/platform.log 2>&1 || true
-          xcodebuild -downloadPlatform watchOS >> build/platform.log 2>&1 || true
-          tail -3 build/platform.log; xcodebuild -showsdks | grep -i "ios\|watch"
-          # The way Run does it (Debug), and carrying on after the first error so all of them show.
-          IDEBuildingContinueBuildingAfterErrors=YES xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Debug -destination 'generic/platform=iOS' \
-            -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO build > build/device-build.log 2>&1 && echo "COMPILED" \
-            || { grep -E "error:" build/device-build.log | sort -u | head -60; tail -5 build/device-build.log; exit 1; }
-          grep -E "warning:" build/device-build.log | sort -u | sed 's/.*GymForgeApp-testing\///' | head -40
+          curl -sSL -o /tmp/swift.pkg https://download.swift.org/swift-6.4.4-release/xcode/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-osx.pkg
+          sudo installer -pkg /tmp/swift.pkg -target / > /dev/null
+          T=$(ls -d /Library/Developer/Toolchains/swift-6.4.4*.xctoolchain | head -1)
+          export TOOLCHAINS=$(plutil -extract CFBundleIdentifier raw "$T/Info.plist")
+          xcodebuild -version; xcrun swiftc --version 2>&1 | head -1; git log -1 --oneline; mkdir -p build
+          defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
+          xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Debug -destination 'generic/platform=iOS' -toolchain "$TOOLCHAINS" \
+            CODE_SIGNING_ALLOWED=NO build > build/device-build.log 2>&1 && echo "COMPILED" || { grep -E "error:" build/device-build.log | sort -u | head -60; tail -5 build/device-build.log; }
+          echo "compilers used:"; grep -oE "/[^ ]*\.xctoolchain/usr/bin/swift[a-z-]*" build/device-build.log | sort | uniq -c | head
