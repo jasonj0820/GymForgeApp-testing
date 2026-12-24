@@ -225,6 +225,14 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
+        Note(icon: "bubble.left.and.text.bubble.right", title: "One coach, one thing at a time",
+             text: "It tells you what matters most now and suggests one change. Before a session: the main lift and why. Between sets: how that one went and what's next. On Sunday: how the week was. When sessions are being missed it's about the next one, never about training harder."),
+        Note(icon: "arrow.up.forward", title: "Weights that hold",
+             text: "A lift goes up once you can keep it there, and a last set to failure no longer holds it back. Two weeks off: same as last time. Three or more: a bit lighter."),
+        Note(icon: "arrow.triangle.2.circlepath", title: "Smith bench counts toward your bench",
+             text: "Do a lift on other kit and the first session sets the conversion: 60 kg there = your usual 50. Records and Progress carry on from there. Change it in the workout, the summary or on the lift's page."),
+        Note(icon: "questionmark.circle", title: "100 kg? You usually do 50",
+             text: "A weight far above your usual asks first: count it, leave it out of your progress, or fix the number."),
         Note(icon: "heart.text.square", title: "Apple Health, directly",
              text: "Last night's sleep, your weight and body fat, resting heart rate and HRV come in by themselves, also while Splitday is closed. On your weigh-in day the scale's reading is saved as the weigh-in. You can delete the Splitday Health Shortcut and its automations."),
         Note(icon: "figure.strengthtraining.traditional", title: "Workouts go to Health",

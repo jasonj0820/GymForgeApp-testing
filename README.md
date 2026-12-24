@@ -1,4 +1,34 @@
-# Splitday MK28.2 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK29 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK29 — for Xcode with a paid account, one coach, lifts that carry over
+**Install (there's no IPA for this version)**
+1. Open `GymForge.xcodeproj` in Xcode 26. In Settings → Accounts, sign in with the Apple Account that has the paid membership (only the old Personal Team listed? remove the account there and add it again).
+2. Click the blue **GymForge** at the top of the file list → under PROJECT, **GymForge** → **Build Settings** → search "Development Team" → pick your team. Once, for all four targets.
+3. Plug in the iPhone, choose the **GymForge** scheme and your iPhone, press Run. The Watch app and the widgets come with it. If iCloud shows red under target GymForge → Signing & Capabilities, press **+** under Containers and add `iCloud.com.jasonj0820.splitday`.
+- It's a **separate app** from the sideloaded one: Apple doesn't let a paid team use the bundle IDs a free team registered, so everything is now `com.jasonj0820.splitday`. **Move your data first**: in the old app (MK28.2 or later, older exports miss the daily routine) Settings → Backups and devices → Export & import everything → Export, then import that file here. Once it's all there, delete the old app and the Splitday Health Shortcut with its automations.
+- Signed for a year, so the twice-a-week refresh on the Mac isn't needed: `zsh Scripts/schedule_refresh.sh --off`.
+
+**Back with the paid account**
+- **Apple Health, directly**: sleep, weight, body fat, resting heart rate and HRV come in by themselves, also while the app is closed (observer queries with background delivery). On the weigh-in day the scale's reading becomes the weigh-in. Workouts go to Health: the Watch saves its own with heart rate, without it the iPhone does (calories estimated at 5 a minute). The Shortcut and the Health export only show in an install without Health access.
+- **iCloud backup** of routines, workouts and the daily routine after changes, the last 14 days kept. **Time Sensitive** notifications for a step's timer. The **Watch app** installs with the iPhone's.
+
+**The coach**
+- **One message at a time**, the same on Today, Coach and the weekly review, in this order: something hurts, deload, a week off, showing up, letting this week's changes settle, one change to accept, carry on (`CoachEngine.call`). It used to be 6 to 11 suggestions from four sets of rules that could disagree.
+- It looks at the split's routines only, counts sets as planned, and **when under 75% of sessions happened it changes nothing about the training**: the message is the next session. Two accepted changes a week at most. One deload rule: performance slipping plus a second sign (failure, sleep, heart-rate recovery, readiness), not within 4 weeks of the last.
+- **Before** a session: the main lift and why, what else goes up, what's different about today, how hard to push. **Between sets**: how that one went and what's next (iPhone and Watch). **Sunday**: the week in two sentences and one thing for the next.
+- At home it only suggests what a Smith machine, cables, a bench and a pull-up bar can do.
+
+**When the weight goes up**
+- When it will hold: a big step on a small lift (5 kg on a 20 kg shoulder press) needs a few extra reps first, and isn't undone for one missed rep. Three sets at the top are enough, and a last set to failure no longer holds it back. Simulated over 20 lifters × 30 sessions on the home routines: no lift is put back any more (the Smith shoulder press used to go up 185 times and back down 175).
+- 14+ days off: same as last time. 21+: about 10% lighter, 8+ weeks: 20%.
+- In the session: a set with 4+ reps left suggests the next weight now; a first set to failure takes a rep off the rest.
+
+**The same lift on other kit** (`Shared/LiftLinks.swift`)
+- Smith bench instead of bench: the first session sets the conversion against your last three (60 kg there = your usual 50), then **records and Progress carry on on one line**, so 65 there is a new PR. Nothing in the log is rewritten; the next targets stay in the machine's own kg. A lift with the same name at home and at the gym is converted the same way (that's MK25.3's equivalent weight, now filled in by itself).
+- See it or change it in the workout, the summary after the first session, or the lift's page (**Also counts here**). It links the same movement only, with 3+ sessions in the 4 months before, and never two lifts you do in one workout.
+
+**"100 kg × 8? You usually do 50"**
+- A set more than a third stronger than any recent one (60% on kit that's new to you) is asked about first: count it, **leave it out of my progress**, or fix the number. Left out means kept in the log, but not in records, charts, conversions or next time's targets. Later: edit the set, or swipe it in the workout's corrections. The Watch doesn't ask (there you step from the plan with + and −).
 
 ## MK28.2 — "Export everything" really is everything
 - No backup had the **daily routine** (steps, reminder times, check-offs and streaks); every one has it now: the full export, the automatic backup to Files, iCloud and the gym-only file.
@@ -585,8 +615,7 @@ Workouts are still enforced by Sergeant Cluck (weekly quota, Lock Screen card, n
 
 ## Run it
 1. Open `GymForge.xcodeproj`, then Product → Clean Build Folder (⇧⌘K).
-2. Check Signing & Capabilities on the **GymForge**, **GymForgeWatch** and **GymForgeWidgets** targets (same team on all three).
-   - iCloud backup is switched off in the entitlements because free (personal) Apple developer accounts can't use iCloud. Backups still work via Settings → Export backup file. With a paid account you can turn it back on: Signing & Capabilities → + Capability → iCloud → tick iCloud Documents and add the container `iCloud.com.jason.gymforge`.
+2. Pick your team once: project GymForge → Build Settings → Development Team (a paid membership; see MK29 at the top).
 3. Run the **GymForge** scheme on your iPhone. The Watch app and the Live Activity extension are built and installed with it.
 4. Allow Health access (now also Sleep, Resting Heart Rate and HRV) and notifications. On the Watch, allow Location the first time you start an outdoor run (for the route map).
 5. Logic checks (no device needed): `./Scripts/run_checks.sh`
@@ -1054,14 +1083,6 @@ One app, two halves, so it takes **one** of the 3 sideload slots on a free accou
 
 ## MK6.1
 - "Export everything" now stops with an error instead of silently leaving out the private section or any photo, re-opens the finished file to verify it, and tells you exactly what's inside (workouts, routines, PE sessions, measurements, photos, stamina sessions, check-ins).
-
-## Making an .ipa (for auto-signing tools)
-On your Mac, in this folder: `./Scripts/build_ipa.sh` → `build/ipa/GymForge-MK6.5.ipa`.
-It archives with your Xcode team so HealthKit/notification entitlements are embedded for the re-signing tool to copy.
-Before switching to a new signing tool or Apple ID: **Settings → Backup → Export & import everything** first (see notes below).
-- Three bundle IDs are used (app, `.watchkitapp`, `.widgets`); free Apple IDs allow 10 app IDs per week.
-- If the tool changes the bundle ID or team, iOS treats it as a new app: data and the private section's Keychain key don't carry over — restore from the export.
-- Not every tool signs Watch apps; if the Watch app doesn't install, the iPhone app still works on its own.
 
 ## MK6 — Apple Watch workout controls
 - The Watch's Rest button only shows when the iPhone isn't connected; with the iPhone connected, sets are logged on the iPhone.
