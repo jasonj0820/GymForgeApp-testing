@@ -93,7 +93,7 @@ public enum LiftLinks {
             guard other != key, let last = list.last, sameLift(name, last.log.exerciseName),
                   list.filter({ workouts.contains($0.workout) }).count <= 1 else { return nil }
             let before = list.filter { $0.date < first && $0.date > first.addingTimeInterval(-120 * 86_400) }
-            return before.count >= 3 ? (last.log.exerciseName, before) : nil
+            return before.count >= 3 ? (name: last.log.exerciseName, sessions: before) : nil
         }.max { ($0.sessions.count, $0.sessions.last?.date ?? .distantPast, $1.name) < ($1.sessions.count, $1.sessions.last?.date ?? .distantPast, $0.name) }
     }
 
