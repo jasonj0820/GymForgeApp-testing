@@ -734,6 +734,7 @@ struct PhoneActiveWorkoutView: View {
                     }
                     .fixedSize()
                 }
+                .padding(.bottom, 4)   // the stepper is taller than it says: it sat on a fourth set's chip
                 if !plan.targets.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
