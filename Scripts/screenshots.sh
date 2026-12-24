@@ -8,7 +8,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 OUT="build/screens"
 DERIVED="build/sim"
-BUNDLE="com.jason.gymforge"
+BUNDLE="com.jasonj0820.splitday"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
 # Screen names understood by DemoRoot (iOS/Views/DiagnosticsView.swift). "-end" = bottom of the page.

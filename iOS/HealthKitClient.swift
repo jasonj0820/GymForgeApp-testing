@@ -30,6 +30,9 @@ final class HealthKitClient: ObservableObject {
     private var healthHRV: [BodyMetricPoint] = []
     /// Retained so the mirrored session from the Watch isn't deallocated immediately.
     private var mirroredSession: HKWorkoutSession?
+    /// MK29: see `observe`.
+    private var observers: [HKObserverQuery] = []
+    private var unanswered: [HKObserverQueryCompletionHandler] = []
 
     init() {
         healthStore.workoutSessionMirroringStartHandler = { [weak self] session in
@@ -74,6 +77,53 @@ final class HealthKitClient: ObservableObject {
         }
     }
 
+    // MARK: Readings that come in by themselves (MK29)
+
+    /// iOS starts the app in the background when the scale, the Watch or another app saves one of these, so last night and
+    /// today's weight are in before you open it. Called at every launch (iOS wants the queries that early), and again once
+    /// you've allowed access.
+    func observe(_ changed: @escaping @MainActor () -> Void) {
+        guard HKHealthStore.isHealthDataAvailable() else { return }
+        observers.forEach(healthStore.stop)
+        let quantities: [HKQuantityTypeIdentifier] = [.bodyMass, .bodyFatPercentage, .restingHeartRate, .heartRateVariabilitySDNN]
+        let types: [HKSampleType] = quantities.map { HKQuantityType($0) } + [HKCategoryType(.sleepAnalysis)]
+        observers = types.map { type in
+            HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, done, error in
+                Task { @MainActor in
+                    guard let self, error == nil else { return done() }
+                    await self.readingsChanged(done, then: changed)
+                }
+            }
+        }
+        observers.forEach(healthStore.execute)
+        for type in types { healthStore.enableBackgroundDelivery(for: type, frequency: .immediate) { _, _ in } }
+    }
+
+    /// A weigh-in saves two readings and a launch asks about all five: what comes in together is read once.
+    private func readingsChanged(_ done: @escaping HKObserverQueryCompletionHandler, then changed: @MainActor () -> Void) async {
+        unanswered.append(done)
+        guard unanswered.count == 1 else { return }
+        try? await Task.sleep(for: .seconds(1))
+        let answered = unanswered
+        unanswered = []
+        hasRequestedAuthorization = true   // Health answered, so there is access. In the background nothing else says so.
+        await refreshBodyMetrics()
+        await refreshRecovery()
+        changed()
+        answered.forEach { $0() }   // iOS stops waking an app that doesn't answer
+    }
+
+    /// The newest weigh-in and night in Apple Health, in the shape the Shortcut sends them.
+    var latestReading: HealthBridge.Reading {
+        let weight = healthWeight.last
+        // The scale saves body fat with the weight; one from another day isn't part of this weigh-in.
+        let fat = healthFat.last.flatMap { fat in
+            weight.map { Calendar.current.isDate($0.date, inSameDayAs: fat.date) } ?? true ? fat : nil
+        }
+        return HealthBridge.Reading(receivedAt: .now, weightKg: weight?.value, bodyFat: fat?.value,
+                                    weighedAt: weight?.date ?? fat?.date, night: healthSleep.last)
+    }
+
     /// MK10: asks for the run types (distance, route) if they haven't been asked yet — no-op otherwise.
     func requestCardioAuthorization() async {
         guard HKHealthStore.isHealthDataAvailable(),
@@ -86,20 +136,13 @@ final class HealthKitClient: ObservableObject {
     /// with distance and the GPS route when there is one.
     func saveCardio(_ session: CardioSession, route: [CLLocation]) async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let configuration = HKWorkoutConfiguration()
-        configuration.activityType = session.kind == .run ? .running : .basketball
-        configuration.locationType = session.indoor || session.kind == .basketball ? .indoor : .outdoor
-        let builder = HKWorkoutBuilder(healthStore: healthStore, configuration: configuration, device: .local())
+        let km = session.distanceKm.flatMap { $0 > 0 ? HKQuantity(unit: .meterUnit(with: .kilo), doubleValue: $0) : nil }
         do {
-            try await builder.beginCollection(at: session.startedAt)
-            if let km = session.distanceKm, km > 0,
-               let type = HKObjectType.quantityType(forIdentifier: .distanceWalkingRunning) {
-                let sample = HKQuantitySample(type: type, quantity: HKQuantity(unit: .meterUnit(with: .kilo), doubleValue: km),
-                                              start: session.startedAt, end: Swift.max(session.endedAt, session.startedAt.addingTimeInterval(1)))
-                try await builder.addSamples([sample])
-            }
-            try await builder.endCollection(at: Swift.max(session.endedAt, session.startedAt.addingTimeInterval(1)))
-            if let workout = try await builder.finishWorkout(), route.count >= 2 {
+            let workout = try await saveWorkout(session.kind == .run ? .running : .basketball,
+                                                indoor: session.indoor || session.kind == .basketball,
+                                                from: session.startedAt, to: session.endedAt,
+                                                total: km.map { (.distanceWalkingRunning, $0) })
+            if let workout, route.count >= 2 {
                 let routeBuilder = HKWorkoutRouteBuilder(healthStore: healthStore, device: .local())
                 try await routeBuilder.insertRouteData(route)
                 _ = try await routeBuilder.finishRoute(with: workout, metadata: nil)
@@ -107,6 +150,32 @@ final class HealthKitClient: ObservableObject {
         } catch {
             print("Could not save \(session.kind.rawValue) to Health: \(error.localizedDescription)")
         }
+    }
+
+    /// MK29: a gym session the Watch wasn't part of (it saves its own, with heart rate).
+    func saveStrength(_ log: WorkoutLog) async {
+        do {
+            _ = try await saveWorkout(.traditionalStrengthTraining, indoor: true, from: log.startedAt, to: log.endedAt,
+                                      total: (.activeEnergyBurned, HKQuantity(unit: .kilocalorie(), doubleValue: log.healthCalories)))
+        } catch {
+            AppLog.error("Apple Health", "Couldn't save \(log.routineName): \(error.localizedDescription)")
+        }
+    }
+
+    /// A finished session with one total for all of it (distance or calories).
+    private func saveWorkout(_ activity: HKWorkoutActivityType, indoor: Bool, from start: Date, to end: Date,
+                             total: (type: HKQuantityTypeIdentifier, amount: HKQuantity)?) async throws -> HKWorkout? {
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = activity
+        configuration.locationType = indoor ? .indoor : .outdoor
+        let end = Swift.max(end, start.addingTimeInterval(1))
+        let builder = HKWorkoutBuilder(healthStore: healthStore, configuration: configuration, device: .local())
+        try await builder.beginCollection(at: start)
+        if let total {
+            try await builder.addSamples([HKQuantitySample(type: HKQuantityType(total.type), quantity: total.amount, start: start, end: end)])
+        }
+        try await builder.endCollection(at: end)
+        return try await builder.finishWorkout()
     }
 
     /// Wakes the Watch app. The Watch receives `handle(_ workoutConfiguration:)` and starts the HealthKit session.
@@ -150,8 +219,9 @@ final class HealthKitClient: ObservableObject {
             transform: { $0 * 100 }
         )
 
-        healthWeight = await weight
-        healthFat = await fat
+        // MK29: nil = Health can't be read right now (a locked iPhone). Keep what's here.
+        healthWeight = await weight ?? healthWeight
+        healthFat = await fat ?? healthFat
         mergeBodyMetrics()
     }
 
@@ -166,14 +236,13 @@ final class HealthKitClient: ObservableObject {
     }
 
     private func mergeBodyMetrics() {
-        // An exported reading that's also in live Apple Health (same time and value) only counts once.
-        func dedupe(_ live: [BodyMetricPoint], _ old: [BodyMetricPoint]) -> [BodyMetricPoint] {
-            let seen = Set(live.map { "\(Int($0.date.timeIntervalSince1970 / 60))|\(Int(($0.value * 10).rounded()))" })
-            return old.filter { !seen.contains("\(Int($0.date.timeIntervalSince1970 / 60))|\(Int(($0.value * 10).rounded()))") }
+        // MK24.2, MK29: a weigh-in saved from a Health reading, or an export of one, counts once.
+        func all(_ live: [BodyMetricPoint], _ manual: [BodyMetricPoint], _ exported: [BodyMetricPoint]?) -> [BodyMetricPoint] {
+            let known = live + manual.without(live)
+            return (known + (exported ?? []).without(known)).sorted { $0.date < $1.date }
         }
-        // MK24.2: …and so does one that's also a weigh-in (the weigh-in button saves the Shortcut's reading as one).
-        bodyWeight = (healthWeight + dedupe(healthWeight + manualWeight, imported?.weights ?? []) + manualWeight).sorted { $0.date < $1.date }
-        bodyFat = (healthFat + dedupe(healthFat + manualFat, imported?.fats ?? []) + manualFat).sorted { $0.date < $1.date }
+        bodyWeight = all(healthWeight, manualWeight, imported?.weights)
+        bodyFat = all(healthFat, manualFat, imported?.fats)
     }
 
     /// Sleep, resting heart rate and HRV for readiness and the monthly report (last ~120 days).
@@ -193,9 +262,9 @@ final class HealthKitClient: ObservableObject {
             days: days,
             transform: { $0 }
         )
-        healthSleep = await nights
-        healthResting = await resting
-        healthHRV = await variability
+        healthSleep = await nights ?? healthSleep
+        healthResting = await resting ?? healthResting
+        healthHRV = await variability ?? healthHRV
         mergeRecovery()
     }
 
@@ -228,7 +297,7 @@ final class HealthKitClient: ObservableObject {
         heartRateVariability = merge(healthHRV, imported?.heartRateVariability ?? [])
     }
 
-    private func querySleep(days: Int) async -> [SleepNight] {
+    private func querySleep(days: Int) async -> [SleepNight]? {
         await SleepHealth.nights(days: days, store: healthStore)
     }
 
@@ -258,8 +327,8 @@ final class HealthKitClient: ObservableObject {
         metric: BodyMetricPoint.Metric,
         days: Int,
         transform: @escaping (Double) -> Double
-    ) async -> [BodyMetricPoint] {
-        guard let type = HKObjectType.quantityType(forIdentifier: identifier) else { return [] }
+    ) async -> [BodyMetricPoint]? {
+        guard let type = HKObjectType.quantityType(forIdentifier: identifier) else { return nil }
         let start = Calendar.current.date(byAdding: .day, value: -days, to: .now) ?? .distantPast
         let predicate = HKQuery.predicateForSamples(withStart: start, end: .now)
         let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
@@ -267,7 +336,8 @@ final class HealthKitClient: ObservableObject {
 
         return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, samples, _ in
-                let points = (samples as? [HKQuantitySample] ?? []).map { sample in
+                guard let samples = samples as? [HKQuantitySample] else { return continuation.resume(returning: nil) }
+                let points = samples.map { sample in
                     BodyMetricPoint(
                         metric: metric,
                         date: sample.startDate,

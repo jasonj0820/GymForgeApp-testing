@@ -476,6 +476,17 @@ public struct BodyMetricPoint: Identifiable, Codable, Hashable {
     }
 }
 
+public extension Array where Element == BodyMetricPoint {
+    /// Without the readings `others` already has (same minute, same value): a weigh-in saved from Apple Health, or an export of it.
+    func without(_ others: [BodyMetricPoint]) -> [BodyMetricPoint] {
+        func key(_ point: BodyMetricPoint) -> String {
+            "\(Int(point.date.timeIntervalSince1970 / 60))|\(Int((point.value * 10).rounded()))"
+        }
+        let seen = Set(others.map(key))
+        return filter { !seen.contains(key($0)) }
+    }
+}
+
 public struct SleepNight: Identifiable, Codable, Hashable {
     /// Wake-up day.
     public var date: Date

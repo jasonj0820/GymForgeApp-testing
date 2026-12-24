@@ -1224,14 +1224,13 @@
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/iOS-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday;
 				PRODUCT_NAME = GymForge;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -1272,7 +1271,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 202612241800;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1304,14 +1303,13 @@
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/iOS-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday;
 				PRODUCT_NAME = GymForge;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -1352,7 +1350,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 202612241800;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -1390,9 +1388,8 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Config/watchOS.entitlements;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/watchOS-Info.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.watchkitapp;
 				PRODUCT_NAME = GymForge;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -1408,9 +1405,8 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Config/watchOS.entitlements;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/watchOS-Info.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.watchkitapp;
 				PRODUCT_NAME = GymForge;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -1425,7 +1421,6 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Config/Widgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/Widgets-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1433,7 +1428,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.widgets;
 				PRODUCT_NAME = GymForgeWidgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1448,7 +1443,6 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Config/Widgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/Widgets-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1456,7 +1450,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.widgets;
 				PRODUCT_NAME = GymForgeWidgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1471,14 +1465,13 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Config/WatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/WatchWidgets-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.watchkitapp.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.watchkitapp.widgets;
 				PRODUCT_NAME = GymForgeWatchWidgets;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -1494,14 +1487,13 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Config/WatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = H9GTGM97FP;
 				INFOPLIST_FILE = "Config/WatchWidgets-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jason.gymforge.watchkitapp.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonj0820.splitday.watchkitapp.widgets;
 				PRODUCT_NAME = GymForgeWatchWidgets;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;

@@ -20,7 +20,7 @@ enum BackupError: LocalizedError {
 /// (latest copy + one per day, last 14 kept). Restores automatically on a fresh install.
 @MainActor
 final class CloudBackup: ObservableObject {
-    nonisolated static let containerID = "iCloud.com.jason.gymforge"
+    nonisolated static let containerID = "iCloud.com.jasonj0820.splitday"
     nonisolated static let latestName = "GymForge-backup.json"
 
     @Published private(set) var lastBackupDate: Date?

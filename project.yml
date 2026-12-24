@@ -8,8 +8,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1"
-    CURRENT_PROJECT_VERSION: "1"
-    DEVELOPMENT_TEAM: H9GTGM97FP
+    # MK29: raise it with each version (date and time), so iOS re-reads the widget list and a safety copy is kept.
+    CURRENT_PROJECT_VERSION: "202612241800"
     CODE_SIGN_STYLE: Automatic
 
 targets:
@@ -37,7 +37,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSSupportsLiveActivities: true
         CFBundleURLTypes:
-          - CFBundleURLName: com.jason.gymforge
+          - CFBundleURLName: com.jasonj0820.splitday
             CFBundleURLSchemes: [gymforge]
         # MK12: long-press menu on the app icon.
         UIApplicationShortcutItems:
@@ -54,9 +54,9 @@ targets:
         NSMicrophoneUsageDescription: Splitday listens when you hold the mic button in a workout, so you can say a set like "80 for 10".
         NSSpeechRecognitionUsageDescription: Splitday turns what you say in a workout ("80 for 10") into a logged set, on your iPhone.
         NSUbiquitousContainers:
-          iCloud.com.jason.gymforge:
+          iCloud.com.jasonj0820.splitday:
             NSUbiquitousContainerIsDocumentScopePublic: true
-            NSUbiquitousContainerName: GymForge
+            NSUbiquitousContainerName: Splitday
             NSUbiquitousContainerSupportedFolderLevels: Any
         NSHealthShareUsageDescription: Splitday reads weight, body fat, heart rate, sleep, resting heart rate, HRV and workout data from Apple Health to track your progress and recovery.
         NSHealthUpdateUsageDescription: Splitday saves workouts and active energy data to Apple Health.
@@ -64,11 +64,19 @@ targets:
       path: Config/iOS.entitlements
       properties:
         com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.background-delivery: true
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.jasonj0820.splitday
+        com.apple.developer.icloud-services:
+          - CloudDocuments
+        com.apple.developer.ubiquity-container-identifiers:
+          - iCloud.com.jasonj0820.splitday
+        com.apple.developer.usernotifications.time-sensitive: true
         com.apple.security.application-groups:
-          - group.com.jason.gymforge
+          - group.com.jasonj0820.splitday
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jason.gymforge
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasonj0820.splitday
         PRODUCT_NAME: GymForge
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: Config/iOS.entitlements
@@ -92,7 +100,7 @@ targets:
       path: Config/Widgets.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.jason.gymforge
+          - group.com.jasonj0820.splitday
     info:
       path: Config/Widgets-Info.plist
       properties:
@@ -101,7 +109,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jason.gymforge.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasonj0820.splitday.widgets
         PRODUCT_NAME: GymForgeWidgets
         CODE_SIGN_ENTITLEMENTS: Config/Widgets.entitlements
         TARGETED_DEVICE_FAMILY: "1"
@@ -122,7 +130,7 @@ targets:
       properties:
         CFBundleDisplayName: Splitday
         WKApplication: true
-        WKCompanionAppBundleIdentifier: com.jason.gymforge
+        WKCompanionAppBundleIdentifier: com.jasonj0820.splitday
         WKBackgroundModes:
           - workout-processing
         NSLocationWhenInUseUsageDescription: Splitday uses GPS during outdoor runs to measure distance and pace and save your route to Apple Health.
@@ -133,13 +141,13 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.security.application-groups:
-          - group.com.jason.gymforge
+          - group.com.jasonj0820.splitday
     dependencies:
       - target: GymForgeWatchWidgets
         embed: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jason.gymforge.watchkitapp
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasonj0820.splitday.watchkitapp
         PRODUCT_NAME: GymForge
         TARGETED_DEVICE_FAMILY: "4"
         CODE_SIGN_ENTITLEMENTS: Config/watchOS.entitlements
@@ -163,10 +171,10 @@ targets:
       path: Config/WatchWidgets.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.jason.gymforge
+          - group.com.jasonj0820.splitday
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jason.gymforge.watchkitapp.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasonj0820.splitday.watchkitapp.widgets
         PRODUCT_NAME: GymForgeWatchWidgets
         TARGETED_DEVICE_FAMILY: "4"
         APPLICATION_EXTENSION_API_ONLY: YES

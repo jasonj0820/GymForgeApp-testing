@@ -294,6 +294,13 @@ final class PhoneAppStore: ObservableObject {
     func requestHealthAccess() async {
         guard !Demo.isOn else { return }
         await healthKit.requestAuthorization()
+        if healthKit.authorizationError == nil { observeHealth() }
+    }
+
+    /// MK29: sleep, weight and heart rate come in by themselves, also while the app is closed.
+    func observeHealth() {
+        guard !Demo.isOn else { return }
+        healthKit.observe { [weak self] in self?.healthDataChanged() }
     }
 
     @Published var notificationStatus: UNAuthorizationStatus = .notDetermined
@@ -323,7 +330,7 @@ final class PhoneAppStore: ObservableObject {
         await ensureNotifications()
         await healthKit.refreshBodyMetrics()
         await healthKit.refreshRecovery()
-        checkBodyAlerts()
+        healthDataChanged()
         ProteinNotifier.reschedule(store: self)   // target follows your latest weight
         QuoteNotifier.reschedule()
         refreshSleep()
@@ -828,6 +835,11 @@ final class PhoneAppStore: ObservableObject {
     /// MK24: readings sent from a Shortcuts automation (see HealthBridge) — pick them up straight away.
     func healthBridgeChanged() {
         healthKit.setImported(HealthImportData.load())
+        healthDataChanged()
+    }
+
+    /// New readings, from Apple Health itself (MK29) or the Shortcut.
+    private func healthDataChanged() {
         adoptHealthWeighIn(force: false)   // MK24.2: a weight from today on your weigh-in day counts as the weigh-in
         checkBodyAlerts()
         dayfold?.autoTickWeighIn(weightDates: healthKit.bodyWeight.map(\.date))
@@ -1165,7 +1177,12 @@ final class PhoneAppStore: ObservableObject {
 
     private func saveLocally(_ state: ActiveWorkoutState) {
         if state.totalCompletedSets > 0 {
-            receiveCompletedWorkout(state.makeLog())
+            let log = state.makeLog()
+            receiveCompletedWorkout(log)
+            // MK29: the Watch saves the workouts it was part of to Apple Health itself. The rest go from here.
+            if Capabilities.healthWorks(self), (watchBridge.lastReceived ?? .distantPast) < state.startedAt {
+                Task { await healthKit.saveStrength(log) }
+            }
         } else {
             endedWorkoutIDs.insert(state.workoutID)
             showWorkout = false
@@ -1408,6 +1425,9 @@ final class PhoneAppStore: ObservableObject {
             extras = loaded.extras ?? GymExtras()
             cardioSessions = loaded.cardioSessions ?? []
         } catch {
+            // MK29: started in the background (Health does that now) after a restart, before the iPhone's first unlock: nothing
+            // can be read yet, and an empty app left in memory would be saved over your data. iOS starts it again.
+            if (error as? CocoaError)?.code == .fileReadNoPermission { exit(0) }
             // Never overwrite data we couldn't read (e.g. an older build installed over a newer one):
             // keep a copy, then behave like a fresh install (offers the iCloud backup, holds new backups until then).
             AppLog.error("Data", "Your data file couldn't be read, so it was set aside untouched: \(error.localizedDescription)")

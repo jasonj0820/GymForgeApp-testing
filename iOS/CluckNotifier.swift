@@ -163,6 +163,7 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         CluckNotifier.registerCategory()
+        PhoneAppStore.shared.observeHealth()   // MK29
         return true
     }
 

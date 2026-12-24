@@ -6,7 +6,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.jason.gymforge</string>
+		<string>group.com.jasonj0820.splitday</string>
 	</array>
 </dict>
 </plist>

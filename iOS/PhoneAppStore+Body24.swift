@@ -71,15 +71,17 @@ extension PhoneAppStore {
 
     // MARK: Weigh-in from Apple Health (MK24.2)
 
-    /// A weight that came in through the Splitday Health Shortcut becomes the day's weigh-in, dated when the
-    /// scale took it. `force` is the "Get from Apple Health" button: any reading measured today, replacing
-    /// what's logged today. Otherwise (every time readings arrive) only on your weigh-in day, or any day with
-    /// daily weigh-ins, and only when nothing is logged yet that day. Returns the weigh-in, or why there isn't one
+    /// MK29: what Apple Health has now. An install without Health access has what the Shortcut last sent.
+    var healthReading: HealthBridge.Reading? { Capabilities.healthWorks(self) ? healthKit.latestReading : HealthBridge.lastReading }
+
+    /// A weight from Apple Health becomes the day's weigh-in, dated when the scale took it. `force` is the "Get from Apple
+    /// Health" button: any reading measured today, replacing what's logged today. Otherwise (every time readings arrive) only
+    /// on your weigh-in day, or any day with daily weigh-ins, and only when nothing is logged yet that day. Returns the weigh-in, or why there isn't one
     /// (nil problem = nothing to do).
     @discardableResult
     func adoptHealthWeighIn(force: Bool, now: Date = .now) -> (entry: WeighIn?, problem: String?) {
         let cal = Calendar.current
-        guard let reading = HealthBridge.lastReading, reading.weightKg != nil || reading.bodyFat != nil else {
+        guard let reading = healthReading, reading.weightKg != nil || reading.bodyFat != nil else {
             return (nil, force ? "No weight or body fat came back from Apple Health." : nil)
         }
         guard let measured = reading.weighedAt else {

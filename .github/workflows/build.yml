@@ -1,7 +1,7 @@
-# Builds Splitday on GitHub's Macs on every push (and on demand: Actions → Build Splitday → Run workflow).
+# Checks Splitday on GitHub's Macs on every push (and on demand: Actions → Build Splitday → Run workflow).
+# MK29 is for Xcode (README), so nothing here makes an IPA or a Release.
 #
-#   build   logic checks, then an unsigned IPA. It's attached to the run (Artifacts → Splitday-IPA) and,
-#           since MK23, published as a Release so it downloads directly from the repo's Releases page.
+#   build   logic checks, then it compiles for a real iPhone and Watch.
 #   screens (MK23) the app in the iOS Simulator with made-up data, one picture per screen, pushed to the
 #           `ci-screens` branch. Lets a build be looked at before it's installed.
 name: Build Splitday
@@ -32,25 +32,12 @@ jobs:
       - name: Scheduling tests (Dayfold)
         run: cd Dayfold && swift test
 
-      - name: Build unsigned IPA
-        run: UNSIGNED=1 VERSION_NAME="build-${GITHUB_RUN_NUMBER}" zsh Scripts/build_ipa.sh
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Splitday-IPA
-          path: build/ipa/*.ipa
-          if-no-files-found: error
-
-      # A direct download: github.com/<you>/<repo>/releases. Never fails the build if it can't publish.
-      - name: Publish as a Release
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Compile for iPhone and Watch
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}" build/ipa/*.ipa \
-            --target "${GITHUB_SHA}" \
-            --title "Splitday build ${GITHUB_RUN_NUMBER} (${GITHUB_REF_NAME})" \
-            --notes "Branch \`${GITHUB_REF_NAME}\`: $(git log -1 --pretty=%s). Download the .ipa below and install it with Sideloadly over the existing app (don't delete the app first)."
+          mkdir -p build
+          xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Release -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build > build/device-build.log 2>&1 \
+            || { grep -E "error:" build/device-build.log | sort -u | head -40; exit 1; }
 
   screens:
     runs-on: macos-latest

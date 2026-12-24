@@ -304,12 +304,13 @@ struct WeighInSheet: View {
                                 dismiss()
                             }
                         }
-                        if HealthBridge.last == nil {
+                        if !Capabilities.healthWorks(store), HealthBridge.last == nil {
                             NavigationLink("Set up the Splitday Health Shortcut") { HealthShortcutsView() }
                                 .font(.footnote)
                         }
                     } footer: {
-                        Text("Weigh yourself, let the scale's app sync to Apple Health, then tap. Runs your \"\(HealthShortcut.name)\" Shortcut and comes straight back.")
+                        Text("Weigh yourself, let the scale's app sync to Apple Health, then tap."
+                             + (Capabilities.healthWorks(store) ? "" : " Runs your \"\(HealthShortcut.name)\" Shortcut and comes straight back."))
                     }
                 }
                 DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)

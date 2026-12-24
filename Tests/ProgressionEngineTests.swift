@@ -1399,6 +1399,14 @@ struct GymForgeChecks {
         check(whole2?.dailyRoutine == whole.dailyRoutine, "a backup brings the daily routine back")
         check(old.flatMap { try? JSONDecoder.gymForge.decode(AppSnapshot.self, from: $0) }.map { $0.dailyRoutine == nil } == true, "older backups still open")
 
+        // MK29: Apple Health is read directly, so a weigh-in saved from it is there twice.
+        func weight(_ kg: Double, _ seconds: Double) -> BodyMetricPoint {
+            BodyMetricPoint(metric: .bodyWeight, date: jan5.addingTimeInterval(seconds), value: kg)
+        }
+        let live = [weight(78.35, 0), weight(78.1, 7 * 86_400)]
+        check([weight(78.35, 0)].without(live).isEmpty, "a weigh-in saved from a Health reading counts once")
+        check([weight(78.9, 0), weight(78.35, 86_400)].without(live).count == 2, "another weight, or the same one another day, is its own reading")
+
         print("PASS: all GymForge checks")
     }
 }
