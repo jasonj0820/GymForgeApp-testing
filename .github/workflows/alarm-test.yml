@@ -1,21 +1,16 @@
-name: Xcode 27 compiler
+name: Xcode 27
 on: {push: {branches: [alarm-test]}}
 jobs:
   compile:
-    strategy: {fail-fast: false, matrix: {os: [macos-latest, macos-26]}}
-    runs-on: ${{ matrix.os }}
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: {ref: mk29}
-      # GitHub's Macs have no Xcode 27, so its compiler (Swift 6.4.4) goes into Xcode 26.6.
+      # The way Run does it (Debug), carrying on after an error so every one of them shows.
       - run: |
-          curl -sSL -o /tmp/swift.pkg https://download.swift.org/swift-6.4.4-release/xcode/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-osx.pkg
-          sudo installer -pkg /tmp/swift.pkg -target / > /dev/null
-          T=$(ls -d /Library/Developer/Toolchains/swift-6.4.4*.xctoolchain | head -1)
-          export TOOLCHAINS=$(plutil -extract CFBundleIdentifier raw "$T/Info.plist")
-          xcodebuild -version; xcrun swiftc --version 2>&1 | head -1; git log -1 --oneline; mkdir -p build
+          ls -d /Applications/Xcode*.app; xcodebuild -version; xcodebuild -showsdks | grep -i "ios\|watch"; git log -1 --oneline; mkdir -p build
           defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
-          xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Debug -destination 'generic/platform=iOS' -toolchain "$TOOLCHAINS" \
-            CODE_SIGNING_ALLOWED=NO build > build/device-build.log 2>&1 && echo "COMPILED" || { grep -E "error:" build/device-build.log | sort -u | head -60; tail -5 build/device-build.log; }
-          echo "compilers used:"; grep -oE "/[^ ]*\.xctoolchain/usr/bin/swift[a-z-]*" build/device-build.log | sort | uniq -c | head
+          xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Debug -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build > build/device-build.log 2>&1 && echo "COMPILED" || { echo "FAILED"; grep -E "error:" build/device-build.log | sort -u | head -60; tail -5 build/device-build.log; }
+          grep -E "warning:" build/device-build.log | sort -u | sed 's/.*GymForgeApp-testing\///' | cut -c1-220 | head -40
