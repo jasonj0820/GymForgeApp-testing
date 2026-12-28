@@ -261,7 +261,7 @@ struct ReadinessCheckInCard: View {
                 Text("Save").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            Text("Sets today's recovery score. A low one suggests a light session.")
+            Text("Sets today's recovery score. Under 75, or under 6 h sleep: one set less for every muscle today.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .card()

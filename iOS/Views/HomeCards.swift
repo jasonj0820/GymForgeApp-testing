@@ -622,8 +622,9 @@ struct ReadinessCard: View {
             Text(readiness.reasons.joined(separator: " · "))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            if readiness.suggestLightSession {
-                Text("Consider a light session today — one less set and ~10% lighter, without affecting your progression.")
+            if readiness.isShort {
+                Text("One set less for every muscle today." + (readiness.suggestLightSession
+                     ? " Or start it as a light session: ~10% lighter too, without affecting your progression." : ""))
                     .font(.footnote)
             }
         }
