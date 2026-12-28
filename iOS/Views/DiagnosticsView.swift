@@ -295,10 +295,14 @@ struct DemoRoot: View {
                             log.startedAt = .now.addingTimeInterval(-length)
                             store.saveCorrectedWorkout(log)
                         }
-                        // MK29.2: after a short night: today's card, and the brief behind its Start button.
+                        // MK29.2: Start opens the brief, "Not now" goes back to Today ("tired"), "Let's go" opens the workout.
                         if name == "tired" || name == "brief" { store.demoShortNight() }
-                        if name == "brief", let routine = store.routines.first { await store.startWorkout(routine) }
-                        if name == "workout" || name == "grip", let routine = store.routines.first { await store.startWorkout(routine, briefed: true) }
+                        if ["tired", "brief", "workout", "grip"].contains(name), let routine = store.routines.first {
+                            await store.startWorkout(routine)
+                            if name != "brief" { try? await Task.sleep(for: .seconds(1)) }
+                            if name == "tired" { store.startBrief = nil }
+                            if name == "workout" || name == "grip" { await store.startWorkout(routine, briefed: true) }
+                        }
                         // MK24.6: a different grip today, to show "its own weight" and Same weight.
                         if name == "grip", let item = store.activeWorkout?.currentItem { store.setVariation("Wide grip", for: item) }
                         // MK29: a lift on other kit, between sets; and a weight that's far off.
