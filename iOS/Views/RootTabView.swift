@@ -20,12 +20,18 @@ struct RootTabView: View {
             .onChange(of: tab) { _, new in Usage.opened("Tab: " + new.capitalized) }
             // MK10: runs / basketball recorded on the iPhone.
             .modifier(PhoneRecorderPresenter(recorder: store.phoneRecorder))
+            // MK29.2: the coach's brief first, then the workout, in the same place.
             .fullScreenCover(isPresented: Binding(
-                get: { store.showWorkout && store.activeWorkout != nil },
-                set: { store.showWorkout = $0 }
+                get: { store.startBrief != nil || (store.showWorkout && store.activeWorkout != nil) },
+                set: {
+                    store.showWorkout = $0
+                    if !$0 { store.startBrief = nil }
+                }
             )) {
-                NavigationStack { PhoneActiveWorkoutView() }
-                    .environmentObject(store)
+                NavigationStack {
+                    if let brief = store.startBrief { StartBriefView(brief: brief) } else { PhoneActiveWorkoutView() }
+                }
+                .environmentObject(store)
             }
             .sheet(item: $store.summaryLog) { log in
                 NavigationStack { WorkoutSummaryView(log: log) }

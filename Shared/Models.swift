@@ -652,10 +652,13 @@ public struct UserProfile: Codable, Hashable {
 public struct PlannedSession: Codable {
     public var day: Date
     public var routine: WorkoutRoutine
+    /// MK29.2: how the coach's brief starts (today's session only).
+    public var brief: String?
 
-    public init(day: Date, routine: WorkoutRoutine) {
+    public init(day: Date, routine: WorkoutRoutine, brief: String? = nil) {
         self.day = day
         self.routine = routine
+        self.brief = brief
     }
 }
 

@@ -4,9 +4,12 @@ import Foundation
 /// will prefill, including program phase and deload), last time, trend and coaching
 /// written in your coach style.
 struct SessionPlan {
-    /// MK29: the coach's brief: today's main lift, what else goes up, how hard to push, and what's different about today.
+    /// MK29: the coach's brief: what day it is and what's different about it (MK29.2: first), today's main lift, what else
+    /// goes up, how hard to push.
     var brief: [String]
     var totalSets: Int
+    /// MK29.2: the full session's, when too little rest took some off.
+    var allSets: Int? = nil
     var exercises: [ExercisePreview]
     var isDeload: Bool
     var phaseName: String?
@@ -57,18 +60,31 @@ struct ExercisePreview: Identifiable {
     var load = ""
 }
 
+/// MK29.2: what's on screen between Start and the workout.
+struct StartBrief {
+    let routine: WorkoutRoutine
+    let light: Bool
+    let plan: SessionPlan
+}
+
 enum SessionCoach {
+    /// `dayName`: "Chest day" (nil: the routine's name). `change`: why the split made it another session than usual.
+    /// `shortRest`: what rest was short, when that took a set off every muscle.
     static func plan(
         for routine: WorkoutRoutine,
         logs: [WorkoutLog],
         profile: UserProfile,
         readiness: Readiness?,
+        light: Bool = false,
+        dayName: String? = nil,
+        change: String? = nil,
+        shortRest: String? = nil,
         notes: [String] = [],
         equivalents: [String: Double] = [:],
         now: Date = .now
     ) -> SessionPlan {
         // The same adjusted routine the workout will use (phase rep ranges, deload sets/weights, home machines' kg).
-        var state = ActiveWorkoutState.start(routine: routine, profile: profile, light: false, now: now)
+        var state = ActiveWorkoutState.start(routine: routine, profile: profile, light: light, now: now)
         state.setEquivalents(equivalents)
         let style = profile.coachStyle
         let deload = state.isDeload == true
@@ -181,8 +197,9 @@ enum SessionCoach {
             ))
         }
 
+        let opening = opener(state, sets: totalSets, change: change, shortRest: shortRest, sleep: readiness?.sleepHours, style: style)
         return SessionPlan(
-            brief: brief(previews, state: state, readiness: readiness, notes: notes, style: style),
+            brief: ["\(dayName ?? routine.name). \(opening)"] + brief(previews, state: state, notes: notes),
             totalSets: totalSets,
             exercises: previews,
             isDeload: deload,
@@ -190,23 +207,26 @@ enum SessionCoach {
         )
     }
 
+    /// MK29.2: the first thing your coach says: had enough rest or not, and what that (or the week) changes today.
+    private static func opener(_ state: ActiveWorkoutState, sets: Int, change: String?, shortRest: String?, sleep: Double?, style: CoachStyle) -> String {
+        if state.deload { return "Light on purpose: one set less per exercise and about 10% lighter. It won't affect your progression." }
+        if let change { return change }
+        if let shortRest { return "Not enough rest: \(shortRest). " + line(.shortRest, style) }
+        guard sets > 0 else { return "Cardio only." }
+        guard let sleep, sleep >= 7 else { return "All \(sets) sets today." }
+        return String(format: "%.1f h sleep, so all \(sets) sets today.", sleep)
+    }
+
     /// MK29: what a coach would tell you before you start, most useful first.
-    private static func brief(_ previews: [ExercisePreview], state: ActiveWorkoutState, readiness: Readiness?, notes: [String],
-                              style: CoachStyle) -> [String] {
+    private static func brief(_ previews: [ExercisePreview], state: ActiveWorkoutState, notes: [String]) -> [String] {
         var lines: [String] = []
         let lifts = previews.filter { !$0.exercise.isCardio }
-        if state.deload {
-            lines.append("Light on purpose: one set less per exercise and about 10% lighter. It won't affect your progression.")
-        } else if let main = lifts.first(where: \.goesUp)
-                    ?? lifts.first(where: { ExerciseLibrary.profile(for: $0.exercise.name)?.kind == .compound }) ?? lifts.first,
-                  let words = main.coaching.first {
+        if !state.deload, let main = lifts.first(where: \.goesUp)
+            ?? lifts.first(where: { ExerciseLibrary.profile(for: $0.exercise.name)?.kind == .compound }) ?? lifts.first,
+           let words = main.coaching.first {
             lines.append("\(main.exercise.name): \(words)")
             let others = lifts.filter { $0.goesUp && $0.id != main.id }
             if !others.isEmpty { lines.append("Also going up: " + others.map { "\($0.exercise.name) \($0.load)" }.joined(separator: ", ") + ".") }
-        }
-        if let readiness, readiness.level != .ready {
-            lines.append(readiness.level == .low ? line(.lowReadiness(score: readiness.score), style)
-                         : "\(readiness.reasons.first ?? "Not fully recovered"): train as planned, but no extra sets.")
         }
         lines += notes
         if !state.deload, let rir = state.targetRIR, !lifts.isEmpty {
@@ -274,7 +294,7 @@ enum SessionCoach {
         case improving(percent: Int)
         case dropOff(first: Int, last: Int, rest: Int)
         case prLast
-        case lowReadiness(score: Int)
+        case shortRest
     }
 
     static func line(_ kind: Kind, _ style: CoachStyle) -> String {
@@ -352,14 +372,14 @@ enum SessionCoach {
             case .hardTruth: return "PR last time. Now do it again."
             case .heartbreak: return "PR last time. Keep proving it."
             }
-        case let .lowReadiness(score):
+        case .shortRest:
             switch style {
-            case .pushMe: return "Recovery is low (\(score)). Still show up — keep 1–2 reps in reserve."
-            case .motivating: return "Recovery's a bit low today (\(score)). A light session still counts."
-            case .analytical: return "Readiness \(score)/100. Consider the light session or 1–2 reps in reserve."
-            case .supportive: return "Your body's tired today (\(score)). Going light is a smart choice."
-            case .hardTruth: return "Readiness \(score). Tired isn't an excuse to skip — but go light."
-            case .heartbreak: return "Running on empty (\(score)). Show up anyway — light, but show up."
+            case .pushMe: return "One set less for every muscle. Make the others count."
+            case .motivating: return "One set less for every muscle today, so make each one a good one."
+            case .analytical: return "One set less for every muscle. Weights as planned."
+            case .supportive: return "One set less for every muscle today. That's the smart call."
+            case .hardTruth: return "One set less for every muscle. No excuse for a lazy one, then."
+            case .heartbreak: return "One set less for every muscle. You showed up anyway. That's the part she never saw."
             }
         }
     }

@@ -680,7 +680,8 @@ struct PhoneActiveWorkoutView: View {
                         }
                     }
                     Button {
-                        noteDraft = exercise.notes ?? ""
+                        // MK29.2: the routine's own note, not today's "One set less today" with it.
+                        noteDraft = (store.routines.flatMap(\.allExercises).first { $0.id == exercise.id } ?? exercise).notes ?? ""
                         noteExerciseID = exercise.id
                         editingNote = true
                     } label: { Label((exercise.notes ?? "").isEmpty ? "Add a note…" : "Edit the note…", systemImage: "note.text.badge.plus") }

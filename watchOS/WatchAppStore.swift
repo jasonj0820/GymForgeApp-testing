@@ -20,9 +20,9 @@ final class WatchAppStore: ObservableObject {
     @Published private(set) var sessions: [PlannedSession] = []
 
     /// Today's session with its abs, make-up sets or weekend run; nil once you've trained.
-    var todaySession: WorkoutRoutine? {
+    var todaySession: PlannedSession? {
         guard !workoutLogs.contains(where: { $0.countsAsTraining && Calendar.current.isDateInToday($0.startedAt) }) else { return nil }
-        return sessions.first { Calendar.current.isDateInToday($0.day) }?.routine
+        return sessions.first { Calendar.current.isDateInToday($0.day) }
     }
     @Published var workoutLogs: [WorkoutLog] = []
     @Published var profile = UserProfile()

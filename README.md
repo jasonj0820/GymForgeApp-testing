@@ -1,4 +1,11 @@
-# Splitday MK29.1 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK29.2 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK29.2 — your coach's brief before you start
+- **Start** opens the brief first: what day it is, whether you've had enough rest, what that changes, then the main lift and how hard to push. "Chest day. Not enough rest: only 4.6 h sleep. One set less for every muscle." **Let's go** opens the workout. The Preview has the whole brief already, so its Start goes straight in.
+- **One set less for every muscle** (off its last exercise, so the main lifts keep theirs; weights as planned) after: under 6 h sleep, a recovery score under 75, a big night out, 6+ sets for the same muscle in the last 40 hours, or a hard run or game before leg day. Not on top of a session that's easier already (basketball, moved for a night out, deload), and a missed session isn't made up for that day. **Do all sets** is one tap away.
+- Today's card and the Watch's TODAY row show how the brief starts. The Watch gets the change as soon as last night's sleep is in.
+- Fixed: a good night's sleep could be given as the reason to hold back; "+1 set" was still announced on a day before basketball that has none; a session moved to the day before basketball lost two sets instead of one; editing an exercise's note on an easier day saved "One set less today" in the routine.
+- Installs over MK29 and MK29.1 (same steps, same data).
 
 ## MK29.1 — quotes: best version of you, for her
 - An 11th quote category with 15 calm lines and 8 from Sergeant Cluck (Tough), all original. It's on from the start, also if you picked your categories before. Add your own in `Widgets/QuoteLibrary.swift` under `.forHer`.

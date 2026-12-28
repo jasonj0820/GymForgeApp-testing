@@ -8,14 +8,14 @@ struct WatchHomeView: View {
         NavigationStack {
             List {
                 if let today {
-                    Section { row(today, label: "TODAY") }
+                    Section { row(today.routine, label: "TODAY", brief: today.brief) }
                 }
                 if store.routines.isEmpty {
                     Text("Open Splitday on iPhone to sync your routines.")
                         .foregroundStyle(.secondary)
                     Button("Sync now", systemImage: "arrow.triangle.2.circlepath") { store.requestSync() }
                 } else {
-                    ForEach(store.routines.filter { $0.id != today?.id }) { row($0) }
+                    ForEach(store.routines.filter { $0.id != today?.routine.id }) { row($0) }
                 }
 
                 Section {
@@ -54,7 +54,7 @@ struct WatchHomeView: View {
         }
     }
 
-    private func row(_ routine: WorkoutRoutine, label: String? = nil) -> some View {
+    private func row(_ routine: WorkoutRoutine, label: String? = nil, brief: String? = nil) -> some View {
         Button {
             Task { await store.beginFromWatch(routine) }
         } label: {
@@ -64,6 +64,8 @@ struct WatchHomeView: View {
                 Text("\(routine.exercises.count) exercises")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                // MK29.2: read it before you tap: the workout starts straight away here.
+                if let brief { Text(brief).font(.caption2) }
             }
         }
         .disabled(routine.exercises.isEmpty)

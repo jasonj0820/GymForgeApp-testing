@@ -209,6 +209,8 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
+        Note(icon: "bed.double", title: "Your coach's brief when you tap Start",
+             text: "What day it is, whether you're rested, and what that changes. Under 6 hours' sleep, low recovery, a big night, or a muscle that's still tired: one set less for every muscle. Or do them all anyway."),
         Note(icon: "heart", title: "Quotes: best version of you, for her",
              text: "A new quote category, on from the start. Choose your categories in Settings → Notifications → Topics, tone and the quote widget."),
         Note(icon: "bubble.left.and.text.bubble.right", title: "One coach, one thing at a time",
@@ -265,7 +267,7 @@ struct DemoRoot: View {
 
     static let tabs = ["today", "workouts", "routine", "progress", "body"]
     /// Today, with something going on.
-    static let todays = ["workout", "grip", "kit", "outlier", "lockin", "timer", "rest", "done"]
+    static let todays = ["tired", "brief", "workout", "grip", "kit", "outlier", "lockin", "timer", "rest", "done"]
 
     /// Tonight if it's Friday, else the next Friday.
     static var comingFriday: Date {
@@ -293,13 +295,16 @@ struct DemoRoot: View {
                             log.startedAt = .now.addingTimeInterval(-length)
                             store.saveCorrectedWorkout(log)
                         }
-                        if name == "workout" || name == "grip", let routine = store.routines.first { await store.startWorkout(routine) }
+                        // MK29.2: after a short night: today's card, and the brief behind its Start button.
+                        if name == "tired" || name == "brief" { store.demoShortNight() }
+                        if name == "brief", let routine = store.routines.first { await store.startWorkout(routine) }
+                        if name == "workout" || name == "grip", let routine = store.routines.first { await store.startWorkout(routine, briefed: true) }
                         // MK24.6: a different grip today, to show "its own weight" and Same weight.
                         if name == "grip", let item = store.activeWorkout?.currentItem { store.setVariation("Wide grip", for: item) }
                         // MK29: a lift on other kit, between sets; and a weight that's far off.
                         if name == "kit" || name == "outlier" {
                             store.demoOtherKit()
-                            await store.startWorkout(SeedData.homeChest1)
+                            await store.startWorkout(SeedData.homeChest1, briefed: true)
                             if let target = store.activeWorkout?.currentItem.map({ store.prefill(for: $0) }) {
                                 store.completeSetOnPhone(weightKg: name == "kit" ? target.weightKg : 2 * target.weightKg, reps: target.reps, rir: 2)
                             }
@@ -365,7 +370,7 @@ struct DemoRoot: View {
         case "review": WeeklyReviewView()
         case "month": MonthlyReportView()
         case "preview":
-            if let routine = store.routines.first { SessionPreviewView(routine: routine) }
+            if let routine = store.routines.first { SessionPreviewView(routine: routine).onAppear { store.demoShortNight(sore: true) } }   // MK29.2
         case "lift":
             if let exercise = store.progressExercises.first(where: { $0.name == "Leg Press" }) ?? store.progressExercises.first {
                 LiftDetailView(exercise: exercise, range: .threeMonths)

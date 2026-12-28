@@ -329,7 +329,7 @@ public extension CoachBrain {
     // MARK: Runs and basketball
 
     /// A leg-heavy session after a long run or a big game.
-    static func cardioLegWarning(for routine: WorkoutRoutine, cardio: [CardioSession], now: Date = .now) -> String? {
+    static func cardioInLegs(for routine: WorkoutRoutine, cardio: [CardioSession], now: Date = .now) -> String? {
         var legSets = 0.0
         for item in routine.exercises where !item.exercise.isCardio {
             let muscles = ExerciseLibrary.muscles(for: item.exercise.name, category: item.exercise.category)
@@ -341,7 +341,7 @@ public extension CoachBrain {
         let recent = cardio.filter { $0.endedAt <= now && now.timeIntervalSince($0.endedAt) < 30 * 3600 && $0.isHardOnLegs }
         guard let hardest = recent.max(by: { $0.sessionLoad < $1.sessionLoad }) else { return nil }
         let what = hardest.kind == .run ? "\(GFFormat.km(hardest.distanceKm ?? 0)) km run" : "hard basketball"
-        return "Your \(what) in the last day is still in your legs — leave 2–3 reps in the tank on leg work today, or swap to an upper-body day."
+        return "your \(what) in the last day is still in your legs"
     }
 
     // MARK: Consistency

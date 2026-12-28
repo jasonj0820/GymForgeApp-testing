@@ -964,6 +964,15 @@ public enum FixedSplit {
             case .legsLight: return "Legs (light)"
             }
         }
+        /// MK29.2: how your coach says it.
+        public var dayName: String {
+            switch self {
+            case .chest: return "Chest day"
+            case .back: return "Back day"
+            case .legs: return "Leg day"
+            case .legsLight: return "Light leg day"
+            }
+        }
         public var isLegs: Bool { self == .legs || self == .legsLight }
     }
     public struct Day: Equatable {
@@ -977,6 +986,8 @@ public enum FixedSplit {
         public var lighter = false
         /// MK25.2: basketball is planned later today or tomorrow: an easier session, light on arms and shoulders.
         public var beforeBasketball = false
+        /// MK29.2: not the usual session; the last of `notes` says how and why.
+        public var isChanged: Bool { compensate || lighter || beforeBasketball }
     }
 
     /// Friday's 25-min micro chest session, offered up to MK24. Old ones in your history still count as chest.
@@ -1030,26 +1041,25 @@ public enum FixedSplit {
     /// MK25.2: `basketball` is the days basketball is planned (Plan week). With basketball later that day or the
     /// next day, no legs, heavy or light (that day becomes rest; Thursday can still pick Wednesday's up) and any other session
     /// is the easier one (`easierBeforeBasketball`), without the extra compensation set.
+    /// MK29.2: `rested` off (a short night), no compensation set either.
     public static func day(_ date: Date, done: [(date: Date, slot: Slot)], moves: [SessionMove] = [],
-                           now: Date? = nil, basketball: [Date] = [], calendar: Calendar = .current) -> Day {
-        var day = plannedDay(date, done: done, moves: moves, now: now, calendar: calendar)
+                           now: Date? = nil, basketball: [Date] = [], rested: Bool = true, calendar: Calendar = .current) -> Day {
         let today = calendar.startOfDay(for: date)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
-        guard case .train(let slot) = day.kind,
-              let hoops = basketball.first(where: { calendar.isDate($0, inSameDayAs: today) || calendar.isDate($0, inSameDayAs: tomorrow) })
-        else { return day }
+        let hoops = basketball.first { calendar.isDate($0, inSameDayAs: today) || calendar.isDate($0, inSameDayAs: tomorrow) }
+        var day = plannedDay(date, done: done, moves: moves, now: now, makeUp: rested && hoops == nil, calendar: calendar)
+        guard case .train(let slot) = day.kind, let hoops else { return day }
         let when = calendar.isDate(hoops, inSameDayAs: today) ? "later today" : "tomorrow"
         if slot.isLegs, !done.contains(where: { $0.slot == slot && calendar.isDate($0.date, inSameDayAs: today) }) {
             return Day(kind: .rest, title: "No legs before basketball",
                        notes: ["Basketball \(when), so no leg day today: legs stay fresh for the court."])
         }
         day.beforeBasketball = true
-        day.compensate = false
         return day.with("Basketball \(when): an easier session, no arm or shoulder isolation work and one set less for every muscle.")
     }
 
     static func plannedDay(_ date: Date, done: [(date: Date, slot: Slot)], moves: [SessionMove],
-                           now: Date?, calendar: Calendar) -> Day {
+                           now: Date?, makeUp: Bool, calendar: Calendar) -> Day {
         let today = calendar.startOfDay(for: date)
         let weekday = splitDay(date, calendar: calendar)   // MK26: 1 = Monday … 7 = Sunday
         func name(_ day: Date) -> String { calendar.weekdaySymbols[calendar.component(.weekday, from: day) - 1] }
@@ -1104,11 +1114,11 @@ public enum FixedSplit {
             if chestOnThursday {
                 return Day(kind: .rest, title: "Rest day", notes: ["Chest was done Thursday, so today's your rest day."])
             }
-            let missedMonday = !did(.chest)
+            let missedMonday = makeUp && !did(.chest)
             return Day(kind: .train(.chest), title: "Chest + side delts", notes: ["One abs exercise to finish."], compensate: missedMonday)
                 .with(missedMonday ? "Monday's chest was missed: +1 set on the main presses, last set of each exercise to failure (0 RIR)." : nil)
         case 6:
-            let missedTuesday = !did(.back)
+            let missedTuesday = makeUp && !did(.back)
             var day = Day(kind: .train(.back), title: "Back + rear delts", notes: [weekend, "One abs exercise to finish."], compensate: missedTuesday)
             if missedTuesday { day = day.with("Tuesday's back was missed: +1 set on the main pulls, last set of each exercise to failure (0 RIR).") }
             return day
@@ -1156,7 +1166,8 @@ public enum FixedSplit {
     /// MK24.5: a session moved for a night out: one set less for every muscle it trains (chest, side delts,
     /// triceps…), taken off the last exercise for that muscle that has 2+ sets, so the main lifts keep their sets
     /// and keep progressing. (MK24.4 took a set off every exercise.) Cardio is untouched.
-    public static func lighter(_ routine: WorkoutRoutine) -> WorkoutRoutine {
+    /// MK29.2: also before basketball and on too little rest; `because` is what the exercise's note says.
+    public static func lighter(_ routine: WorkoutRoutine, because: String = "moved for a night out") -> WorkoutRoutine {
         var copy = routine
         for group in muscleGroups(routine) {
             guard let index = group.indices.last(where: { copy.exercises[$0].exercise.defaultSets >= 2 }) else { continue }
@@ -1168,7 +1179,7 @@ public enum FixedSplit {
                 return lighter
             }
             copy.exercises[index].exercise.notes = joined(copy.exercises[index].exercise.notes,
-                                                          "One set less today (\(group.title.lowercased())): moved for a night out.")
+                                                          "One set less today (\(group.title.lowercased())): \(because).")
         }
         return copy
     }
@@ -1276,7 +1287,7 @@ public enum FixedSplit {
         let armsAndShoulders: Set<Muscle> = [.biceps, .triceps, .frontDelts, .sideDelts, .rearDelts]
         var copy = routine
         copy.exercises.removeAll { item in mainMuscle(of: item.exercise).map(armsAndShoulders.contains) ?? false }
-        return lighter(copy.exercises.contains { !$0.exercise.isCardio } ? copy : routine)
+        return lighter(copy.exercises.contains { !$0.exercise.isCardio } ? copy : routine, because: "basketball's next")
     }
 
     /// MK25: Saturday and Sunday: a longer session, finished with a 10–20 min run (unless it already has cardio).

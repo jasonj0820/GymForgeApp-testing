@@ -570,37 +570,35 @@ public enum CoachBrain {
 
     // MARK: Recovery
 
-    /// "Quads were trained hard yesterday" style warnings for a routine you're about to do.
-    public static func recoveryWarnings(for routine: WorkoutRoutine, logs: [WorkoutLog], cardio: [CardioSession] = [],
-                                        now: Date = .now) -> [String] {
-        var warnings = liftWarnings(for: routine, logs: logs, now: now)
-        if let legs = cardioLegWarning(for: routine, cardio: cardio, now: now) { warnings.append(legs) }
-        return warnings
+    /// MK29.2: too little rest for all of today's sets, and what's short: last night, a muscle trained hard in the last day
+    /// or two, or a hard run or game still in your legs. nil: nothing says so.
+    public static func shortRest(for routine: WorkoutRoutine, logs: [WorkoutLog], cardio: [CardioSession] = [], readiness: Readiness?,
+                                 now: Date = .now) -> String? {
+        if let readiness, readiness.isShort {
+            return readiness.concerns.prefix(2).map(WorkoutBriefBuilder.lowerFirst).joined(separator: ", ")
+        }
+        let tired = tiredMuscles(for: routine, logs: logs, now: now)
+        guard tired.isEmpty else { return "\(tired.map { $0.title.lowercased() }.joined(separator: ", ")) trained hard in the last day or two" }
+        return cardioInLegs(for: routine, cardio: cardio, now: now)
     }
 
-    static func liftWarnings(for routine: WorkoutRoutine, logs: [WorkoutLog], now: Date) -> [String] {
-        var todayLoad: [Muscle: Double] = [:]
-        var heavyHinge = false
+    static func tiredMuscles(for routine: WorkoutRoutine, logs: [WorkoutLog], now: Date) -> [Muscle] {
+        var today: [Muscle: Double] = [:]
         for item in routine.exercises where !item.exercise.isCardio {
             let muscles = ExerciseLibrary.muscles(for: item.exercise.name, category: item.exercise.category)
-            for (muscle, share) in muscles where share >= 1 { todayLoad[muscle, default: 0] += Double(item.exercise.defaultSets) }
-            if let info = ExerciseLibrary.profile(for: item.exercise.name), info.fatigue >= 3 { heavyHinge = true }
+            for (muscle, share) in muscles where share >= 1 { today[muscle, default: 0] += Double(item.exercise.defaultSets) }
         }
-        var warnings: [String] = []
+        let recent = muscleSets(logs: logs, from: now.addingTimeInterval(-40 * 3600), to: now)
+        return Muscle.allCases.filter { (recent[$0] ?? 0) >= 6 && (today[$0] ?? 0) >= 4 }
+    }
+
+    /// Heavy squats or deadlifts in this routine and in the last day or two.
+    public static func backWarning(for routine: WorkoutRoutine, logs: [WorkoutLog], now: Date = .now) -> String? {
+        func heavy(_ name: String) -> Bool { (ExerciseLibrary.profile(for: name)?.fatigue ?? 0) >= 3 }
         let recent = logs.filter { $0.startedAt >= now.addingTimeInterval(-40 * 3600) && $0.startedAt < now }
-        guard !recent.isEmpty else { return [] }
-        let recentSets = muscleSets(logs: recent, from: now.addingTimeInterval(-40 * 3600), to: now)
-        let tired = Muscle.allCases.filter { (recentSets[$0] ?? 0) >= 6 && (todayLoad[$0] ?? 0) >= 4 }
-        if !tired.isEmpty {
-            warnings.append("\(tired.map(\.title).joined(separator: ", ")) trained hard in the last day or two — keep 2–3 reps in the tank today, or swap sessions.")
-        }
-        let recentHeavy = recent.contains { workout in
-            workout.exercises.contains { (ExerciseLibrary.profile(for: $0.exerciseName)?.fatigue ?? 0) >= 3 }
-        }
-        if heavyHinge && recentHeavy {
-            warnings.append("Heavy squats/deadlifts two days running is a lot for your lower back — go lighter on the big lift today.")
-        }
-        return warnings
+        guard routine.exercises.contains(where: { !$0.exercise.isCardio && heavy($0.exercise.name) }),
+              recent.contains(where: { $0.exercises.contains { heavy($0.exerciseName) } }) else { return nil }
+        return "Heavy squats/deadlifts two days running is a lot for your lower back — go lighter on the big lift today."
     }
 
     // MARK: Your personal response

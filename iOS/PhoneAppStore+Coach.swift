@@ -45,13 +45,22 @@ extension PhoneAppStore {
                          recentChanges: recentChanges, goingUp: weekChanges.up.map(\.exercise), style: profile.coachStyle)
     }
 
-    /// MK29: a session with the coach's brief: the same targets the workout will use, and what's different about today
-    /// (`day`: the split's own notes).
-    func sessionPlan(_ routine: WorkoutRoutine, day: FixedSplit.Day? = nil) -> SessionPlan {
+    /// MK29: a session with the coach's brief: the same targets the workout will use, and what's different about today.
+    /// `day`: when it isn't the split's own (the rest day's abs).
+    func sessionPlan(_ routine: WorkoutRoutine, day: FixedSplit.Day? = nil, light: Bool = false) -> SessionPlan {
+        let today = todays(routine, allSets: light)
+        let day = day ?? today.day
         var notes = day?.notes ?? []
-        notes += CoachBrain.recoveryWarnings(for: routine, logs: workoutLogs, cardio: cardioSessions)
-        notes += CluckCoach.reminders(for: ActiveWorkoutState(routine: routine), suggestions: extras.suggestions)
-        return SessionCoach.plan(for: routine, logs: workoutLogs, profile: profile, readiness: readiness, notes: notes, equivalents: homeRatios)
+        let change = day?.isChanged == true ? notes.popLast() : nil
+        if let back = CoachBrain.backWarning(for: today.routine, logs: workoutLogs) { notes.append(back) }
+        notes += CluckCoach.reminders(for: ActiveWorkoutState(routine: today.routine), suggestions: extras.suggestions)
+        var plan = SessionCoach.plan(for: today.routine, logs: workoutLogs, profile: profile, readiness: readiness, light: light,
+                                     dayName: splitDays[routine.id] == nil ? nil : FixedSplit.slot(of: today.routine)?.dayName,
+                                     change: change, shortRest: today.shortRest, notes: notes, equivalents: homeRatios)
+        if today.shortRest != nil {
+            plan.allSets = todays(routine, allSets: true).routine.exercises.filter { !$0.exercise.isCardio }.reduce(0) { $0 + $1.exercise.defaultSets }
+        }
+        return plan
     }
 
     /// MK29: that day's main lift and its weight, for the "time to train" nudge.

@@ -306,8 +306,9 @@ public enum WorkoutBriefBuilder {
         return names.prefix(3).joined(separator: ", ") + " and \(names.count - 3) more"
     }
 
-    private static func lowerFirst(_ text: String) -> String {
-        guard let first = text.first else { return text }
+    /// "Short sleep" → "short sleep", but HRV stays HRV.
+    static func lowerFirst(_ text: String) -> String {
+        guard let first = text.first, text.dropFirst().first?.isUppercase != true else { return text }
         return first.lowercased() + text.dropFirst()
     }
 

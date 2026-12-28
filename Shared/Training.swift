@@ -155,7 +155,10 @@ public struct Readiness: Equatable {
     public enum Level: String { case ready, moderate, low }
     public var level: Level
     public var score: Int
-    public var reasons: [String]
+    /// What costs points, then what's fine. MK29.2: apart, so "Good sleep" is never the reason to hold back.
+    public var concerns: [String]
+    public var fine: [String]
+    public var reasons: [String] { concerns + fine }
     public var sleepHours: Double?
     public var restingHR: Double?
     public var restingHRBaseline: Double?
@@ -171,6 +174,8 @@ public struct Readiness: Equatable {
     }
 
     public var suggestLightSession: Bool { level == .low }
+    /// MK29.2: too little rest for a full session. Under 6 h is where studies call it sleep loss (Craven 2022).
+    public var isShort: Bool { level != .ready || (sleepHours ?? 8) < 6 }
 }
 
 public enum ReadinessEngine {
@@ -205,29 +210,30 @@ public enum ReadinessEngine {
         guard lastNight != nil || (rhr != nil && rhrBase != nil) || (hrvNow != nil && hrvBase != nil) else { return nil }
 
         var score = 100
-        var reasons: [String] = []
+        var concerns: [String] = []
+        var fine: [String] = []
         if let hours = lastNight {
             let text = String(format: "%.1f h", hours)
-            if hours < 5 { score -= 35; reasons.append("Only \(text) sleep") }
-            else if hours < 6 { score -= 20; reasons.append("Short sleep (\(text))") }
-            else if hours < 7 { score -= 8; reasons.append("Slightly short sleep (\(text))") }
-            else { reasons.append("Good sleep (\(text))") }
+            if hours < 5 { score -= 35; concerns.append("Only \(text) sleep") }
+            else if hours < 6 { score -= 20; concerns.append("Short sleep (\(text))") }
+            else if hours < 7 { score -= 8; concerns.append("Slightly short sleep (\(text))") }
+            else { fine.append("Good sleep (\(text))") }
         }
         if let rhr, let rhrBase {
             let diff = rhr - rhrBase
-            if diff >= 7 { score -= 25; reasons.append("Resting HR \(Int(diff.rounded())) bpm above normal") }
-            else if diff >= 4 { score -= 12; reasons.append("Resting HR slightly elevated (+\(Int(diff.rounded())))") }
-            else { reasons.append("Resting HR normal") }
+            if diff >= 7 { score -= 25; concerns.append("Resting HR \(Int(diff.rounded())) bpm above normal") }
+            else if diff >= 4 { score -= 12; concerns.append("Resting HR slightly elevated (+\(Int(diff.rounded())))") }
+            else { fine.append("Resting HR normal") }
         }
         if let hrvNow, let hrvBase, hrvBase > 0 {
             let ratio = hrvNow / hrvBase
-            if ratio < 0.8 { score -= 20; reasons.append("HRV well below your normal") }
-            else if ratio < 0.9 { score -= 10; reasons.append("HRV a little low") }
-            else { reasons.append("HRV normal") }
+            if ratio < 0.8 { score -= 20; concerns.append("HRV well below your normal") }
+            else if ratio < 0.9 { score -= 10; concerns.append("HRV a little low") }
+            else { fine.append("HRV normal") }
         }
         score = Swift.max(0, Swift.min(100, score))
         let level: Readiness.Level = score >= 75 ? .ready : (score >= 55 ? .moderate : .low)
-        return Readiness(level: level, score: score, reasons: reasons, sleepHours: lastNight,
+        return Readiness(level: level, score: score, concerns: concerns, fine: fine, sleepHours: lastNight,
                          restingHR: rhr, restingHRBaseline: rhrBase, hrv: hrvNow, hrvBaseline: hrvBase)
     }
 

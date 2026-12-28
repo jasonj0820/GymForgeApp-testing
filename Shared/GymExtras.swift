@@ -506,25 +506,26 @@ public struct ReadinessCheckIn: Codable, Equatable {
     /// Same scale as the Health-based score: 75+ ready, 55+ moderate, below that take it easier.
     public var readiness: Readiness {
         var score = 100
-        var reasons: [String] = []
+        var concerns: [String] = []
+        var fine: [String] = []
         let text = String(format: "%.1f h", sleepHours)
-        if sleepHours < 5 { score -= 35; reasons.append("Only \(text) sleep") }
-        else if sleepHours < 6 { score -= 20; reasons.append("Short sleep (\(text))") }
-        else if sleepHours < 7 { score -= 8; reasons.append("Slightly short sleep (\(text))") }
-        else { reasons.append("Good sleep (\(text))") }
+        if sleepHours < 5 { score -= 35; concerns.append("Only \(text) sleep") }
+        else if sleepHours < 6 { score -= 20; concerns.append("Short sleep (\(text))") }
+        else if sleepHours < 7 { score -= 8; concerns.append("Slightly short sleep (\(text))") }
+        else { fine.append("Good sleep (\(text))") }
         switch soreness {
-        case 3: score -= 25; reasons.append("Very sore")
-        case 2: score -= 10; reasons.append("A bit sore")
-        default: reasons.append("Not sore")
+        case 3: score -= 25; concerns.append("Very sore")
+        case 2: score -= 10; concerns.append("A bit sore")
+        default: fine.append("Not sore")
         }
         switch energy {
-        case 1: score -= 25; reasons.append("Low energy")
-        case 3: score = min(100, score + 5); reasons.append("High energy")
-        default: reasons.append("Normal energy")
+        case 1: score -= 25; concerns.append("Low energy")
+        case 3: score = min(100, score + 5); fine.append("High energy")
+        default: fine.append("Normal energy")
         }
         score = max(0, min(100, score))
         let level: Readiness.Level = score >= 75 ? .ready : (score >= 55 ? .moderate : .low)
-        return Readiness(level: level, score: score, reasons: reasons + ["from your check-in"], sleepHours: sleepHours)
+        return Readiness(level: level, score: score, concerns: concerns, fine: fine + ["from your check-in"], sleepHours: sleepHours)
     }
 }
 

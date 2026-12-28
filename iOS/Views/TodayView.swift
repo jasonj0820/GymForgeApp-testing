@@ -78,7 +78,7 @@ extension PhoneAppStore {
     }
 
     /// The top card's line about today's session: the split's own, or why it's a different one.
-    private func sessionNote(_ day: DayOn) -> FixedSplit.Day? {
+    func sessionNote(_ day: DayOn) -> FixedSplit.Day? {
         guard case .gym(_, _, let chosen) = day else { return nil }
         let split = splitDay(on: .now)
         guard chosen else {
@@ -86,7 +86,7 @@ extension PhoneAppStore {
             return split ?? movedIn(on: .now).map { move in
                 let from = move.day.formatted(.dateTime.weekday(.wide))
                 return FixedSplit.Day(kind: .rest, title: "Moved from \(from)",
-                                      notes: ["Moved from \(from) because you're going out. Lighter: one set less for every muscle."])
+                                      notes: ["Moved from \(from) because you're going out. Lighter: one set less for every muscle."], lighter: true)
             }
         }
         guard let split else { return FixedSplit.Day(kind: .rest, title: "Planned") }

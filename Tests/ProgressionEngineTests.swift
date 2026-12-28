@@ -456,8 +456,9 @@ struct GymForgeChecks {
                                  endedAt: now10.addingTimeInterval(-18.5 * 3600), activeSeconds: 90 * 60)
         game.effort = 8
         check(game.sessionLoad == 720, "session load = effort 8 × 90 min")
-        check(CoachBrain.cardioLegWarning(for: legs, cardio: [game], now: now10) != nil, "hard basketball yesterday → leg-day warning")
-        check(CoachBrain.cardioLegWarning(for: benchOnly, cardio: [game], now: now10) == nil, "…but not before an upper-body day")
+        check(CoachBrain.shortRest(for: legs, logs: [], cardio: [game], readiness: nil, now: now10) == "your hard basketball in the last day is still in your legs",
+              "hard basketball yesterday → a set less on leg day")
+        check(CoachBrain.shortRest(for: benchOnly, logs: [], cardio: [game], readiness: nil, now: now10) == nil, "…but not before an upper-body day")
 
         // Consistency: 4-day routines, training once a week for 7 weeks.
         let fourDays = (1...4).map { WorkoutRoutine(name: "Day \($0)", exercises: [RoutineExercise(exercise: benchDef, order: 0)]) }
@@ -1160,17 +1161,46 @@ struct GymForgeChecks {
         let chestDay = FixedSplit.compensated(SeedData.homeChest1, slot: .chest)
         let lastChest = trained(SeedData.homeChest1, 7, reps: 10)
         let brief29 = SessionCoach.plan(for: chestDay, logs: [lastChest], profile: coachProfile, readiness: nil, notes: ["Monday's chest was missed."], now: now10)
-        check(brief29.brief.first == "Smith Machine Bench Press: Every working set hit the top of the range. Load 45 kg, target 6+ reps."
+        check(brief29.brief[0] == "Chest 1. All 16 sets today."
+              && brief29.brief[1] == "Smith Machine Bench Press: Every working set hit the top of the range. Load 45 kg, target 6+ reps."
               && brief29.brief.contains { $0.hasPrefix("Also going up: Incline Smith Press 45 kg") } && brief29.brief.contains("Monday's chest was missed.")
-              && brief29.brief.last == "Stop each set with ~2 reps left.", "the brief: the main lift and why, what else goes up, what's different today, how hard — got \(brief29.brief)")
+              && brief29.brief.last == "Stop each set with ~2 reps left.", "the brief: the day, the main lift and why, what else goes up, what's different today, how hard — got \(brief29.brief)")
         let chestState = ActiveWorkoutState.start(routine: chestDay, profile: nil, now: now10)
         check(chestState.setPlan(for: chestState.routine.exercises[0], logs: [lastChest]).targets.map(\.rir) == [2, 2, 2, 2, 0], "a make-up day's last set is planned to failure, not only noted")
         let lightDayState = ActiveWorkoutState.start(routine: chestDay, profile: nil, light: true, now: now10)
         check(lightDayState.setPlan(for: lightDayState.routine.exercises[0], logs: [lastChest]).targets.last?.rir == 4, "…but not on a light day")
         let awayBrief = SessionCoach.plan(for: SeedData.homeChest1, logs: [trained(SeedData.homeChest1, 24)], profile: coachProfile, readiness: nil, now: now10)
-        check(awayBrief.brief.first?.contains("3 weeks since you last did this") == true && !awayBrief.exercises[0].goesUp, "back from a trip: the brief says so, and starts lighter — got \(awayBrief.brief)")
+        check(awayBrief.brief[1].contains("3 weeks since you last did this") && !awayBrief.exercises[0].goesUp, "back from a trip: the brief says so, and starts lighter — got \(awayBrief.brief)")
         let absBrief = SessionCoach.plan(for: FixedSplit.absSession, logs: [], profile: coachProfile, readiness: nil, now: now10)
-        check(absBrief.brief.first?.contains("weight") == false, "no weight to find for a hanging leg raise — got \(absBrief.brief)")
+        check(!absBrief.brief[1].contains("weight"), "no weight to find for a hanging leg raise — got \(absBrief.brief)")
+
+        // MK29.2: how the brief starts: what day it is, had enough rest or not, and what that changes.
+        let morning29 = Calendar.current.startOfDay(for: now10)
+        func slept(_ hours: Double, hr: Double = 50) -> Readiness? {
+            let resting = (3..<10).map { BodyMetricPoint(metric: .restingHeartRate, date: now10.addingTimeInterval(-Double($0) * day10), value: 50) }
+            return ReadinessEngine.evaluate(sleep: [SleepNight(date: morning29, hoursAsleep: hours)],
+                                            restingHR: resting + [BodyMetricPoint(metric: .restingHeartRate, date: morning29, value: hr)], hrv: [], now: now10)
+        }
+        func short29(_ readiness: Readiness?, _ logs: [WorkoutLog] = []) -> String? {
+            CoachBrain.shortRest(for: SeedData.homeChest1, logs: logs, readiness: readiness, now: now10)
+        }
+        check(short29(slept(4.6)) == "only 4.6 h sleep" && short29(slept(5.9)) == "short sleep (5.9 h)" && short29(slept(6.1)) == nil && short29(nil) == nil,
+              "under 6 h sleep is too little rest; no data isn't")
+        check(short29(slept(6.5, hr: 58)) == "slightly short sleep (6.5 h), resting HR 8 bpm above normal"
+              && slept(8, hr: 58)?.concerns == ["Resting HR 8 bpm above normal"], "a good night is never the reason to hold back")
+        check(ReadinessCheckIn(date: now10, sleepHours: 8, soreness: 3, energy: 1).readiness.reasons.prefix(2) == ["Very sore", "Low energy"], "…nor in a check-in")
+        check(short29(slept(8), [trained(SeedData.homeChest1, 1)])?.hasPrefix("chest") == true && short29(slept(8), [trained(SeedData.homeChest1, 3)]) == nil,
+              "the same muscles yesterday: not rested; three days ago: fine")
+        func opening(_ readiness: Readiness?, light: Bool = false, change: String? = nil, shortRest: String? = nil) -> String {
+            SessionCoach.plan(for: SeedData.homeChest1, logs: [], profile: coachProfile, readiness: readiness, light: light, dayName: "Chest day",
+                              change: change, shortRest: shortRest, now: now10).brief[0]
+        }
+        check(opening(slept(4.6), shortRest: "only 4.6 h sleep") == "Chest day. Not enough rest: only 4.6 h sleep. One set less for every muscle. Weights as planned."
+              && opening(slept(7.6)) == "Chest day. 7.6 h sleep, so all 14 sets today." && opening(nil) == "Chest day. All 14 sets today."
+              && opening(nil, light: true).hasPrefix("Chest day. Light on purpose") && opening(nil, change: "Basketball tomorrow.") == "Chest day. Basketball tomorrow.",
+              "the opening line — got \(opening(slept(4.6), shortRest: "only 4.6 h sleep")), \(opening(slept(7.6)))")
+        check(FixedSplit.lighter(SeedData.homeChest1, because: "not enough rest").exercises.last?.exercise.notes == "One set less today (triceps): not enough rest.",
+              "the exercise says why it has a set less")
         check(CoachEngine.checkIn(sessions: 3, goal: 5, missed: ["Legs (Wednesday)"], liftsUp: ["Bench Press"]) == "3 of 5 sessions. Missed: Legs (Wednesday). Stronger on Bench Press.",
               "the week in two sentences")
 
@@ -1338,6 +1368,9 @@ struct GymForgeChecks {
         check(fridayChest.kind == .train(.chest) && fridayChest.compensate, "Monday missed → Friday chest with an extra set")
         let saturdayBack = split(13, [(at(8), .chest), (at(10), .legs)])
         check(saturdayBack.kind == .train(.back) && saturdayBack.compensate, "Tuesday missed → Saturday back with an extra set")
+        let shortNight = FixedSplit.day(at(12, 12, 0), done: [(at(9), .back), (at(10), .legs)], rested: false, calendar: brisbane)
+        check(shortNight.kind == .train(.chest) && !shortNight.isChanged && shortNight.notes == ["One abs exercise to finish."],
+              "…but not after a short night: no make-up set, and nothing says there is one")
         check(split(15, [(at(8), .chest), (at(9), .back), (at(10), .legs)]).kind == .train(.chest), "a new week starts clean on Monday")
         // MK25.2: basketball planned later today or tomorrow → no legs, an easier session.
         func hoops(_ day: Int, _ done: [(Date, FixedSplit.Slot)], _ basketball: [Int]) -> FixedSplit.Day {
@@ -1349,7 +1382,7 @@ struct GymForgeChecks {
         check(preHoops.kind == .train(.back) && preHoops.beforeBasketball && preHoops.notes.contains { $0.contains("tomorrow") },
               "basketball Wednesday → Tuesday's back is the easier session")
         let sameDay = hoops(13, [], [13])
-        check(sameDay.beforeBasketball && !sameDay.compensate && sameDay.notes.contains { $0.contains("later today") },
+        check(sameDay.beforeBasketball && !sameDay.compensate && !sameDay.notes.contains { $0.contains("+1 set") } && sameDay.notes.last?.contains("later today") == true,
               "gym before basketball the same day: easier, and no extra compensation set")
         check(!hoops(9, [(at(8), .chest)], [12]).beforeBasketball, "basketball later in the week doesn't change Tuesday")
         check(hoops(10, [(at(8), .chest), (at(9), .back), (at(10, 7, 0), .legs)], [11]).kind == .train(.legs),

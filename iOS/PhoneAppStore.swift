@@ -23,9 +23,14 @@ final class PhoneAppStore: ObservableObject {
         didSet {
             activeWorkoutChanged(from: oldValue)
             // Starting (or ending) a workout calms Sergeant Cluck down.
-            if (oldValue == nil) != (activeWorkout == nil) { refreshCluck() }
+            if (oldValue == nil) != (activeWorkout == nil) {
+                startBrief = nil
+                refreshCluck()
+            }
         }
     }
+    /// MK29.2: Start was tapped: your coach's brief is up, and its button opens the workout.
+    @Published var startBrief: StartBrief?
     /// Live workout screen is open (full screen). Starting a workout opens it straight away.
     @Published var showWorkout = false
     /// Finished-workout summary sheet.
@@ -852,7 +857,14 @@ final class PhoneAppStore: ObservableObject {
         checkBodyAlerts()
         dayfold?.autoTickWeighIn(weightDates: healthKit.bodyWeight.map(\.date))
         objectWillChange.send()
+        // MK29.2: last night can take a set off today's session, and you may start it on the Watch.
+        let brief = nextSessions.first?.brief
+        if brief != watchBrief {
+            watchBrief = brief
+            pushSnapshotToWatch()
+        }
     }
+    private var watchBrief: String?
 
     // MARK: Sleep kept in the app (MK21)
 
@@ -957,12 +969,19 @@ final class PhoneAppStore: ObservableObject {
 
     // MARK: Live workout (shared with the Watch)
 
-    func startWorkout(_ routine: WorkoutRoutine, light: Bool = false, budgetMinutes: Int? = nil) async {
+    /// MK29.2: the coach's brief comes first, unless you've read it (`briefed`: on its own screen, or in Preview).
+    /// `allSets`: the full session, on too little rest too.
+    func startWorkout(_ routine: WorkoutRoutine, light: Bool = false, budgetMinutes: Int? = nil, briefed: Bool = false, allSets: Bool = false) async {
         guard !routine.exercises.isEmpty, activeWorkout == nil else {
             showWorkout = activeWorkout != nil
             return
         }
-        let routine = asToday(routine)
+        guard briefed else {
+            if readiness == nil { await healthKit.refreshRecovery() }   // just opened: last night isn't read yet
+            startBrief = StartBrief(routine: routine, light: light, plan: sessionPlan(routine, light: light))
+            return
+        }
+        let routine = todays(routine, allSets: allSets || light).routine
         var state = ActiveWorkoutState.start(routine: routine, profile: profile, light: light)
         if let budgetMinutes {
             // Short on time: trim sets from the least important exercises first, then skip whole ones.

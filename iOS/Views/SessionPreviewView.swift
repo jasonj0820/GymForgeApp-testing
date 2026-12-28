@@ -1,5 +1,51 @@
 import SwiftUI
 
+/// MK29.2: between Start and the workout: your coach says what day it is, whether you're rested, and what that changes.
+struct StartBriefView: View {
+    @EnvironmentObject private var store: PhoneAppStore
+    let brief: StartBrief
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Label("Coach · \(store.profile.coachStyle.title)", systemImage: "figure.strengthtraining.traditional")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.tint)
+                ForEach(Array(brief.plan.brief.enumerated()), id: \.offset) { index, line in
+                    Text(line)
+                        .font(index == 0 ? .title.bold() : .title3)
+                        .foregroundStyle(index == 0 ? .primary : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 10) {
+                Button { start() } label: {
+                    Text("Let's go").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                if let sets = brief.plan.allSets {
+                    Button { start(allSets: true) } label: { Text("Do all \(sets) sets").frame(maxWidth: .infinity) }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .padding([.horizontal, .top])
+            .padding(.bottom, 6)
+            .background(.bar)
+        }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Not now") { store.startBrief = nil } }
+        }
+    }
+
+    private func start(allSets: Bool = false) {
+        Task { await store.startWorkout(brief.routine, light: brief.light, briefed: true, allSets: allSets) }
+    }
+}
+
 /// Tap a routine on Today → today's plan: targets, last time, coaching per exercise,
 /// with Start pinned at the bottom.
 struct SessionPreviewView: View {
@@ -18,8 +64,7 @@ struct SessionPreviewView: View {
         let current = store.asToday(routine)
         let saved = Set(store.routines.first { $0.id == routine.id }?.exercises.map(\.id) ?? [])
         let readiness = store.readiness
-        let isToday = store.sessionToday?.id == current.id
-        let plan = store.sessionPlan(current, day: isToday ? store.splitDay(on: .now) : nil)
+        let plan = store.sessionPlan(routine)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -141,7 +186,7 @@ struct SessionPreviewView: View {
             } else {
                 budgetPicker(routine: routine, fullMinutes: store.timeBudgetPreview(routine, minutes: nil).minutes)
                 Button {
-                    start(routine, light: false)
+                    start(routine)
                 } label: {
                     Label("Start workout", systemImage: "play.fill")
                         .font(.headline)
@@ -151,15 +196,18 @@ struct SessionPreviewView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(routine.exercises.isEmpty)
 
-                if lightSuggested && !plan.isDeload {
-                    Button {
-                        start(routine, light: true)
-                    } label: {
-                        Label("Start light session", systemImage: "leaf")
-                            .frame(maxWidth: .infinity)
+                let light = lightSuggested && !plan.isDeload
+                if light || plan.allSets != nil {
+                    HStack {
+                        if let sets = plan.allSets {
+                            Button { start(routine, allSets: true) } label: { Text("Do all \(sets) sets").frame(maxWidth: .infinity) }
+                        }
+                        if light {
+                            Button { start(routine, light: true) } label: { Label("Light session", systemImage: "leaf").frame(maxWidth: .infinity) }
+                                .disabled(routine.exercises.isEmpty)
+                        }
                     }
                     .buttonStyle(.bordered)
-                    .disabled(routine.exercises.isEmpty)
                 }
             }
         }
@@ -169,11 +217,11 @@ struct SessionPreviewView: View {
         .background(.bar)
     }
 
-    private func start(_ routine: WorkoutRoutine, light: Bool) {
+    private func start(_ routine: WorkoutRoutine, light: Bool = false, allSets: Bool = false) {
         // Back to Today underneath, so finishing the workout doesn't land you on an old plan.
         dismiss()
         let minutes = budget
-        Task { await store.startWorkout(routine, light: light, budgetMinutes: minutes) }
+        Task { await store.startWorkout(routine, light: light, budgetMinutes: minutes, briefed: true, allSets: allSets) }
     }
 
     /// "I have 45 min": trims sets from the least important exercises first, then skips whole ones.

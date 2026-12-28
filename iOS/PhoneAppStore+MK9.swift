@@ -147,7 +147,8 @@ extension PhoneAppStore {
     /// The split's day, from what you've trained, moved and planned this week; nil while it's off.
     func splitDay(on date: Date) -> FixedSplit.Day? {
         guard fixedSplitOn else { return nil }
-        return FixedSplit.day(date, done: splitDone, moves: extras.sessionMoves, now: .now, basketball: basketballDays)
+        let shortNight = Calendar.current.isDateInToday(date) && (dayAfterBigNight || readiness?.isShort == true)
+        return FixedSplit.day(date, done: splitDone, moves: extras.sessionMoves, now: .now, basketball: basketballDays, rested: !shortNight)
     }
 
     /// MK28: what's on that day. Today, Plan week, the week row, the nudges, bedtime and the routine all ask this.
@@ -201,11 +202,15 @@ extension PhoneAppStore {
 
     var sessionToday: WorkoutRoutine? { session(on: .now) }
 
-    /// The next three days' sessions, for the Watch.
+    /// The next three days' sessions, for the Watch. MK29.2: today's as you'll do it, with the coach's opening line.
+    /// shortcut: another routine started on the Watch keeps all its sets, give the Watch the readiness if that matters.
     var nextSessions: [PlannedSession] {
         let today = Calendar.current.startOfDay(for: .now)
-        return (0..<3).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }
-            .compactMap { day in session(on: day).map { PlannedSession(day: day, routine: $0) } }
+        return (0..<3).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }.compactMap { day in
+            guard let routine = session(on: day) else { return nil }
+            guard day == today else { return PlannedSession(day: day, routine: routine) }
+            return PlannedSession(day: day, routine: asToday(routine), brief: sessionPlan(routine).brief.first)
+        }
     }
 
     /// A day's gym session, ready to start: the split's, adjusted for the week, or the one you picked.
@@ -216,8 +221,8 @@ extension PhoneAppStore {
         if chosen { return routine }
         guard let slot, let day = splitDay(on: date) else { return FixedSplit.lighter(routine) }   // rotating routines: moved here for a night out
         if day.compensate { routine = FixedSplit.compensated(routine, slot: slot) }
-        if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4/24.5: moved for a night out, one set less per muscle
         if day.beforeBasketball { routine = FixedSplit.easierBeforeBasketball(routine) }   // MK25.2
+        else if day.lighter { routine = FixedSplit.lighter(routine) }   // MK24.4/24.5: moved for a night out, one set less per muscle
         routine = FixedSplit.withAbs(routine, slot: slot)   // MK27: chest and back days end with one abs exercise
         // MK25: Saturday and Sunday are the longer sessions, finished with a 10–20 min run.
         if [1, 7].contains(Calendar.current.component(.weekday, from: date)) { routine = FixedSplit.withWeekendRun(routine) }
@@ -226,8 +231,24 @@ extension PhoneAppStore {
 
     /// MK28: today's session keeps its abs, make-up sets or weekend run wherever you open or start it from (only the
     /// button on Today used to add them). Any other routine stays as it is.
-    func asToday(_ routine: WorkoutRoutine) -> WorkoutRoutine {
-        sessionToday.flatMap { $0.id == routine.id ? $0 : nil } ?? routines.first { $0.id == routine.id } ?? routine
+    /// MK29.2: on too little rest, either has one set less for every muscle, unless the day changed it already.
+    func asToday(_ routine: WorkoutRoutine) -> WorkoutRoutine { todays(routine).routine }
+
+    /// `asToday`, with what the coach's brief says about it: the split's day, and what rest is short when that took sets off.
+    /// `allSets`: the full session anyway.
+    func todays(_ routine: WorkoutRoutine, allSets: Bool = false) -> (routine: WorkoutRoutine, day: FixedSplit.Day?, shortRest: String?) {
+        let session = sessionToday.flatMap { $0.id == routine.id ? $0 : nil }
+        let day = session == nil ? nil : sessionNote(dayOn(.now))
+        let full = session ?? routines.first { $0.id == routine.id } ?? routine
+        guard !allSets, day?.isChanged != true, !profile.isDeloadActive(), let short = shortRest(full) else { return (full, day, nil) }
+        let less = FixedSplit.lighter(full, because: "not enough rest")
+        guard less != full else { return (full, day, nil) }   // cardio, or one set of each
+        return (less, day, short)
+    }
+
+    private func shortRest(_ routine: WorkoutRoutine) -> String? {
+        if dayAfterBigNight { return "big night out last night" }
+        return CoachBrain.shortRest(for: routine, logs: workoutLogs, cardio: cardioSessions, readiness: readiness)
     }
 
     // MARK: MK24.4 — "Going out?": skip a day's session, or move it to a free day this week
@@ -769,6 +790,12 @@ extension PhoneAppStore {
     func demoLockIn() {
         guard Demo.isOn, lockIn == nil, let start = Calendar.current.date(byAdding: .day, value: -9, to: .now) else { return }
         extras.lockIns.append(LockIn(start: start, end: start.addingTimeInterval(27 * 86_400), proteinG: 160, calories: 2800, sleepHours: 8.5))
+    }
+
+    /// Screenshots only: the morning after a short night (MK29.2).
+    func demoShortNight(sore: Bool = false) {
+        guard Demo.isOn else { return }
+        saveCheckIn(ReadinessCheckIn(date: .now, sleepHours: 4.6, soreness: sore ? 3 : 1, energy: 2))
     }
 }
 

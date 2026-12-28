@@ -149,11 +149,11 @@ public enum CoachEngine {
         switch readiness.level {
         case .low:
             let advice = (style == .pushMe || style == .hardTruth || style == .heartbreak)
-                ? "Still train — but keep the weights and drop a set, or start a light session."
-                : "Consider a light session today (one less set, ~10% lighter), or swap in some easy cardio."
+                ? "Still train: a session today has one set less for every muscle. Or start it as a light one."
+                : "A session today has one set less for every muscle. Or start it as a light one (~10% lighter too), or do some easy cardio."
             return CoachInsight(kind: .recovery, title: "Recovery is low today", message: "\(why). \(advice)", priority: 8)
         case .moderate:
-            return CoachInsight(kind: .recovery, title: "Moderately recovered", message: "\(why). Train as planned but don't force extra sets.", priority: 4)
+            return CoachInsight(kind: .recovery, title: "Moderately recovered", message: "\(why). A session today has one set less for every muscle.", priority: 4)
         case .ready:
             return CoachInsight(kind: .recovery, title: "Recovered and ready", message: "\(why). A good day to push for reps.", priority: 1)
         }
