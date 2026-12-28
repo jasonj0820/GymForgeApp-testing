@@ -686,6 +686,14 @@ struct GymForgeChecks {
         check(Set((0..<pool16.count).map { QuotePicker.quote(slot: $0, offset: 0, topics: [.gym, .rest], tough: false).text }).count == pool16.count,
               "no repeats until the pool runs out")
         check(QuotePicker.pool(topics: [.gym], tough: true).contains { $0.tough }, "Tough adds Sergeant Cluck's lines")
+        // MK29.1
+        check(Set(QuoteLibrary.all.map(\.text)).count == QuoteLibrary.all.count, "no quote is in the library twice")
+        CluckStore.defaults.set(["gym"], forKey: "quotes.topics")
+        CluckStore.defaults.removeObject(forKey: "quotes.knowsForHer")
+        check(QuoteSettings.topics == [.gym, .forHer], "topics picked before \"for her\" existed get it")
+        QuoteSettings.topics = [.gym]
+        check(QuoteSettings.topics == [.gym], "…and turning it off sticks")
+        for key in ["quotes.topics", "quotes.knowsForHer"] { CluckStore.defaults.removeObject(forKey: key) }
 
         // MK20: fixed-day split
         do {

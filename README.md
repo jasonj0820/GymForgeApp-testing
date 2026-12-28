@@ -1,8 +1,12 @@
-# Splitday MK29 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK29.1 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK29.1 — quotes: best version of you, for her
+- An 11th quote category with 15 calm lines and 8 from Sergeant Cluck (Tough), all original. It's on from the start, also if you picked your categories before. Add your own in `Widgets/QuoteLibrary.swift` under `.forHer`.
+- Installs over MK29 (same steps, same data).
 
 ## MK29 — for Xcode, one coach, lifts that carry over
 **Install (there's no IPA for this version)**
-1. Open `GymForge.xcodeproj` in Xcode 26. In Settings → Accounts, sign in with your Apple Account. A free one (Personal Team) is enough: MK29 doesn't ask for iCloud or Time Sensitive Notifications, which only a paid team can sign.
+1. Open `GymForge.xcodeproj` in Xcode 26 or 27. In Settings → Accounts, sign in with your Apple Account. A free one (Personal Team) is enough: MK29 doesn't ask for iCloud or Time Sensitive Notifications, which only a paid team can sign.
 2. Click the blue **GymForge** at the top of the file list → under PROJECT, **GymForge** → **Build Settings** → search "Development Team" → pick your team. Once, for all four targets.
 3. Plug in the iPhone, choose the **GymForge** scheme and your iPhone, press Run. The Watch app and the widgets come with it.
 - It's a **separate app** from the sideloaded one (`com.jasonj0820.splitday`). **Move your data first**: in the old app (MK28.2 or later, older exports miss the daily routine) Settings → Backups and devices → Export & import everything → Export, then import that file here. Once it's all there, delete the old app and the Splitday Health Shortcut with its automations. Widgets and other automations (Update Splitday cards, Tick a routine step) belong to the old app: add them again from this one. The automatic backup's folder and passcode need setting again too, and imported speech audio isn't in the export.

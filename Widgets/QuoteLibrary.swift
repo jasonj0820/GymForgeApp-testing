@@ -2,7 +2,7 @@ import Foundation
 
 // MK16 + MK19.3: Expanded motivational quotes library for the Splitday widget and daily notifications.
 enum QuoteTopic: String, CaseIterable, Codable, Identifiable {
-    case discipline, gym, basketball, legends, stoic, career, confidence, lettingGo, wisdom, rest
+    case discipline, gym, basketball, legends, stoic, career, confidence, lettingGo, forHer, wisdom, rest
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum QuoteTopic: String, CaseIterable, Codable, Identifiable {
         case .career: "Study, career & success"
         case .confidence: "Confidence & mental toughness"
         case .lettingGo: "Relationships & letting go"
+        case .forHer: "Best version of you, for her"
         case .wisdom: "Perspective & life wisdom"
         case .rest: "Rest & recovery"
         }
@@ -235,6 +236,35 @@ enum QuoteLibrary {
             "Be your own first priority. Everything else is secondary."
         ], tough: true)
 
+        // MK29.1: Jason's idea, and the first line is his.
+        list += q(.forHer, [
+            "Be the best version of you for her.",
+            "Give her the best of your day, not what's left of it.",
+            "Be as consistent with her as you are with your training.",
+            "Strong enough to lean on, gentle enough to talk to.",
+            "Ask about her day. Remember the answer tomorrow.",
+            "The work you do alone is the steadiness she gets to lean on.",
+            "Become someone she's proud to introduce.",
+            "Phone down when she's talking. That's the whole trick.",
+            "Look after your sleep, your body and your mind. She gets all three.",
+            "Be the calm in her busy week.",
+            "Keep the small promises to her. The big ones start there.",
+            "You don't have to be perfect for her. Just honest, and a little better every month.",
+            "Make her laugh. Make her feel heard. The rest is detail.",
+            "Grow for yourself first. She gets to enjoy the result.",
+            "Build a life you'd be glad to share with her."
+        ])
+        list += q(.forHer, [
+            "She deserves your effort, not your excuses.",
+            "Be the man you said you were on the first date.",
+            "You remember every working set. Remember what she told you on Tuesday.",
+            "Don't tell her you'll change. Let her notice.",
+            "Iron the shirt. Book the table. Be on time.",
+            "One more rep. One more page. One more reason she's glad she said yes.",
+            "Want her to count on you? Be someone you can count on first.",
+            "Tired? So is she. Be kind anyway."
+        ], tough: true)
+
         list += q(.wisdom, [
             "Happiness isn't the absence of problems; it's the ability to deal with them.",
             "Don't measure your 21-year-old chapter with a 17-year-old ruler.",
@@ -322,8 +352,15 @@ enum QuoteSettings {
     private static var defaults: UserDefaults { CluckStore.defaults }
 
     static var topics: Set<QuoteTopic> {
-        get { Set((defaults.stringArray(forKey: "quotes.topics") ?? QuoteTopic.allCases.map(\.rawValue)).compactMap(QuoteTopic.init(rawValue:))) }
-        set { defaults.set(newValue.map(\.rawValue), forKey: "quotes.topics") }
+        get {
+            guard let saved = defaults.stringArray(forKey: "quotes.topics") else { return Set(QuoteTopic.allCases) }
+            // MK29.1: topics you picked before "for her" existed don't include it, so it starts on.
+            return Set(saved.compactMap(QuoteTopic.init(rawValue:))).union(defaults.bool(forKey: "quotes.knowsForHer") ? [] : [.forHer])
+        }
+        set {
+            defaults.set(newValue.map(\.rawValue), forKey: "quotes.topics")
+            defaults.set(true, forKey: "quotes.knowsForHer")
+        }
     }
     static var tough: Bool {
         get { defaults.bool(forKey: "quotes.tough") }

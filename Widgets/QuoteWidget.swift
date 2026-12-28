@@ -55,6 +55,7 @@ struct QuoteBackground: View {
         case .gym, .discipline, .basketball: Color(red: 0.45, green: 0.22, blue: 0.08)
         case .legends: Color(red: 0.48, green: 0.14, blue: 0.14)
         case .lettingGo, .confidence: Color(red: 0.30, green: 0.22, blue: 0.45)
+        case .forHer: Color(red: 0.46, green: 0.16, blue: 0.28)
         case .stoic, .career, .wisdom: Color(red: 0.20, green: 0.24, blue: 0.30)
         case .rest: Color(red: 0.12, green: 0.18, blue: 0.36)
         }

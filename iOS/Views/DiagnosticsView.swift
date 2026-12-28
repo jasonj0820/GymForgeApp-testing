@@ -209,6 +209,8 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
+        Note(icon: "heart", title: "Quotes: best version of you, for her",
+             text: "A new quote category, on from the start. Choose your categories in Settings → Notifications → Topics, tone and the quote widget."),
         Note(icon: "bubble.left.and.text.bubble.right", title: "One coach, one thing at a time",
              text: "It tells you what matters most now and suggests one change. Before a session: the main lift and why. Between sets: how that one went and what's next. On Sunday: how the week was. When sessions are being missed it's about the next one, never about training harder."),
         Note(icon: "arrow.up.forward", title: "Weights that hold",
