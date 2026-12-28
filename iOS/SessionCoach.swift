@@ -375,10 +375,10 @@ enum SessionCoach {
         case .shortRest:
             switch style {
             case .pushMe: return "One set less for every muscle. Make the others count."
-            case .motivating: return "One set less for every muscle today, so make each one a good one."
+            case .motivating: return "One set less for every muscle today. Good sets beat more sets."
             case .analytical: return "One set less for every muscle. Weights as planned."
             case .supportive: return "One set less for every muscle today. That's the smart call."
-            case .hardTruth: return "One set less for every muscle. No excuse for a lazy one, then."
+            case .hardTruth: return "One set less for every muscle. No excuse for a lazy set, then."
             case .heartbreak: return "One set less for every muscle. You showed up anyway. That's the part she never saw."
             }
         }

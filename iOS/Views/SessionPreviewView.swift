@@ -24,7 +24,7 @@ struct StartBriefView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
                 Button { start() } label: {
-                    Text("Let's go").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text(brief.plan.allSets == nil ? "Let's go" : "Let's go · \(brief.plan.totalSets) sets").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
                 if let sets = brief.plan.allSets {

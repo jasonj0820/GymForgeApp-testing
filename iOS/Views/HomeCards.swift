@@ -192,18 +192,18 @@ struct HomeHeroCard: View {
         let routine = store.asToday(session)   // MK29.2: with a set less for every muscle on too little rest
         let recovery = store.readiness.flatMap { $0.suggestLightSession ? $0.score : nil }
         let light = (recovery != nil || store.comebackSuggested) && !store.profile.isDeloadActive()
-        // MK29.2: how the coach's brief starts (the whole of it comes up when you tap Start, and in Preview).
-        let opening = store.sessionPlan(routine, day: split).brief.first
+        // MK29: the coach's brief. MK29.2: the day and the main lift; the whole of it comes up with Start, and in Preview.
+        let brief = store.sessionPlan(routine, day: split).brief
         return VStack(alignment: .leading, spacing: 12) {
             eyebrow(split.map { "Today · \($0.title)" } ?? "Up next", "bolt.fill")
             VStack(alignment: .leading, spacing: 4) {
                 Text(routine.name).font(.title.bold())
                 Text(meta(routine)).font(.subheadline).foregroundStyle(.secondary)
             }
-            if let opening {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("COACH").font(.caption2.weight(.bold)).foregroundStyle(accent)
-                    Text(opening).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("COACH").font(.caption2.weight(.bold)).foregroundStyle(accent)
+                ForEach(brief.prefix(2), id: \.self) { line in
+                    Text(line).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                 }
             }
             blockLine
