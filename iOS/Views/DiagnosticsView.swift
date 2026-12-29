@@ -210,7 +210,7 @@ struct WhatsNewView: View {
 
     static let notes: [Note] = [
         Note(icon: "link", title: "One exercise, every routine",
-             text: "The same exercise on Back Day and Back 1 goes on from the same last weight, however you typed it. Change its weight step, rest or notes in one and the others follow. Adding an exercise offers the ones you have first."),
+             text: "The same exercise on Back Day and Back 1 goes on from the same last weight, however you typed it. Change its weight step, rest or notes in one and the others follow. When you add an exercise, the ones you have come first."),
         Note(icon: "bed.double", title: "Your coach's brief when you tap Start",
              text: "What day it is, whether you're rested, and what that changes. Under 6 hours' sleep, low recovery, a big night, or a muscle that's still tired: one set less for every muscle. Or do them all anyway."),
         Note(icon: "heart", title: "Quotes: best version of you, for her",
