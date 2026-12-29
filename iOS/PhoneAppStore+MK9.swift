@@ -801,6 +801,7 @@ extension PhoneAppStore {
     /// Screenshots only: one pulldown on Back Day and Back 1, typed two ways, only done on Back Day (MK29.3).
     func demoSamePulldown() {
         guard Demo.isOn else { return }
+        if !routines.contains(where: { $0.name == "Back 1" }) { routines.append(SeedData.homeBack1) }
         for (routine, name) in [("Back Day", "Smith machine lat pulldown"), ("Back 1", "Smith Machine Lat Pull Down")] {
             guard let r = routines.firstIndex(where: { $0.name == routine }) else { return }
             routines[r].exercises[0].exercise.name = name

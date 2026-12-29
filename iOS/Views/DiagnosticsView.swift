@@ -379,11 +379,12 @@ struct DemoRoot: View {
             if let routine = store.routines.first { SessionPreviewView(routine: routine).onAppear { store.demoShortNight(sore: true) } }   // MK29.2
         case "same", "same-exercise", "same-add":
             // MK29.3: Back 1 goes on from Back Day's pulldown; its settings; and adding one you have.
-            if let back = store.routines.first(where: { $0.name == "Back 1" }), let lift = back.exercises.first?.exercise {
-                if lift.notes == nil { Color.clear.task { store.demoSamePulldown() } }
-                else if name == "same" { SessionPreviewView(routine: back) }
+            if let back = store.routines.first(where: { $0.name == "Back 1" }), let lift = back.exercises.first?.exercise, lift.notes != nil {
+                if name == "same" { SessionPreviewView(routine: back) }
                 else if name == "same-exercise" { ExerciseEditorView(exercise: lift) { _ in } }
                 else { ExercisePickerSheet(title: "Add exercise", suggestions: []) { _, _ in } }
+            } else {
+                Color.clear.task { store.demoSamePulldown() }
             }
         case "lift":
             if let exercise = store.progressExercises.first(where: { $0.name == "Leg Press" }) ?? store.progressExercises.first {
