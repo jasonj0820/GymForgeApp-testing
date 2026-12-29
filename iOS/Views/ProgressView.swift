@@ -168,7 +168,7 @@ struct LiftHistoryIndex {
     /// or by name, oldest first.
     func history(for exercise: ExerciseDefinition) -> [ExerciseHistoryPoint] {
         var first: [UUID: Entry] = [:]
-        for entry in (byID[exercise.id] ?? []) + (byKey[exercise.historyKey] ?? []) {
+        for entry in ([exercise.id] + (exercise.sameAs ?? [])).flatMap({ byID[$0] ?? [] }) + (byKey[exercise.historyKey] ?? []) {
             if let existing = first[entry.point.workoutID], existing.order <= entry.order { continue }
             first[entry.point.workoutID] = entry
         }
@@ -227,13 +227,14 @@ struct ExerciseProgressView: View {
         // MK29: a lift on other kit (Smith bench) is one line with its usual one (bench).
         let index = LiftHistoryIndex(store.progressLogs)
         let links = store.liftLinks
-        let trends = store.progressExercises.filter { links[$0.historyKey] == nil }
+        let exercises = store.progressExercises
+        let trends = exercises.filter { links[$0.historyKey] == nil }
             .map { LiftTrends.make($0, history: index.history(for: $0), range: range, atypical: atypical) }
             .filter { $0.latest != nil }
         let query = search.trimmingCharacters(in: .whitespaces)
         let shown = query.isEmpty ? trends : trends.filter { trend in
             trend.exercise.name.localizedCaseInsensitiveContains(query)
-                || links.contains { $0.value.usualKey == trend.exercise.historyKey && $0.key.localizedCaseInsensitiveContains(query) }
+                || exercises.contains { links[$0.historyKey]?.usualKey == trend.exercise.historyKey && $0.name.localizedCaseInsensitiveContains(query) }
         }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {

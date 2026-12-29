@@ -209,6 +209,8 @@ struct WhatsNewView: View {
     }
 
     static let notes: [Note] = [
+        Note(icon: "link", title: "One exercise, every routine",
+             text: "The same exercise on Back Day and Back 1 goes on from the same last weight, however you typed it. Change its weight step, rest or notes in one and the others follow. Adding an exercise offers the ones you have first."),
         Note(icon: "bed.double", title: "Your coach's brief when you tap Start",
              text: "What day it is, whether you're rested, and what that changes. Under 6 hours' sleep, low recovery, a big night, or a muscle that's still tired: one set less for every muscle. Or do them all anyway."),
         Note(icon: "heart", title: "Quotes: best version of you, for her",
@@ -375,6 +377,14 @@ struct DemoRoot: View {
         case "month": MonthlyReportView()
         case "preview":
             if let routine = store.routines.first { SessionPreviewView(routine: routine).onAppear { store.demoShortNight(sore: true) } }   // MK29.2
+        case "same", "same-exercise", "same-add":
+            // MK29.3: Back 1 goes on from Back Day's pulldown; its settings; and adding one you have.
+            if let back = store.routines.first(where: { $0.name == "Back 1" }), let lift = back.exercises.first?.exercise {
+                if lift.notes == nil { Color.clear.task { store.demoSamePulldown() } }
+                else if name == "same" { SessionPreviewView(routine: back) }
+                else if name == "same-exercise" { ExerciseEditorView(exercise: lift) { _ in } }
+                else { ExercisePickerSheet(title: "Add exercise", suggestions: []) { _, _ in } }
+            }
         case "lift":
             if let exercise = store.progressExercises.first(where: { $0.name == "Leg Press" }) ?? store.progressExercises.first {
                 LiftDetailView(exercise: exercise, range: .threeMonths)

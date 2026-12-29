@@ -89,7 +89,7 @@ struct DataIssue: Identifiable, Equatable {
             case .duplicate: return "Same routine, started within two minutes, with the same sets."
             case .empty: return "Saved with no sets in them."
             case .orphan: return "Days in Plan week that point at a deleted routine."
-            case .lookalike: return "Names that differ only in spelling don't share history, so progress is split between them. Rename one in its routine to join them."
+            case .lookalike: return "Probably one exercise, but they don't share history, so progress is split between them. Give both the same name in their routines to join them."
             }
         }
     }

@@ -175,6 +175,85 @@ public extension Array where Element == WorkoutLog {
     }
 }
 
+// MARK: - MK29.3: one exercise in several routines
+
+public extension ExerciseDefinition {
+    /// What an exercise has in common everywhere: its weight step, rest, notes, cues and what its weight means. Sets and reps
+    /// are each routine's own. `old`: take only what changed in `other` since then.
+    mutating func takeSettings(of other: ExerciseDefinition, changedSince old: ExerciseDefinition? = nil) {
+        func take<Value: Equatable>(_ field: WritableKeyPath<ExerciseDefinition, Value>) {
+            if let old, old[keyPath: field] == other[keyPath: field] { return }
+            self[keyPath: field] = other[keyPath: field]
+        }
+        take(\.weightIncrementKg)
+        take(\.restSeconds)
+        take(\.load)
+        take(\.notes)
+        take(\.formCues)
+    }
+}
+
+public extension Array where Element == WorkoutRoutine {
+    /// Every exercise, swap options too.
+    private mutating func updateExercises(_ change: (inout ExerciseDefinition) -> Void) {
+        for r in indices {
+            for e in self[r].exercises.indices {
+                change(&self[r].exercises[e].exercise)
+                self[r].exercises[e].exercise.alternatives = self[r].exercises[e].exercise.alternatives?.map { option in
+                    var option = option
+                    change(&option)
+                    return option
+                }
+            }
+        }
+    }
+
+    /// A setting changed in one routine changes in the others that have the exercise. One that's new to a routine (or renamed
+    /// to an exercise you have) starts with the settings you use. `old`: the routines before the change.
+    mutating func shareSettings(since old: [WorkoutRoutine]) {
+        let known = old.flatMap(\.allExercises)
+        for exercise in flatMap(\.allExercises) {
+            let key = exercise.historyKey
+            if let was = known.first(where: { $0.id == exercise.id }), was.historyKey == key {
+                guard was != exercise else { continue }
+                updateExercises { if $0.historyKey == key { $0.takeSettings(of: exercise, changedSince: was) } }
+            } else if let mine = known.first(where: { $0.historyKey == key }) {
+                updateExercises { if $0.id == exercise.id { $0.takeSettings(of: mine) } }
+            }
+        }
+    }
+
+    /// Where the same exercise still has different settings: the ones from the routine you did it in last. Notes that differ stay.
+    mutating func joinSettings(logs: [WorkoutLog]) {
+        var last: [String: UUID] = [:]
+        for log in logs.sorted(by: { $0.startedAt < $1.startedAt }).flatMap(\.exercises) { last[ExerciseLog.key(for: log.exerciseName)] = log.exerciseID }
+        for (key, same) in Dictionary(grouping: flatMap(\.allExercises), by: \.historyKey) where same.count > 1 {
+            var shared = same.first { $0.id == last[key] } ?? same[0]
+            shared.notes = shared.notes ?? same.compactMap(\.notes).first
+            shared.formCues = shared.formCues ?? same.compactMap(\.formCues).first
+            updateExercises { exercise in
+                guard exercise.historyKey == key else { return }
+                let own = exercise
+                exercise.takeSettings(of: shared)
+                exercise.notes = own.notes ?? shared.notes
+                exercise.formCues = own.formCues ?? shared.formCues
+            }
+        }
+    }
+
+    /// Renamed in two routines to the same exercise, with nothing logged under that name yet: what each has from before the
+    /// rename counts for both, so one doesn't go on from last time while the other starts as new.
+    mutating func joinHistory(logs: [WorkoutLog]) {
+        let logged = Set(logs.flatMap(\.exercises).map { ExerciseLog.key(for: $0.exerciseName) })
+        let ids = Dictionary(grouping: flatMap(\.allExercises), by: \.historyKey).mapValues { Set($0.map(\.id)) }
+        updateExercises { exercise in
+            var others = (ids[exercise.historyKey] ?? []).subtracting([exercise.id])
+            if logged.contains(exercise.historyKey) { others.formIntersection(exercise.sameAs ?? []) }
+            exercise.sameAs = others.isEmpty ? nil : others
+        }
+    }
+}
+
 // MARK: - MK29: "100 kg? You usually do 50"
 
 /// A set far above what you usually do, asked about before it's logged.

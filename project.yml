@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1"
     # MK29: raise it with each version (date and time), so iOS re-reads the widget list and a safety copy is kept.
-    CURRENT_PROJECT_VERSION: "202612282200"
+    CURRENT_PROJECT_VERSION: "202612291900"
     CODE_SIGN_STYLE: Automatic
 
 targets:

@@ -1,4 +1,12 @@
-# Splitday MK29.2 — gym and daily routine in one app (iPhone + Apple Watch)
+# Splitday MK29.3 — gym and daily routine in one app (iPhone + Apple Watch)
+
+## MK29.3 — the same exercise in two routines is one exercise
+- Fixed: a "Smith machine lat pulldown" in Back Day and in Back 1 didn't know about each other. Exercises are matched by name, and the name had to be typed again in each routine; one letter different and the second one said "New exercise!". Now the words count, not how they're typed (`ExerciseLog.key`): "Smith Machine Lat Pull Down", "Lat Pulldown" with "Smith machine" as its machine, and "Smith lat pulldowns" are the same lift. Another word (wide grip, incline, cable) still makes it another one.
+- Also fixed: renamed to the same exercise in both, one went on from its old sets and the other started as new. Now both have them.
+- **Shared**: last weight, targets, records, the progress chart, and now the weight step, rest, notes, form cues and what the weight means. Change one in any routine and the others follow, also when the coach changes it. **Each routine's own**: sets and reps.
+- The first time it opens, exercises you already have twice get the settings of the routine you did last (notes are filled in where there's none, never replaced) and records are worked out again across both. Your log isn't rewritten.
+- **Add exercise** in a routine opens the list instead of an empty form: the ones you have are first in their body part, with the routines they're in. An exercise's page says where else it is.
+- Installs over MK29, MK29.1 and MK29.2 (same steps, same data).
 
 ## MK29.2 — your coach's brief before you start
 - **Start** opens the brief first: what day it is, whether you've had enough rest, what that changes, then the main lift and how hard to push. "Chest day. Not enough rest: only 4.6 h sleep. One set less for every muscle." **Let's go** opens the workout. The Preview has the whole brief already, so its Start goes straight in.

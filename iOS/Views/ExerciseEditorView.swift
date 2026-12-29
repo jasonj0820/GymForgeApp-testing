@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ExerciseEditorView: View {
+    @EnvironmentObject private var store: PhoneAppStore
     @Environment(\.dismiss) private var dismiss
     @State var exercise: ExerciseDefinition
     /// False when editing a preset swap (swaps can't have their own swaps).
@@ -48,8 +49,16 @@ struct ExerciseEditorView: View {
             } header: {
                 Text("Exercise")
             } footer: {
-                if exercise.isAssisted {
-                    Text("Assisted exercise: the weight is the machine's help, so LESS weight is harder. Progression takes assistance away when you hit the top of the rep range, and a PR is your least assistance ever.")
+                // MK29.3
+                let others = store.routineNames(with: exercise, besides: exercise.id)
+                VStack(alignment: .leading, spacing: 6) {
+                    if !others.isEmpty {
+                        Label("Also in \(others.formatted(.list(type: .and))): same last weight, records, weight step, rest and notes. Sets and reps are each routine's own.",
+                              systemImage: "link")
+                    }
+                    if exercise.isAssisted {
+                        Text("Assisted exercise: the weight is the machine's help, so LESS weight is harder. Progression takes assistance away when you hit the top of the rep range, and a PR is your least assistance ever.")
+                    }
                 }
             }
 

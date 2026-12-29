@@ -151,6 +151,18 @@ public struct GymExtras: Codable, Equatable {
         liftLinks = try c.decodeIfPresent([String: LiftLinkChoice].self, forKey: .liftLinks) ?? [:]
         skipReasons = try c.decodeIfPresent([SkipReason].self, forKey: .skipReasons) ?? []
         skipVerdicts = try c.decodeIfPresent([SkipVerdict].self, forKey: .skipVerdicts) ?? []
+        // MK29.3: saved under the exercise's name as it was typed then.
+        func rekeyed<Value>(_ all: [String: Value]) -> [String: Value] {
+            Dictionary(all.sorted { $0.key < $1.key }.map { (ExerciseLog.key(for: $0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        }
+        equivalents = rekeyed(equivalents)
+        liftGoals = rekeyed(liftGoals)
+        liftLinks = rekeyed(liftLinks).filter { $0.value.link?.usualKey != $0.key }   // two spellings linked to each other: one lift now
+        for index in painFlags.indices { painFlags[index].exerciseKey = ExerciseLog.key(for: painFlags[index].exerciseKey) }
+        for index in suggestions.indices {
+            guard let key = suggestions[index].exerciseKey, !key.hasPrefix("muscle:") else { continue }
+            suggestions[index].exerciseKey = ExerciseLog.key(for: key)
+        }
     }
 
     /// MK26: the reason given for skipping `date`'s session, if any.

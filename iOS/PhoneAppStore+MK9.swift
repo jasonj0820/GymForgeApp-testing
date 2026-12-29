@@ -797,6 +797,19 @@ extension PhoneAppStore {
         guard Demo.isOn else { return }
         saveCheckIn(ReadinessCheckIn(date: .now, sleepHours: 4.6, soreness: sore ? 3 : 1, energy: 2))
     }
+
+    /// Screenshots only: one pulldown on Back Day and Back 1, typed two ways, only done on Back Day (MK29.3).
+    func demoSamePulldown() {
+        guard Demo.isOn else { return }
+        for (routine, name) in [("Back Day", "Smith machine lat pulldown"), ("Back 1", "Smith Machine Lat Pull Down")] {
+            guard let r = routines.firstIndex(where: { $0.name == routine }) else { return }
+            routines[r].exercises[0].exercise.name = name
+            persistAndSync()
+        }
+        guard let r = routines.firstIndex(where: { $0.name == "Back Day" }) else { return }
+        routines[r].exercises[0].exercise.weightIncrementKg = 5
+        updateNote(exerciseID: routines[r].exercises[0].exercise.id, text: "Pin 7, knees under the pad.")
+    }
 }
 
 // MARK: - MK26: why a session was skipped, and the end-of-week verdict

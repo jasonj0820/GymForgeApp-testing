@@ -105,6 +105,8 @@ final class PhoneAppStore: ObservableObject {
     private var restBuzzTask: Task<Void, Never>?
     private var restBuzzEnd: Date?
     private var hadLocalData = false
+    /// MK29.3: the routines as last saved, to see which exercise changed.
+    private var settled: [WorkoutRoutine] = []
     /// Workouts cancelled or ended with nothing logged: late updates for them are ignored.
     private var endedWorkoutIDs = Set<UUID>()
     /// On a fresh install, don't back up (and overwrite iCloud) until we've checked for a backup to restore.
@@ -129,6 +131,7 @@ final class PhoneAppStore: ObservableObject {
         addLightLegsRoutine()   // MK27
         addHomeSplitRoutines()   // MK27.1
         dropSplitPlans()   // MK28
+        joinSameExercises()   // MK29.3
 
         // Nested ObservableObjects: forward their changes so views refresh.
         watchBridge.objectWillChange
@@ -654,6 +657,24 @@ final class PhoneAppStore: ObservableObject {
         if extras.dayPlans.count != before { persistAndSync() }
     }
 
+    /// MK29.3, one-time: an exercise you have in two routines, spelled differently or not, is one: its settings are the same in
+    /// both, and its records are worked out again across all of its sessions.
+    private func joinSameExercises() {
+        settled = routines
+        let key = "migration.sameExercise29_3"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        joinExercises()
+        persistAndSync()
+    }
+
+    private func joinExercises() {
+        routines.joinSettings(logs: workoutLogs)
+        routines.joinHistory(logs: workoutLogs)
+        settled = routines
+        workoutLogs = withRecords(workoutLogs)
+    }
+
     /// MK27, one-time: Sunday's light legs routine for the six-day split (unless there's one already).
     private func addLightLegsRoutine() {
         let key = "migration.lightLegs27"
@@ -946,6 +967,7 @@ final class PhoneAppStore: ObservableObject {
         healthKit.setLocalSleep(extras.manualSleep)
         cardioSessions = snapshot.cardioSessions ?? []
         ensurePhaseRecord()
+        joinExercises()   // MK29.3: a backup from before
         save()
         pushSnapshotToWatch()
         rescheduleReminders()
@@ -1551,6 +1573,14 @@ final class PhoneAppStore: ObservableObject {
     }
 
     func persistAndSync() {
+        if routines != settled {
+            // MK29.3: whatever changed an exercise (you, the coach, a new routine), it's the same in every routine that has it.
+            var shared = routines
+            shared.shareSettings(since: settled)
+            shared.joinHistory(logs: workoutLogs)
+            settled = shared
+            if shared != routines { routines = shared }
+        }
         save()
         pushSnapshotToWatch()
     }

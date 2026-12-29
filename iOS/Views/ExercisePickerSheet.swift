@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// MK10.1: pick an exercise — the coach's suggestions first, then the whole library (searchable,
-/// by body part), or type your own.
+/// by body part), or type your own. MK29.3: the ones you have in a routine come first in their body part.
 struct ExercisePickerSheet: View {
+    @EnvironmentObject private var store: PhoneAppStore
     @Environment(\.dismiss) private var dismiss
     let title: String
     let suggestions: [String]
@@ -16,17 +17,25 @@ struct ExercisePickerSheet: View {
     private var matches: [ExerciseProfile] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return ExerciseLibrary.all }
+        let key = ExerciseLog.key(for: query)
         return ExerciseLibrary.all.filter { profile in
-            profile.name.lowercased().contains(query) || profile.keywords.contains { $0.contains(query) }
+            profile.name.lowercased().contains(query) || ExerciseLog.key(for: profile.name) == key || profile.keywords.contains { $0.contains(query) }
                 || profile.muscles.keys.contains { $0.title.lowercased().contains(query) }
         }
     }
 
-    private var categories: [ExerciseCategory] {
-        ExerciseCategory.allCases.filter { category in matches.contains { $0.category == category } }
+    /// Yours, by the search text or the same exercise typed differently.
+    private var mine: [ExerciseDefinition] {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return store.uniqueExercises }
+        let key = ExerciseLog.key(for: query)
+        return store.uniqueExercises.filter { $0.historyKey == key || $0.loggedName.localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
+        let mine = mine
+        let known = Set(mine.map(\.historyKey))
+        let library = matches.filter { !known.contains(ExerciseLog.key(for: $0.name)) }
         List {
             if showRoutineToggle {
                 Section {
@@ -36,7 +45,9 @@ struct ExercisePickerSheet: View {
                 }
             }
             let typed = search.trimmingCharacters(in: .whitespaces)
-            if !typed.isEmpty, !ExerciseLibrary.all.contains(where: { $0.name.lowercased() == typed.lowercased() }) {
+            let typedKey = ExerciseLog.key(for: typed)
+            if !typed.isEmpty, !known.contains(typedKey),
+               !ExerciseLibrary.all.contains(where: { ExerciseLog.key(for: $0.name) == typedKey }) {
                 Section {
                     Button {
                         pick(typed)
@@ -56,10 +67,23 @@ struct ExercisePickerSheet: View {
                     }
                 }
             }
-            ForEach(categories) { category in
-                Section(category.title) {
-                    ForEach(matches.filter { $0.category == category }, id: \.name) { profile in
-                        row(profile, name: profile.name)
+            ForEach(ExerciseCategory.allCases) { category in
+                // Typed by hand and never given a body part: by its name.
+                let yours = mine.filter { ($0.category == .other ? ExerciseCategory.guess(from: $0.name) : $0.category) == category }
+                let others = library.filter { $0.category == category }
+                if !yours.isEmpty || !others.isEmpty {
+                    Section(category.title) {
+                        ForEach(yours, id: \.historyKey) { exercise in
+                            Button { pick(exercise.loggedName) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(exercise.loggedName).foregroundStyle(.primary)
+                                    Text("In " + store.routineNames(with: exercise).formatted(.list(type: .and)))
+                                        .font(.caption)
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                        }
+                        ForEach(others, id: \.name) { profile in row(profile, name: profile.name) }
                     }
                 }
             }

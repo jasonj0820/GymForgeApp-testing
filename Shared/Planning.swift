@@ -315,7 +315,7 @@ public extension ActiveWorkoutState {
     /// MK24.6: the way today's plan aims from: today's variation (grip, stance…), or the usual way ("") when
     /// "Same weight" is on for that exercise.
     func plannedWay(for exercise: ExerciseDefinition) -> String {
-        sameWeight?.contains(exercise.id) == true ? "" : ExerciseLog.key(for: variations?[exercise.id] ?? "")
+        sameWeight?.contains(exercise.id) == true ? "" : ExerciseLog.variationKey(for: variations?[exercise.id])
     }
 
     /// MK24.6: the last session done that way. A different grip keeps its own weight, so it never borrows another

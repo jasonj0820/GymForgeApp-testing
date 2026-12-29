@@ -1664,6 +1664,102 @@ struct GymForgeChecks {
         check([weight(78.35, 0)].without(live).isEmpty, "a weigh-in saved from a Health reading counts once")
         check([weight(78.9, 0), weight(78.35, 86_400)].without(live).count == 2, "another weight, or the same one another day, is its own reading")
 
+        // MK29.3: the same exercise in two routines is one, however it's typed.
+        let typed293 = ["Smith machine lat pulldown", "smith machine lat pull down ", "Smith Machine Lat Pull-Downs", "Smith Lat Pulldown",
+                        "Lat Pulldown Smith Machine", "Lat Pulldown (Smith machine)", "Lat pulldown on smith machine", "Smith machine pulldown"]
+        check(Set(typed293.map(ExerciseLog.key)).count == 1, "one pulldown, eight ways to type it — got \(Set(typed293.map(ExerciseLog.key)))")
+        let apart293 = [typed293[0], "Lat Pulldown", "Machine Pulldown", "Wide Grip Lat Pulldown", "Straight-Arm Pulldown", "Assisted Pull-up", "Pull-up",
+                        "Cable Fly (Low to High)", "Cable Fly (High to Low)", "Incline Smith Press", "Smith Press", "", "💪", "🏋️"]
+        check(Set(apart293.map(ExerciseLog.key)).count == apart293.count, "other lifts stay their own")
+        let all293 = ExerciseLibrary.all.map(\.name)
+        check(Set(all293.map(ExerciseLog.key)).count == all293.count, "no two library exercises become one")
+        check((typed293 + apart293 + all293 + ["Push-ups", "Up-right row", "Down dog"]).map(ExerciseLog.key).allSatisfy { ExerciseLog.key(for: $0) == $0 },
+              "a saved name key reads back as itself")
+        check(ExerciseLog.variationKey(for: " Wide grip") == "wide grip" && ExerciseLog.variationKey(for: "3-1-1") != ExerciseLog.variationKey(for: "1-1-3")
+              && ExerciseLog.variationKey(for: nil).isEmpty, "grips and tempos still count as typed")
+
+        // Last time in one is last time in the other.
+        func pulldown293(_ name: String, sets: Int = 3) -> ExerciseDefinition {
+            ExerciseDefinition(name: name, category: .back, repMin: 8, repMax: 12, defaultSets: sets, restSeconds: 120, weightIncrementKg: 2.5)
+        }
+        func routine293(_ name: String, _ exercise: ExerciseDefinition) -> WorkoutRoutine {
+            WorkoutRoutine(name: name, exercises: [RoutineExercise(exercise: exercise, order: 0)])
+        }
+        func session293(_ exercise: ExerciseDefinition, as name: String? = nil, _ kg: Double, daysAgo: Double) -> WorkoutLog {
+            var done = log(exercise, [(kg, 10), (kg, 10), (kg, 9)])
+            done.exerciseName = name ?? exercise.name
+            let date = now.addingTimeInterval(-daysAgo * 86_400)
+            return WorkoutLog(routineID: UUID(), routineName: "Back", startedAt: date, endedAt: date.addingTimeInterval(3600), exercises: [done])
+        }
+        let day293 = pulldown293("Smith machine lat pulldown"), back1 = pulldown293("Smith Machine Lat Pull Down", sets: 4)
+        let done293 = [session293(day293, 45, daysAgo: 2)]
+        let next293 = ActiveWorkoutState(routine: routine293("Back 1", back1))
+        check(next293.setPlan(for: next293.routine.exercises[0], logs: done293).targets.map(\.weightKg) == [45, 45, 45, 45],
+              "45 kg on Back Day is Back 1's last time, on its own 4 sets")
+        check(done293.personalBests(for: back1).heaviestWeightKg == 45, "…and its record to beat")
+
+        // Both renamed from "Lat Pulldown", nothing logged under the new name yet: the one with history shares it.
+        var renamed293 = [routine293("Back Day", day293), routine293("Back 1", back1)]
+        let old293 = [session293(day293, as: "Lat Pulldown", 45, daysAgo: 2)]
+        check(old293.previousLog(for: back1) == nil, "(before: one goes on from 45 kg, the other is new)")
+        renamed293.joinHistory(logs: old293)
+        check(old293.previousLog(for: renamed293[1].exercises[0].exercise)?.bestWeightKg == 45
+              && old293.previousLog(for: renamed293[0].exercises[0].exercise)?.bestWeightKg == 45, "renamed in both: both go on from 45 kg")
+        renamed293.joinHistory(logs: old293 + [session293(back1, 50, daysAgo: 1)])
+        check(renamed293[1].exercises[0].exercise.sameAs == [day293.id], "…and still do after the first session under the new name")
+        renamed293[0].exercises[0].exercise.name = "Seated Cable Row"
+        renamed293.joinHistory(logs: old293 + [session293(back1, 50, daysAgo: 1)])
+        check(renamed293[1].exercises[0].exercise.sameAs == nil, "renamed to another exercise: no longer shared")
+        // An exercise with sessions under its name doesn't take in what the other was before.
+        var clean293 = [routine293("Chest 1", day293), routine293("Chest 2", back1)]
+        clean293.joinHistory(logs: old293 + [session293(back1, 30, daysAgo: 5)])
+        check(clean293[1].exercises[0].exercise.sameAs == nil, "a lift with its own sessions stays clean")
+
+        // Settings: a change goes to the others, and only what changed.
+        var shared293 = [routine293("Back Day", day293), routine293("Back 1", back1)]
+        shared293[1].exercises[0].exercise.notes = "Elbows down."
+        let before293 = shared293
+        shared293[0].exercises[0].exercise.weightIncrementKg = 5
+        shared293[0].exercises[0].exercise.restSeconds = 150
+        shared293[0].exercises[0].exercise.defaultSets = 2
+        shared293[0].exercises[0].exercise.repMax = 10
+        shared293.shareSettings(since: before293)
+        let other293 = shared293[1].exercises[0].exercise
+        check(other293.weightIncrementKg == 5 && other293.restSeconds == 150, "a new weight step and rest go to the other routine")
+        check(other293.defaultSets == 4 && other293.repMax == 12 && other293.notes == "Elbows down." && other293.id == back1.id && other293.name == back1.name,
+              "its sets, reps, name and note stay")
+        let noted293 = shared293
+        shared293[0].exercises[0].exercise.notes = "Pin 7"
+        shared293.shareSettings(since: noted293)
+        check(shared293[1].exercises[0].exercise.notes == "Pin 7", "a new note too")
+        let without293 = shared293
+        shared293.append(routine293("Back 2", pulldown293("Smith Lat Pulldown")))
+        shared293.shareSettings(since: without293)
+        check(shared293[2].exercises[0].exercise.weightIncrementKg == 5 && shared293[2].exercises[0].exercise.notes == "Pin 7", "added to a third: set up as you have it")
+        let settled293 = shared293
+        shared293.shareSettings(since: settled293)
+        check(shared293 == settled293, "nothing changed: nothing to share")
+        // The first time: from the one done last; a note is filled in, never replaced.
+        var first293 = [routine293("Back Day", day293), routine293("Back 1", back1), routine293("Back 2", pulldown293("Smith Lat Pulldown"))]
+        first293[0].exercises[0].exercise.notes = "Pin 7"
+        first293[1].exercises[0].exercise.restSeconds = 90
+        first293[2].exercises[0].exercise.notes = "Slow"
+        first293.joinSettings(logs: [session293(day293, 45, daysAgo: 4), session293(back1, 45, daysAgo: 1)])
+        check(first293.map { $0.exercises[0].exercise.restSeconds } == [90, 90, 90], "the rest from the routine done last")
+        check(first293.map { $0.exercises[0].exercise.notes } == ["Pin 7", "Pin 7", "Slow"], "notes: filled in where there's none, never replaced")
+
+        // What was saved under the old spelling moves along.
+        var extras293 = GymExtras()
+        extras293.liftGoals = ["smith machine lat pulldown": 60]
+        extras293.equivalents = ["bench press": WeightEquivalent(usualKg: 39, hereKg: 32)]
+        extras293.liftLinks = ["smith machine lat pull down": LiftLinkChoice(link: LiftLink(usualName: "Smith Lat Pulldown", hereKg: 50, usualKg: 45)),
+                               "smith machine bench press": LiftLinkChoice(link: LiftLink(usualName: "Bench Press", hereKg: 60, usualKg: 50))]
+        extras293.suggestions = [CoachSuggestion(exerciseKey: "muscle:chest", text: "", kind: .addSet), CoachSuggestion(exerciseKey: "seated cable row", text: "", kind: .other)]
+        let moved293 = (try? JSONEncoder.gymForge.encode(extras293)).flatMap { try? JSONDecoder.gymForge.decode(GymExtras.self, from: $0) }
+        check(moved293?.liftGoals[day293.historyKey] == 60 && moved293?.equivalents[ExerciseLog.key(for: "Bench Press")] != nil, "goals and equivalent weights are found again")
+        check(moved293.map { Array($0.liftLinks.keys) } == [ExerciseLog.key(for: "Smith Bench Press")], "links too; two spellings linked to each other are simply one lift")
+        check(moved293?.suggestions.map(\.exerciseKey) == ["muscle:chest", ExerciseLog.key(for: "Seated Cable Row")], "and the coach's suggestions")
+
         print("PASS: all GymForge checks")
     }
 }

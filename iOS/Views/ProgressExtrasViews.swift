@@ -6,7 +6,7 @@ import SwiftUI
 /// History keys of pinned lifts, one per line in @AppStorage.
 enum PinnedLifts {
     static let key = "progress.pinned"
-    static func keys(_ raw: String) -> Set<String> { Set(raw.split(separator: "\n").map(String.init)) }
+    static func keys(_ raw: String) -> Set<String> { Set(raw.split(separator: "\n").map { ExerciseLog.key(for: String($0)) }) }
     static func toggled(_ key: String, in raw: String) -> String {
         var all = keys(raw)
         if all.contains(key) { all.remove(key) } else { all.insert(key) }

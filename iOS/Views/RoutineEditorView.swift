@@ -87,14 +87,12 @@ struct RoutineEditorView: View {
         }
         .sheet(isPresented: $showingAddExercise) {
             NavigationStack {
-                ExerciseEditorView(exercise: ExerciseDefinition(name: "", category: .other)) { exercise in
+                // MK29.3: picked, not typed: the same exercise in two routines stays the same one.
+                ExercisePickerSheet(title: "Add exercise",
+                                    suggestions: ExerciseLibrary.addSuggestions(for: routine, home: store.extras.trainingAtHome)) { name, _ in
+                    guard let exercise = store.makeExercise(named: name) else { return }
                     routine.exercises.append(RoutineExercise(exercise: exercise, order: routine.exercises.count))
                     saveIfExisting()
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { showingAddExercise = false }
-                    }
                 }
             }
         }
@@ -112,6 +110,8 @@ struct RoutineEditorView: View {
         guard store.routines.contains(where: { $0.id == routine.id }),
               !routine.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         store.updateRoutine(routine)
+        // MK29.3: with what it shares with your other routines, or the next save here would undo that.
+        if let saved = store.routines.first(where: { $0.id == routine.id }) { routine = saved }
     }
 
     private func renumber() {

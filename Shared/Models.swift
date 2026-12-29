@@ -58,6 +58,9 @@ public struct ExerciseDefinition: Identifiable, Codable, Hashable {
     public var load: LoadConvention?
     /// MK29: today's last set goes to failure (the split's make-up days), so its target says so too.
     public var lastSetToFailure: Bool?
+    /// MK29.3: the same exercise in your other routines, by ID, so the sets it has from before a rename count here too.
+    /// Kept by `joinHistory`.
+    public var sameAs: Set<UUID>?
 
     public init(
         id: UUID = UUID(),
@@ -87,7 +90,8 @@ public struct ExerciseDefinition: Identifiable, Codable, Hashable {
         self.formCues = formCues
     }
 
-    /// Exercises with the same name share history across routines (e.g. "Incline Press" on Chest Day and Upper Day).
+    /// Exercises with the same name share history across routines (e.g. "Incline Press" on Chest Day and Upper Day),
+    /// however it's spelled (see `ExerciseLog.key`).
     public var historyKey: String { ExerciseLog.key(for: loggedName) }
     public var isCardio: Bool { category == .cardio }
     /// Assisted machines (e.g. Assisted Pull-up): the weight is help, so LESS weight = harder.
@@ -315,7 +319,7 @@ public struct ExerciseLog: Identifiable, Codable, Hashable {
     }
 
     public func matches(_ exercise: ExerciseDefinition) -> Bool {
-        exerciseID == exercise.id || ExerciseLog.key(for: exerciseName) == exercise.historyKey
+        exerciseID == exercise.id || ExerciseLog.key(for: exerciseName) == exercise.historyKey || exercise.sameAs?.contains(exerciseID) == true
     }
 
     /// Same exercise AND same variation (no note = the usual way), so wide grip isn't compared with narrow.
@@ -340,7 +344,9 @@ public struct ExerciseLog: Identifiable, Codable, Hashable {
         return copy.sets.isEmpty ? nil : copy
     }
 
-    public var variationKey: String { ExerciseLog.key(for: variation ?? "") }
+    public var variationKey: String { ExerciseLog.variationKey(for: variation) }
+    /// A grip or stance counts exactly as typed.
+    public static func variationKey(for text: String?) -> String { (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
     /// MK17: strength trends keep each variation separate ("bench press|wide grip"), so a planned grip
     /// or tempo change is never read as strength going up or down.
@@ -362,13 +368,36 @@ public struct ExerciseLog: Identifiable, Codable, Hashable {
     private static var keys: [String: String] = [:]
     private static let keyLock = NSLock()
 
+    /// MK29.3: the same words are the same exercise, however they're typed: "Smith machine lat pull down", "Lat Pulldowns on
+    /// Smith Machine", and "Lat Pulldown" with "Smith machine" as its machine. Any other word makes it another lift.
     public static func key(for name: String) -> String {
         keyLock.lock()
         defer { keyLock.unlock() }
         if let known = keys[name] { return known }
-        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var words: [String] = []
+        for part in name.lowercased().filter({ $0 != "'" && $0 != "’" }).split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        where !["on", "with", "the"].contains(part) {
+            let word = singular(String(part))
+            // "pull down", "chin up": one word.
+            if ["up", "down"].contains(word) || words == ["up"] || words == ["down"], let last = words.popLast() {
+                words.append(last + word)
+            } else {
+                words.append(word)
+            }
+        }
+        if words.contains("smith") { words.removeAll { $0 == "machine" } }
+        if words.contains("pulldown") { words.removeAll { $0 == "lat" } }
+        // "Low to high" isn't "high to low": only there the order counts.
+        if !words.contains("to") { words = Set(words).sorted() }
+        let key = words.isEmpty ? name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() : words.joined(separator: " ")
         keys[name] = key
         return key
+    }
+
+    private static func singular(_ word: String) -> String {
+        if let same = ["ups": "up", "abs": "ab", "calves": "calf", "flye": "fly", "flyes": "fly", "flies": "fly", "db": "dumbbell", "bb": "barbell"][word] { return same }
+        if word.hasSuffix("sses") || word.hasSuffix("ches") { return String(word.dropLast(2)) }
+        return word.count > 3 && word.hasSuffix("s") && !word.hasSuffix("ss") ? String(word.dropLast()) : word
     }
 }
 
@@ -1016,7 +1045,7 @@ public extension ActiveWorkoutState {
         var all = variations ?? [:]
         let clean = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // MK24.6: a different way starts from its own weight again ("Same weight" is per grip).
-        if ExerciseLog.key(for: all[exerciseID] ?? "") != ExerciseLog.key(for: clean) { removeSameWeight(exerciseID) }
+        if ExerciseLog.variationKey(for: all[exerciseID]) != ExerciseLog.variationKey(for: clean) { removeSameWeight(exerciseID) }
         all[exerciseID] = clean.isEmpty ? nil : clean
         variations = all.isEmpty ? nil : all
         revision += 1

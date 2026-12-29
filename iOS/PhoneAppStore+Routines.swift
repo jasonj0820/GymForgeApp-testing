@@ -4,9 +4,17 @@ import Foundation
 /// replace an exercise for good, remove, reorder or add one.
 extension PhoneAppStore {
     /// A library exercise (or your own name) as a routine exercise with sensible settings.
-    func makeExercise(named rawName: String, sets: Int = 3, like base: ExerciseDefinition? = nil) -> ExerciseDefinition? {
+    func makeExercise(named rawName: String, sets: Int? = nil, like base: ExerciseDefinition? = nil) -> ExerciseDefinition? {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
+        // MK29.3: one you have in a routine is that exercise again, set up as you have it there.
+        if var mine = routines.flatMap(\.allExercises).first(where: { $0.historyKey == ExerciseLog.key(for: name) }) {
+            mine.id = UUID()
+            mine.alternatives = nil
+            mine.defaultSets = sets ?? mine.defaultSets
+            return mine
+        }
+        let sets = sets ?? 3
         // A library exercise: its name and settings. Your own name that the library recognises: its settings.
         if let info = ExerciseLibrary.profile(named: name) ?? ExerciseLibrary.profile(for: name) {
             return ExerciseDefinition(name: name, category: info.category, repMin: info.repMin, repMax: info.repMax,
@@ -15,6 +23,12 @@ extension PhoneAppStore {
         return ExerciseDefinition(name: name, category: base?.category ?? ExerciseCategory.guess(from: name),
                                   repMin: base?.repMin ?? 8, repMax: base?.repMax ?? 12, defaultSets: sets,
                                   restSeconds: base?.restSeconds ?? 120, weightIncrementKg: base?.weightIncrementKg ?? 2.5)
+    }
+
+    /// MK29.3: the routines an exercise is in, however it's spelled there. `besides`: not counting this one itself.
+    func routineNames(with exercise: ExerciseDefinition, besides id: UUID? = nil) -> [String] {
+        let key = exercise.historyKey
+        return routines.filter { $0.allExercises.contains { $0.historyKey == key && $0.id != id } }.map(\.name)
     }
 
     /// Replaces an exercise in this routine for good. The old one stays as a one-tap swap option
