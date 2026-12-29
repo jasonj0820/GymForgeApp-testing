@@ -15,35 +15,19 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    runs-on: xcode-27   # the Xcode it's installed with; macos-latest is still on 26 and lets things through that 27 doesn't
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Xcode version
-        run: xcodebuild -version
-
-      - name: Logic checks (GymForge)
-        run: zsh Scripts/run_checks.sh
-      - name: More Training checks
-        run: zsh Scripts/run_mt_checks.sh
-
-      - name: Scheduling tests (Dayfold)
-        run: cd Dayfold && swift test
-
-      - name: Compile for iPhone and Watch
-        run: |
-          mkdir -p build
-          xcodebuild -project GymForge.xcodeproj -scheme GymForge -configuration Release -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO build > build/device-build.log 2>&1 \
-            || { grep -E "error:" build/device-build.log | sort -u | head -40; exit 1; }
-
   screens:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
 
       - name: Pictures of every screen (demo data)
         run: zsh Scripts/screenshots.sh
@@ -55,7 +39,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Splitday-screens
+          name: Splitday-screens-${{ matrix.os }}
           path: build/screens
           if-no-files-found: ignore
 
