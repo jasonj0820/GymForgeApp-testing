@@ -265,7 +265,10 @@ public extension ProgressionEngine {
             // made-up sets added below when today has more sets than you did at that weight.
             let last = Array(reps.prefix(count))
             let padded = reps.count < count
-            while reps.count < count { reps.append(Swift.max(exercise.repMin, (reps.last ?? exercise.repMin) - Int(drop.rounded()))) }
+            while reps.count < count {
+                let before = reps.last ?? exercise.repMin
+                reps.append(Swift.min(before, Swift.max(exercise.repMin, before - Int(drop.rounded()))))   // MK29.3: never more than the set before
+            }
             reps = Array(reps.prefix(count))
             if advice.title == repeatLastTime {
                 return SetPlan(targets: reps.map { SetTarget(weightKg: weight, reps: Swift.min($0, top)) }, reason: advice.message)

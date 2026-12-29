@@ -138,8 +138,13 @@ enum SessionCoach {
                         lines.append(line(.reduce(kg: kg, repMin: exercise.repMin), style))
                     case .keepWeight(let target):
                         let last = previous?.totalReps ?? 0
-                        detail = "Beat \(last) total reps"
-                        lines.append(line(.keep(kg: kg, target: target, last: last), style))
+                        if let done = previous?.counted.count, done != sets {
+                            // MK29.3: 3 sets on Back Day, 4 on Back 1: the totals don't compare.
+                            lines.append("Same \(kg) kg as last time, on \(sets) set\(sets == 1 ? "" : "s") instead of \(done).")
+                        } else {
+                            detail = "Beat \(last) total reps"
+                            lines.append(line(.keep(kg: kg, target: target, last: last), style))
+                        }
                     case .noHistory, .cardio:
                         detail = nil
                     }
@@ -156,7 +161,10 @@ enum SessionCoach {
                     // has its own reason ("you earned it" isn't it).
                     let everyday = recommendation.title.hasPrefix("Keep ") || ["Ready to progress", "Weight may be too heavy"].contains(recommendation.title)
                     if exercise.isAssisted || !everyday { lines = [recommendation.message] }
-                    if deload { detail = exercise.isAssisted ? "Deload: more assistance, one less set" : "Deload: lighter, one less set" }
+                    if deload {
+                        detail = exercise.isAssisted ? "Deload: more assistance, one less set" : "Deload: lighter, one less set"
+                        lines = []   // MK29.3: "time to move up" was under it
+                    }
                 }
             }
 
@@ -175,7 +183,7 @@ enum SessionCoach {
                     extras.append(line(.improving(percent: pct), style))
                 }
             }
-            lines.append(contentsOf: extras.prefix(2))
+            if !deload { lines.append(contentsOf: extras.prefix(2)) }
 
             previews.append(ExercisePreview(
                 id: item.id,

@@ -298,6 +298,8 @@ public struct ExerciseLog: Identifiable, Codable, Hashable {
     /// MK29: the sets that count (all but the outliers).
     public var counted: [WorkoutSetLog] { sets.contains { $0.outlier == true } ? sets.filter { $0.outlier != true } : sets }
     public var totalReps: Int { counted.reduce(0) { $0 + $1.reps } }
+    /// MK29.3: the reps to beat on `sets` sets, when last time (in another routine) had more.
+    public func reps(onFirst sets: Int) -> Int { counted.prefix(max(sets, 1)).reduce(0) { $0 + $1.reps } }
     /// Total kg moved (per-side and per-hand numbers doubled; pin-stack levels left out).
     public var volumeKg: Double { counted.reduce(0) { $0 + $1.volumeKg } * (load?.volumeMultiplier ?? 1) }
     public var bestWeightKg: Double { counted.map(\.weightKg).max() ?? 0 }

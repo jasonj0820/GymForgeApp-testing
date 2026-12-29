@@ -103,7 +103,7 @@ public enum ProgressionEngine {
 
         if daysOff >= 14, topWeight > 0, !allBelowFloor {
             return .init(
-                action: .keepWeight(targetTotalReps: previous.totalReps),
+                action: .keepWeight(targetTotalReps: previous.reps(onFirst: exercise.defaultSets)),
                 title: repeatLastTime,
                 message: "\(daysOff) days since you last did this. Repeat \(exercise.formatLoad(topWeight)) and last time's reps once, then push on."
             )
@@ -112,7 +112,7 @@ public enum ProgressionEngine {
         // MK17: bodyweight (a weight step of 0) has no plate to add — progress the movement instead.
         if allAtTop, exercise.isBodyweight, topWeight <= 0 {
             return .init(
-                action: .keepWeight(targetTotalReps: previous.totalReps),
+                action: .keepWeight(targetTotalReps: previous.reps(onFirst: exercise.defaultSets)),
                 title: "Top of the range",
                 message: "You hit \(exercise.repMax) reps on every set with bodyweight. Hold it there and slow the lowering to 3 seconds, add a pause, or move to a harder variation."
             )
@@ -149,11 +149,11 @@ public enum ProgressionEngine {
             )
         }
 
-        let target = previous.totalReps + 1
+        let target = previous.reps(onFirst: exercise.defaultSets) + 1
         return .init(
             action: .keepWeight(targetTotalReps: target),
             title: "Keep \(exercise.formatLoad(topWeight))",
-            message: "Beat last time's \(previous.totalReps) total reps — aim for \(target)+ while staying in \(exercise.repMin)–\(top)."
+            message: "Beat last time's \(toBeat(previous, exercise)) — aim for \(target)+ while staying in \(exercise.repMin)–\(top)."
         )
     }
 
@@ -171,6 +171,11 @@ public enum ProgressionEngine {
         return min(max(exercise.repMax, Int((needed - 0.01).rounded(.up))), exercise.repMax + 5)
     }
 
+    private static func toBeat(_ previous: ExerciseLog, _ exercise: ExerciseDefinition) -> String {
+        let sets = max(exercise.defaultSets, 1)
+        return "\(previous.reps(onFirst: sets)) total reps" + (previous.counted.count > sets ? " (first \(sets) set\(sets == 1 ? "" : "s"))" : "")
+    }
+
     /// MK29: three sets at the top prove it. A fourth set planned today, or one set fewer before a night out, doesn't
     /// hold the weight back (Chest 1 has 4 incline sets and Chest 2 has 3).
     private static func setsToProve(_ exercise: ExerciseDefinition) -> Int { min(max(exercise.defaultSets, 1), 3) }
@@ -186,7 +191,7 @@ public enum ProgressionEngine {
 
         if allAtTop {
             if assist <= 0.001 {
-                return .init(action: .keepWeight(targetTotalReps: previous.totalReps + 1),
+                return .init(action: .keepWeight(targetTotalReps: previous.reps(onFirst: exercise.defaultSets) + 1),
                              title: "No assistance needed",
                              message: "You did \(exercise.repMax)+ reps with no help. Time to move to regular pull-ups (or add reps).")
             }
@@ -201,10 +206,10 @@ public enum ProgressionEngine {
                          title: "More assistance",
                          message: "Every set finished below \(exercise.repMin) reps. Use \(GFFormat.kg(next)) kg of assistance (easier) and rebuild within \(exercise.repMin)–\(exercise.repMax).")
         }
-        let target = previous.totalReps + 1
+        let target = previous.reps(onFirst: exercise.defaultSets) + 1
         return .init(action: .keepWeight(targetTotalReps: target),
                      title: "Keep \(GFFormat.kg(assist)) kg assist",
-                     message: "Beat last time's \(previous.totalReps) total reps — aim for \(target)+ while staying in \(exercise.repMin)–\(exercise.repMax). Less assistance = harder.")
+                     message: "Beat last time's \(toBeat(previous, exercise)) — aim for \(target)+ while staying in \(exercise.repMin)–\(exercise.repMax). Less assistance = harder.")
     }
 
     /// Recognises progress even when it isn't a clean +1 rep (e.g. 10/9/8 -> 10/10/9 is progress).

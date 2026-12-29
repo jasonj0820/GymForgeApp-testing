@@ -5,6 +5,7 @@
 - Also fixed: renamed to the same exercise in both, one went on from its old sets and the other started as new. Now both have them.
 - **Shared**: last weight, targets, records, the progress chart, and now the weight step, rest, notes, form cues and what the weight means. Change one in any routine and the others follow, also when the coach changes it. **Each routine's own**: sets and reps.
 - The first time it opens, exercises you already have twice get the settings of the routine you did last (notes are filled in where there's none, never replaced) and records are worked out again across both. Your log isn't rewritten.
+- The coach handles 3 sets in one routine and 4 in the other: "Same 45 kg as last time, on 4 sets instead of 3" instead of a total that doesn't compare, and a 4th set never aims above the 3rd. A light session no longer says "time to move up".
 - **Add exercise** in a routine opens the list instead of an empty form: the ones you have are first in their body part, with the routines they're in. An exercise's page says where else it is.
 - Installs over MK29, MK29.1 and MK29.2 (same steps, same data).
 

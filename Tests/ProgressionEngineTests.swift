@@ -1698,6 +1698,24 @@ struct GymForgeChecks {
               "45 kg on Back Day is Back 1's last time, on its own 4 sets")
         check(done293.personalBests(for: back1).heaviestWeightKg == 45, "…and its record to beat")
 
+        // 3 sets there and 4 here (or the other way round): never "beat 42 reps" on three sets.
+        func coach293(_ reps: [Int], on sets: Int, light: Bool = false) -> ExercisePreview? {
+            let here = pulldown293("Smith Lat Pulldown", sets: sets)
+            var done = session293(day293, 45, daysAgo: 2)
+            done.exercises[0].sets = reps.enumerated().map { WorkoutSetLog(setNumber: $0.offset + 1, weightKg: 45, reps: $0.element) }
+            var profile = UserProfile()
+            profile.coachStyle = .motivating
+            return SessionCoach.plan(for: routine293("Back 1", here), logs: [done], profile: profile, readiness: nil, light: light, now: now).exercises.first
+        }
+        check(coach293([12, 11, 10, 9], on: 3)?.coaching.first == "Same 45 kg as last time, on 3 sets instead of 4."
+              && coach293([12, 11, 10, 9], on: 3)?.targetDetail == nil, "fewer sets than last time: no total to beat")
+        check(coach293([12, 11, 10], on: 3)?.coaching.first == "Stay at 45 kg and beat 33 total reps — one extra rep is progress.", "same sets: the total to beat")
+        check(coach293([12, 10, 7], on: 4)?.setPlanText?.contains("12 · 10 · 8 · 8") == true,
+              "a 4th set never aims above the 3rd — got \(coach293([12, 10, 7], on: 4)?.setPlanText ?? "nil")")
+        check(coach293([12, 12, 12], on: 3, light: true)?.coaching.isEmpty == true, "a light session isn't \"time to move up\"")
+        let four293 = log(day293, [(45, 12), (45, 11), (45, 10), (45, 9)])
+        check(ProgressionEngine.recommendation(for: day293, previous: four293).action == .keepWeight(targetTotalReps: 34), "3 sets after 4: beat the first 3")
+
         // Both renamed from "Lat Pulldown", nothing logged under the new name yet: the one with history shares it.
         var renamed293 = [routine293("Back Day", day293), routine293("Back 1", back1)]
         let old293 = [session293(day293, as: "Lat Pulldown", 45, daysAgo: 2)]
